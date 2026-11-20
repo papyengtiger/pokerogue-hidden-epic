@@ -293,6 +293,8 @@ export class BattleScene extends SceneBase {
   public currentBattle: Battle;
   /** 디 아더 300층: 0=피아나, 1=레쿠쟈 첫 대결, 2=레쿠쟈 최종 대결. */
   public theOther300Stage: 0 | 1 | 2 = 0;
+  /** 어나더 400층: 0=일반, 1=일식/월식, 2=울트라. */
+  public another400Stage: 0 | 1 | 2 = 0;
   public pokeballCounts: PokeballCounts;
   public money: number;
   public pokemonInfoContainer: PokemonInfoContainer;
@@ -1829,6 +1831,15 @@ export class BattleScene extends SceneBase {
       ? 300
       : (waveIndex ?? (this.currentBattle?.waveIndex ?? Number(_startingWave) - 1) + 1);
 
+    // 400층은 항상 네크로즈마 야생 보스전으로 고정합니다.
+    // 전투 도중 폼을 바꾸므로 다음 층을 만들거나 플레이어를 회복하지 않습니다.
+    if (this.gameMode.modeId === GameModes.ANOTHER && newWaveIndex === 400) {
+      this.another400Stage = 0;
+      battleType = BattleType.WILD;
+      trainerData = undefined;
+      double = false;
+    }
+
     // 디 아더 최종전: 재접속/로드로 300층을 명시적으로 다시 시작하는 경우
     // 메모리의 stage는 초기값 0이므로 저장된 야생전 설정 대신 피아나 고정전을 재생성한다.
     // 현재 실행 중인 300층 연속 전투(stage 1/2)는 건드리지 않는다.
@@ -1873,7 +1884,10 @@ export class BattleScene extends SceneBase {
 
     const playerField = this.getPlayerField();
 
-    if (isTheOtherRayquaza) {
+    if (this.gameMode.modeId === GameModes.ANOTHER && newWaveIndex === 400) {
+      newBattleType = BattleType.WILD;
+      newDouble = false;
+    } else if (isTheOtherRayquaza) {
       newBattleType = BattleType.WILD;
       newDouble = false;
     } else if (isTheOtherMonsterWave) {
@@ -2034,7 +2048,8 @@ export class BattleScene extends SceneBase {
       newDouble = !!double;
     }
 
-    if (kecleonShopManager.isTheftChaseWave(newWaveIndex)) {
+    if (kecleonShopManager.isTheftChaseWave(newWaveIndex)
+      || (this.gameMode.modeId === GameModes.ANOTHER && newWaveIndex === 400)) {
       newDouble = false;
     }
 
@@ -2105,7 +2120,20 @@ export class BattleScene extends SceneBase {
 
     this.executeWithSeedOffset(
       () => {
-        this.currentBattle = new Battle(this.gameMode, newWaveIndex, newBattleType, newTrainer, newDouble);
+        // Battle 생성자에서 트레이너 파티 템플릿을 평가할 때 currentBattle은
+        // 아직 새 객체가 아닙니다. 새 층수를 임시 전달하고 반드시 복구합니다.
+        const battleSceneWithPendingWave = this as this & { anotherPendingBattleWave?: number };
+        const previousPendingWave = battleSceneWithPendingWave.anotherPendingBattleWave;
+        battleSceneWithPendingWave.anotherPendingBattleWave = newWaveIndex;
+        try {
+          this.currentBattle = new Battle(this.gameMode, newWaveIndex, newBattleType, newTrainer, newDouble);
+        } finally {
+          if (previousPendingWave === undefined) {
+            delete battleSceneWithPendingWave.anotherPendingBattleWave;
+          } else {
+            battleSceneWithPendingWave.anotherPendingBattleWave = previousPendingWave;
+          }
+        }
         console.log("[NEW_BATTLE_DOUBLE_DEBUG]", {
           wave: newWaveIndex,
           battleType: newBattleType,
@@ -2335,7 +2363,20 @@ export class BattleScene extends SceneBase {
 
     const fallbackBiome = Overrides.STARTING_BIOME_OVERRIDE ?? this.gameMode.getStartingBiome();
 
-    const safeBiome = typeof biome === "number" && typeof BiomeId[biome] === "string" ? biome : fallbackBiome;
+    const currentWave = this.currentBattle?.waveIndex ?? 0;
+    // 어나더 게이트 391~400층은 아더 바이옴 고정. 다른 게이트와 저장값은 변경하지 않습니다.
+    // 390층 전투 뒤 일반 바이옴 전환 로직이 newArena()를 호출할 때 적용됩니다.
+    const isAnotherOtherZone =
+      this.gameMode.modeId === GameModes.ANOTHER && currentWave >= 391 && currentWave <= 400;
+    const selectedBiome = isAnotherOtherZone ? BiomeId.OTHER : biome;
+    const safeBiome =
+      typeof selectedBiome === "number" && typeof BiomeId[selectedBiome] === "string"
+        ? selectedBiome
+        : fallbackBiome;
+
+    if (isAnotherOtherZone && biome !== BiomeId.OTHER) {
+      console.log("[ANOTHER_OTHER_BIOME_FORCED]", { wave: currentWave, requested: BiomeId[biome] });
+    }
 
     console.log("[NEW_ARENA_SAFE]", {
       original: biome,
@@ -3698,9 +3739,27 @@ export class BattleScene extends SceneBase {
       }
     }
 
-    this.money = Math.min(this.money + amount, Number.MAX_SAFE_INTEGER);
+    if (!Number.isFinite(amount)) {
+      console.error("[ADD_MONEY_INVALID_AMOUNT]", {
+        amount,
+        moneyBefore: this.money,
+        wave: this.currentBattle?.waveIndex,
+      });
+      return;
+    }
+    if (!Number.isFinite(this.money)) {
+      console.error("[ADD_MONEY_INVALID_BALANCE]", { moneyBefore: this.money, amount });
+      return;
+    }
+
+    const beforeMoney = this.money;
+    this.money = Math.max(0, Math.min(beforeMoney + amount, Number.MAX_SAFE_INTEGER));
+    if (amount > 0 && this.money < beforeMoney) {
+      console.error("[ADD_MONEY_UNEXPECTED_DECREASE]", { amount, beforeMoney, afterMoney: this.money });
+      this.money = beforeMoney;
+    }
     this.updateMoneyText();
-    this.animateMoneyChanged(true);
+    this.animateMoneyChanged(amount >= 0);
     this.validateAchvs(MoneyAchv);
   }
 
@@ -3714,7 +3773,21 @@ export class BattleScene extends SceneBase {
 
     const difficultyMultiplier = this.gameMode.getGoldMultiplier();
 
-    const finalMoney = Math.floor((moneyValue * difficultyMultiplier) / 10) * 10;
+    const rawFinalMoney = Math.floor((moneyValue * difficultyMultiplier) / 10) * 10;
+    // Invalid/negative reward calculations must not turn a Nugget into a gold penalty.
+    const finalMoney = !Number.isNaN(rawFinalMoney) && rawFinalMoney > 0
+      ? Math.min(rawFinalMoney, Number.MAX_SAFE_INTEGER)
+      : 0;
+    if (!Number.isFinite(rawFinalMoney) || rawFinalMoney < 0) {
+      console.error("[WAVE_MONEY_INVALID]", {
+        waveIndex,
+        moneyMultiplier,
+        moneyValue,
+        difficultyMultiplier,
+        rawFinalMoney,
+        finalMoney,
+      });
+    }
 
     console.log("[DIFFICULTY_WAVE_MONEY]", {
       difficulty: this.gameMode.difficulty,

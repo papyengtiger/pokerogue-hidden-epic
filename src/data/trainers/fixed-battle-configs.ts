@@ -1,5 +1,6 @@
 import { FixedBattleConfig, getRandomTrainerFunc } from "#app/battle";
 import { Trainer } from "#app/field/trainer";
+import { createExtremeLeaderTrainer, EXTREME_LEADER_WAVES } from "#data/extreme/extreme-leaders";
 import { globalScene } from "#app/global-scene";
 import { randSeedInt } from "#app/utils/common";
 import { BattleType } from "#enums/battle-type";
@@ -21,6 +22,14 @@ export interface FixedBattleConfigs {
  * E4 on 182, 184, 186, 188
  * Champion on 190
  */
+/** 익스트림 전용. 클래식 기본 고정 트레이너 배열은 그대로 보존합니다. */
+export const extremeLeaderFixedBattles: FixedBattleConfigs = Object.fromEntries(
+  EXTREME_LEADER_WAVES.map(wave => [
+    wave,
+    new FixedBattleConfig().setBattleType(BattleType.TRAINER).setGetTrainerFunc(() => createExtremeLeaderTrainer(wave)),
+  ]),
+);
+
 export const classicFixedBattles: FixedBattleConfigs = {
   [ClassicFixedBossWaves.TOWN_YOUNGSTER]: new FixedBattleConfig()
     .setBattleType(BattleType.TRAINER)
@@ -568,4 +577,46 @@ export const theOtherFixedBattles: FixedBattleConfigs = {
   300: new FixedBattleConfig()
     .setBattleType(BattleType.TRAINER)
     .setGetTrainerFunc(() => new Trainer(TrainerType.ZINNIA, TrainerVariant.DEFAULT)),
+};
+
+
+/** 어나더 게이트 전용 고정 전투. 클래식 빌런전과 5층 일반 트레이너는 보존합니다. */
+export const anotherFixedBattles: FixedBattleConfigs = {
+  ...Object.fromEntries(
+    Object.entries(classicFixedBattles).filter(([key]) => {
+      const wave = Number(key);
+      return wave <= 200 && ![
+        ClassicFixedBossWaves.RIVAL_1,
+        ClassicFixedBossWaves.RIVAL_2,
+        ClassicFixedBossWaves.RIVAL_3,
+        ClassicFixedBossWaves.RIVAL_4,
+        ClassicFixedBossWaves.RIVAL_5,
+        ClassicFixedBossWaves.RIVAL_6,
+        ClassicFixedBossWaves.ELITE_FOUR_1,
+        ClassicFixedBossWaves.ELITE_FOUR_2,
+        ClassicFixedBossWaves.ELITE_FOUR_3,
+        ClassicFixedBossWaves.ELITE_FOUR_4,
+        ClassicFixedBossWaves.CHAMPION,
+      ].includes(wave);
+    }),
+  ),
+  ...Object.fromEntries(
+    [8, 25, 55, 95, 145, 185, 245, 305, 355, 395].map(wave => [
+      wave,
+      new FixedBattleConfig()
+        .setBattleType(BattleType.TRAINER)
+        .setGetTrainerFunc(() => new Trainer(TrainerType.GREEN_GENTLEMAN, TrainerVariant.DEFAULT)),
+    ]),
+  ),
+  // 191~200층 및 381~390층: 4명의 사천왕 + 챔피언.
+  192: classicFixedBattles[ClassicFixedBossWaves.ELITE_FOUR_1],
+  194: classicFixedBattles[ClassicFixedBossWaves.ELITE_FOUR_2],
+  196: classicFixedBattles[ClassicFixedBossWaves.ELITE_FOUR_3],
+  198: classicFixedBattles[ClassicFixedBossWaves.ELITE_FOUR_4],
+  200: classicFixedBattles[ClassicFixedBossWaves.CHAMPION],
+  382: classicFixedBattles[ClassicFixedBossWaves.ELITE_FOUR_1],
+  384: classicFixedBattles[ClassicFixedBossWaves.ELITE_FOUR_2],
+  386: classicFixedBattles[ClassicFixedBossWaves.ELITE_FOUR_3],
+  388: classicFixedBattles[ClassicFixedBossWaves.ELITE_FOUR_4],
+  390: classicFixedBattles[ClassicFixedBossWaves.CHAMPION],
 };

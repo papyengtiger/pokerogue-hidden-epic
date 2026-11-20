@@ -1,4 +1,7 @@
+import { globalScene } from "#app/global-scene";
 import { allMoves } from "#data/data-lists";
+import { GameModes } from "#enums/game-modes";
+import { SpeciesId } from "#enums/species-id";
 import { ChallengeType } from "#enums/challenge-type";
 import { MoveId } from "#enums/move-id";
 import type { Pokemon } from "#field/pokemon";
@@ -56,7 +59,11 @@ export class PokemonMove {
       return [false, i18next.t("battle:moveNotImplemented", { moveName: moveName.replace(" (N)", "") })];
     }
 
-    if (!ignorePp && this.isOutOfPp()) {
+    const isAnother400Boss = globalScene?.gameMode?.modeId === GameModes.ANOTHER
+      && globalScene?.currentBattle?.waveIndex === 400
+      && pokemon.isEnemy()
+      && pokemon.species.speciesId === SpeciesId.NECROZMA;
+    if (!ignorePp && !isAnother400Boss && this.isOutOfPp()) {
       return [false, i18next.t("battle:moveNoPp", { moveName: move.name })];
     }
 
@@ -94,6 +101,12 @@ export class PokemonMove {
     "isPracticeBattle=", battle?.isPracticeBattle,
     "practiceNoPpCost=", battle?.practiceNoPpCost,
   );
+
+  // 오직 어나더 400층 네크로즈마의 고유 기술만 PP 차감 제외.
+  const anotherBoss = globalScene.getEnemyParty?.().find(p =>
+    p.species.speciesId === SpeciesId.NECROZMA && p.getMoveset().includes(this));
+  if (globalScene.gameMode.modeId === GameModes.ANOTHER
+    && battle?.waveIndex === 400 && anotherBoss) return;
 
   if (battle?.isPracticeBattle) {
     console.log("[PRACTICE_PP_SKIP]", "moveId=", this.moveId);

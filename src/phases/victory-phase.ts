@@ -298,9 +298,13 @@ export class VictoryPhase extends PokemonPhase {
           if (currentWaveIndex > 10 && !gameMode.isWaveFinal(currentWaveIndex)) {
             globalScene.phaseManager.pushNew("ModifierRewardPhase", modifierTypes.GOLDEN_POKEBALL);
           }
+        } else if (gameMode.modeId === GameModes.ANOTHER) {
+          // 어나더 게이트의 10층 단위 고정 도구 보상은
+          // BattleEndPhase → grantAnotherWaveRewards()에서 일괄 처리합니다.
+          // 기존 EXP_SHARE/EXP_CHARM/SUPER_EXP_CHARM 자동 지급과 중복되지 않도록 분리합니다.
         } else {
           const superExpWave = !gameMode.isEndless ? (globalScene.offsetGym ? 0 : 20) : 10;
-          if ((gameMode.isEndless || gameMode.modeId === GameModes.ANOTHER) && currentWaveIndex === 10) {
+          if (gameMode.isEndless && currentWaveIndex === 10) {
             globalScene.phaseManager.pushNew("ModifierRewardPhase", modifierTypes.EXP_SHARE);
           }
           if (currentWaveIndex <= 750 && (currentWaveIndex <= 500 || currentWaveIndex % 30 === superExpWave)) {

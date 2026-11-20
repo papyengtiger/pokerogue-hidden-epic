@@ -6,7 +6,7 @@ import type { Move } from "#moves/move";
 import type { BiomeDepths, CatchableSpecies } from "#types/biomes";
 
 export const allAbilities: readonly Ability[] = [];
-export const allMoves: readonly Move[] = [];
+export const allMoves: Move[] = [];
 export const allSpecies: readonly PokemonSpecies[] = [];
 
 // TODO: Figure out what this is used for and provide an appropriate tsdoc comment

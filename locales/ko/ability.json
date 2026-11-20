@@ -1037,7 +1037,7 @@
   },
   "unseenFist": {
     "name": "보이지않는주먹",
-    "description": "상대에게 접촉하는 기술을 사용하면 방어의 효과를 무시하고 공격할 수 있다."
+    "description": "상대에게 펀치, 주먹 기술을 사용하면 방어의 효과를 무시하고 공격할 수 있다."
   },
   "curiousMedicine": {
     "name": "기묘한약",
@@ -1374,6 +1374,86 @@
   "megaDrill": {
     "name": "메가드릴",
     "description": "드릴 기술의 위력이 올라간다."
+  },
+  "headMaster": {
+    "name": "헤딩마스터",
+    "description": "헤딩, 박치기 기술의 위력이 올라간다."
+  },
+  "hyperLayser": {
+    "name": "메가광선",
+    "description": "빔, 광선 기술의 위력이 올라간다."
+  },
+  "bowMaster": {
+    "name": "명궁",
+    "description": "화살 기술의 위력이 올라간다."
+  },
+  "thoughHorn": {
+    "name": "단단한뿔",
+    "description": "뿔 기술의 위력이 올라간다."
+  },
+  "kickMastery": {
+    "name": "발차기의달인",
+    "description": "킥, 차기 기술의 위력이 올라간다."
+  },
+  "boomerangMaster": {
+    "name": "메가부메랑",
+    "description": "부메랑 기술의 위력이 올라간다."
+  },
+  "sharpSpear": {
+    "name": "뾰족한창살",
+    "description": "창, 찌르기 기술의 위력이 올라간다."
+  },
+  "megaWing": {
+    "name": "튼튼한날개",
+    "description": "날개 기술의 위력이 올라간다."
+  },
+  "powerfulHammer": {
+    "name": "메가헤머",
+    "description": "헤머 기술의 위력이 올라간다."
+  },
+  "sharpClaw": {
+    "name": "예리한발톱",
+    "description": "발톱, 할퀴기 기술의 위력이 올라간다."
+  },
+  "megaPinch": {
+    "name": "메가집게",
+    "description": "집게 기술의 위력이 올라간다."
+  },
+  "toughBeak": {
+    "name": "뾰족한부리",
+    "description": "부리, 쪼기 기술의 위력이 올라간다."
+  },
+  "dashMaster": {
+    "name": "대시마스터",
+    "description": "대시 기술의 위력이 올라간다."
+  },
+  "sonicSpin": {
+    "name": "소닉스핀",
+    "description": "스핀 기술의 위력이 올라간다."
+  },
+  "ironWhip": {
+    "name": "파워쇠사슬",
+    "description": "채찍 기술의 위력이 올라간다."
+  },
+  "megaWheel": {
+    "name": "메가휠",
+    "description": "휠, 구르기 기술의 위력이 올라간다."
+  },
+  "throwMaster": {
+    "name": "투수의달인",
+    "description": "던지기, 떨구기 기술의 위력이 올라간다."
+  },
+  "megaShine": {
+    "name": "메가샤인",
+    "description": "빛 기술의 위력이 올라간다."
+  },
+  "powerfulTail": {
+    "name": "단단한꼬리",
+    "description": "꼬리 기술의 위력이 올라간다."
+  },
+  "megaSound": {
+    "name": "메가사운드",
+    "description": "소리 기술의 위력이 올라간다."
   },
   "absoluteTime": {
     "name": "절대시간",

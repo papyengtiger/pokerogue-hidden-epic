@@ -1,3 +1,6 @@
+import { getExtremeCardFactor } from "#data/extreme/extreme-debuffs";
+import { isExtremeOptionalBossWave, isExtremeProtagonistWave, createExtremeOptionalBossTrainer, createExtremeProtagonistTrainer } from "#data/extreme/extreme-story-bosses";
+import { BattleType } from "#enums/battle-type";
 import { FixedBattleConfig } from "#app/battle";
 import { CHALLENGE_MODE_MYSTERY_ENCOUNTER_WAVES, CLASSIC_MODE_MYSTERY_ENCOUNTER_WAVES } from "#app/constants";
 import { globalScene } from "#app/global-scene";
@@ -20,11 +23,19 @@ import { GameDifficulty } from "#enums/game-difficulty";
 import { GameModes } from "#enums/game-modes";
 import { SpeciesId } from "#enums/species-id";
 import type { Arena } from "#field/arena";
-import { classicFixedBattles, type FixedBattleConfigs, theOtherFixedBattles } from "#trainers/fixed-battle-configs";
+import { anotherFixedBattles, classicFixedBattles, extremeLeaderFixedBattles, type FixedBattleConfigs, theOtherFixedBattles } from "#trainers/fixed-battle-configs";
 import { applyChallenges } from "#utils/challenge-utils";
 import { BooleanHolder, randSeedInt, randSeedItem } from "#utils/common";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 import i18next from "i18next";
+
+/** Extreme run-specific selections; extra fields will be populated by the battle/card port. */
+export interface ExtremeRunState {
+  choices: Record<number, { id?: string; boss?: boolean; trainer?: string }>;
+  badges: string[];
+  kecleonMisses?: number;
+  kecleonRollWave?: number;
+}
 
 interface GameModeConfig {
   isClassic?: boolean;
@@ -42,6 +53,11 @@ interface GameModeConfig {
 
 export class GameMode implements GameModeConfig {
   public difficulty: GameDifficulty = GameDifficulty.NORMAL;
+  /** Parsed custom daily seed, if provided. */
+  public dailyConfig?: ReturnType<typeof parseDailySeed>;
+  /** Separate from the user's regular trainer-card state. */
+  public extremeRun?: ExtremeRunState;
+  public extremeRematchCount = 0;
   /** HARD 클래식 200층 선택 후에만 활성화됩니다. */
   public hard300 = false;
 
@@ -94,7 +110,16 @@ export class GameMode implements GameModeConfig {
       return;
     }
 
-    this.difficulty = difficulty;
+    // The imported EXTREME implementation belongs to CLASSIC, not THEOTHER/challenge.
+    this.difficulty = difficulty === GameDifficulty.EXTREME && this.modeId !== GameModes.CLASSIC
+      ? GameDifficulty.NORMAL
+      : difficulty;
+    if (this.difficulty === GameDifficulty.EXTREME) {
+      this.extremeRun ??= { choices: {}, badges: [] };
+    } else {
+      this.extremeRun = undefined;
+      this.extremeRematchCount = 0;
+    }
   }
 
   getAvailableDifficulties(): GameDifficulty[] {
@@ -106,7 +131,9 @@ export class GameMode implements GameModeConfig {
       return [GameDifficulty.NORMAL];
     }
 
-    return [GameDifficulty.EASY, GameDifficulty.NORMAL, GameDifficulty.HARD];
+    return this.modeId === GameModes.CLASSIC
+      ? [GameDifficulty.EASY, GameDifficulty.NORMAL, GameDifficulty.HARD, GameDifficulty.EXTREME]
+      : [GameDifficulty.EASY, GameDifficulty.NORMAL, GameDifficulty.HARD];
   }
 
   getDifficultyWeight(): number {
@@ -117,8 +144,11 @@ export class GameMode implements GameModeConfig {
       case GameDifficulty.NORMAL:
         return 0; // 추후 확정
 
+      case GameDifficulty.EXTREME:
       case GameDifficulty.HARD:
         return 0; // 추후 확정
+      default:
+        return 0;
     }
   }
 
@@ -129,6 +159,7 @@ export class GameMode implements GameModeConfig {
         return 20;
       case GameDifficulty.NORMAL:
         return 15;
+      case GameDifficulty.EXTREME:
       case GameDifficulty.HARD:
         return 10;
       default:
@@ -142,6 +173,8 @@ export class GameMode implements GameModeConfig {
         return 0.5;
       case GameDifficulty.NORMAL:
         return 1;
+      case GameDifficulty.EXTREME:
+        return 1.5;
       case GameDifficulty.HARD:
         return 1.5;
       default:
@@ -155,6 +188,8 @@ export class GameMode implements GameModeConfig {
         return 1.5;
       case GameDifficulty.NORMAL:
         return 1;
+      case GameDifficulty.EXTREME:
+        return 0.5 * getExtremeCardFactor("EXP_GAIN");
       case GameDifficulty.HARD:
         return 0.5;
       default:
@@ -168,6 +203,8 @@ export class GameMode implements GameModeConfig {
         return 1.25;
       case GameDifficulty.NORMAL:
         return 1;
+      case GameDifficulty.EXTREME:
+        return 0.75 * getExtremeCardFactor("GOLD_GAIN");
       case GameDifficulty.HARD:
         return 0.75;
       default:
@@ -181,6 +218,8 @@ export class GameMode implements GameModeConfig {
         return 0.75;
       case GameDifficulty.NORMAL:
         return 1;
+      case GameDifficulty.EXTREME:
+        return 1.5 * getExtremeCardFactor("REROLL_PRICE");
       case GameDifficulty.HARD:
         return 1.5;
       default:
@@ -194,6 +233,7 @@ export class GameMode implements GameModeConfig {
         return 1.5;
       case GameDifficulty.NORMAL:
         return 1;
+      case GameDifficulty.EXTREME:
       case GameDifficulty.HARD:
         return 0.5;
       default:
@@ -207,6 +247,7 @@ export class GameMode implements GameModeConfig {
         return Math.max(1, Math.ceil(baseSize / 2));
       case GameDifficulty.NORMAL:
         return baseSize;
+      case GameDifficulty.EXTREME:
       case GameDifficulty.HARD:
         return 6;
       default:
@@ -364,6 +405,7 @@ export class GameMode implements GameModeConfig {
    * @returns `true` if a trainer should be generated, `false` otherwise
    */
   isWaveTrainer(waveIndex: number, arena: Arena): boolean {
+    if (isExtremeOptionalBossWave(waveIndex) || isExtremeProtagonistWave(waveIndex)) return true;
     /**
      * Daily spawns trainers on floors 5, 15, 20, 25, 30, 35, 40, and 45
      */
@@ -374,6 +416,9 @@ export class GameMode implements GameModeConfig {
 
     // 디 아더: 10층 단위의 사천왕/챔피언도 반드시 트레이너전으로 진행한다.
     // 일반 판정에서는 190/200/280/290층이 야생 보스전으로 처리될 수 있다.
+    if (this.modeId === GameModes.ANOTHER && [192, 194, 196, 198, 200, 382, 384, 386, 388, 390].includes(waveIndex)) {
+      return true;
+    }
     if (this.modeId === GameModes.THEOTHER && [190, 192, 194, 196, 200, 280, 282, 284, 286, 290].includes(waveIndex)) {
       return true;
     }
@@ -472,6 +517,8 @@ export class GameMode implements GameModeConfig {
   }
 
   isTrainerBoss(waveIndex: number, biomeType: BiomeId, offsetGym: boolean): boolean {
+    if (isExtremeOptionalBossWave(waveIndex) || isExtremeProtagonistWave(waveIndex)) return true;
+    if (this.modeId === GameModes.CLASSIC && this.difficulty === GameDifficulty.EXTREME && Object.prototype.hasOwnProperty.call(extremeLeaderFixedBattles, waveIndex)) return true;
     switch (this.modeId) {
       case GameModes.TUTORIAL:
         return false;
@@ -503,6 +550,11 @@ export class GameMode implements GameModeConfig {
   }
 
   getOverrideSpecies(waveIndex: number): PokemonSpecies | null {
+    // 어나더 400층: 네크로즈마. 형태 전환은 후속 연속 전투 패치에서 처리합니다.
+    if (this.modeId === GameModes.ANOTHER && waveIndex === 400) {
+      return getPokemonSpecies(SpeciesId.NECROZMA);
+    }
+
     // 디 아더 300층: 피아나 승리 이후 두 번의 야생 레쿠쟈 전투를 확정 생성합니다.
     if (this.modeId === GameModes.THEOTHER && waveIndex === 300 && globalScene.theOther300Stage > 0) {
       return getPokemonSpecies(SpeciesId.RAYQUAZA);
@@ -620,6 +672,8 @@ export class GameMode implements GameModeConfig {
         return waveIndex === 200;
       case GameModes.THEOTHER:
         return waveIndex === 300;
+      case GameModes.ANOTHER:
+        return waveIndex === 400;
       case GameModes.ENDLESS:
       case GameModes.SPLICED_ENDLESS:
         return !(waveIndex % 250);
@@ -627,6 +681,8 @@ export class GameMode implements GameModeConfig {
         return waveIndex === 50;
       case GameModes.WEEKLY:
         return waveIndex === 150;
+      default:
+        return false;
     }
   }
 
@@ -678,6 +734,8 @@ export class GameMode implements GameModeConfig {
    * @returns If this game mode has a fixed battle on this wave
    */
   isFixedBattle(waveIndex: number): boolean {
+    if (isExtremeOptionalBossWave(waveIndex) || isExtremeProtagonistWave(waveIndex)) return true;
+    if (this.modeId === GameModes.CLASSIC && this.difficulty === GameDifficulty.EXTREME && Object.prototype.hasOwnProperty.call(extremeLeaderFixedBattles, waveIndex)) return true;
     const dummyConfig = new FixedBattleConfig();
     return (
       this.battleConfig.hasOwnProperty(waveIndex)
@@ -691,6 +749,9 @@ export class GameMode implements GameModeConfig {
    * @returns The fixed battle for this wave.
    */
   getFixedBattle(waveIndex: number): FixedBattleConfig {
+    if (isExtremeOptionalBossWave(waveIndex)) return new FixedBattleConfig().setBattleType(BattleType.TRAINER).setGetTrainerFunc(() => createExtremeOptionalBossTrainer(waveIndex));
+    if (isExtremeProtagonistWave(waveIndex)) return new FixedBattleConfig().setBattleType(BattleType.TRAINER).setGetTrainerFunc(() => createExtremeProtagonistTrainer(waveIndex));
+    if (this.modeId === GameModes.CLASSIC && this.difficulty === GameDifficulty.EXTREME && Object.prototype.hasOwnProperty.call(extremeLeaderFixedBattles, waveIndex)) return extremeLeaderFixedBattles[waveIndex];
     const challengeConfig = new FixedBattleConfig();
     if (applyChallenges(ChallengeType.FIXED_BATTLES, waveIndex, challengeConfig)) {
       return challengeConfig;
@@ -738,6 +799,8 @@ export class GameMode implements GameModeConfig {
       case GameModes.ENDLESS:
       case GameModes.SPLICED_ENDLESS:
         return !isBoss ? 12 : 4;
+      default:
+        return 0;
     }
   }
 
@@ -763,6 +826,10 @@ export class GameMode implements GameModeConfig {
         return i18next.t("gameMode:challenge");
       case GameModes.PRACTICE:
         return i18next.t("gameMode:practice");
+      case GameModes.THEOTHER:
+        return "디 아더 (The Other)";
+      default:
+        return GameModes[this.modeId] ?? "Unknown";
     }
   }
 
@@ -815,6 +882,12 @@ export class GameMode implements GameModeConfig {
         return i18next.t("gameMode:monthlyRun");
       case GameModes.CHALLENGE:
         return i18next.t("gameMode:challenge");
+      case GameModes.PRACTICE:
+        return i18next.t("gameMode:practice");
+      case GameModes.THEOTHER:
+        return "디 아더 (The Other)";
+      default:
+        return GameModes[modeId] ?? "Unknown";
     }
   }
 }
@@ -854,7 +927,7 @@ export function getGameMode(gameMode: GameModes): GameMode {
         isClassic: false,
         hasTrainers: true,
         hasMysteryEncounters: true,
-      });
+      }, anotherFixedBattles);
     case GameModes.ENDLESS: {
       const mode = new GameMode(GameModes.ENDLESS, {
         isEndless: true,

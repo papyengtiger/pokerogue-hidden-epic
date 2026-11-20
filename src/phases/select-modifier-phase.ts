@@ -1,9 +1,11 @@
 import { globalScene } from "#app/global-scene";
+import { EXTREME_DEBUFF_INFO, getAvailableExtremeCards, getExtremeCardFactor, isExtremeCardWave } from "#data/extreme/extreme-debuffs";
 import { ChangeAbilityPhase, ChangeAbilityType } from "#app/phases/change-ability-phase";
 import { RegisterAbilityPhase, RegisterAbilityType } from "#app/phases/register-ability-phase";
 import Overrides from "#app/overrides";
 import type { BerryType } from "#enums/berry-type";
 import { GameModes } from "#enums/game-modes";
+import { Gender } from "#data/gender";
 import { ModifierPoolType } from "#enums/modifier-pool-type";
 import { ModifierTier } from "#enums/modifier-tier";
 import { TrainerCardId } from "#enums/trainer-card-id";
@@ -165,7 +167,8 @@ export class SelectModifierPhase extends BattlePhase {
               return this.rerollModifiers();
 
             case 1:
-              return this.openModifierTransferScreen(modifierSelectCallback);
+              this.openModifierTransferScreen(modifierSelectCallback);
+              return true;
 
             case 2:
               globalScene.ui.setModeWithoutClear(UiMode.ROGUE_SHOP, {
@@ -186,7 +189,7 @@ export class SelectModifierPhase extends BattlePhase {
                 formIndex: p.formIndex ?? 0,
                 shiny: !!p.shiny,
                 variant: p.variant ?? 0,
-                female: !!p.female,
+                female: p.getGender() === Gender.FEMALE,
               }));
 
               console.log("[SELECT_MODIFIER] open storage", {
@@ -291,6 +294,42 @@ export class SelectModifierPhase extends BattlePhase {
     this.rewardCompleted = true;
     this.pendingRewardOption = undefined;
 
+    // 익스트림 디버프: 보상 처리 후 1회 선택. 같은 웨이브 재진입/리롤 중복 방지.
+    const wave = globalScene.currentBattle.waveIndex;
+    const state = globalScene.gameMode.extremeRun;
+    if (!this.isCopy && isExtremeCardWave(wave) && state && !state.choices[wave]) {
+      const pool = getAvailableExtremeCards();
+      if (pool.length > 0) {
+        const offerings = [...pool];
+        // 전투 시드로 최대 세 장. 선택 여부는 세션에 영구 기록됩니다.
+        const cards = [] as typeof pool;
+        while (cards.length < 3 && offerings.length > 0) {
+          cards.push(offerings.splice(globalScene.currentBattle.randSeedInt(offerings.length), 1)[0]);
+        }
+        globalScene.ui.clearText();
+        globalScene.ui.setMode(UiMode.MESSAGE);
+        globalScene.ui.showText("익스트림 시련: 불리한 카드를 한 장 선택하세요.", null, () => {
+          globalScene.ui.setMode(UiMode.OPTION_SELECT, {
+            options: cards.map(id => ({
+              label: `${EXTREME_DEBUFF_INFO[id].name} — ${EXTREME_DEBUFF_INFO[id].description}`,
+              handler: () => {
+                state.choices[wave] = { id };
+                console.log("[EXTREME_DEBUFF_CHOSEN]", { wave, id });
+                this.finishRewardSelectionAfterExtremeCard();
+                return true;
+              },
+            })),
+            maxOptions: cards.length,
+            noCancel: true,
+          });
+        });
+        return;
+      }
+    }
+    this.finishRewardSelectionAfterExtremeCard();
+  }
+
+  private finishRewardSelectionAfterExtremeCard(): void {
     globalScene.ui.clearText();
     globalScene.ui.setMode(UiMode.MESSAGE);
 
@@ -383,7 +422,8 @@ export class SelectModifierPhase extends BattlePhase {
   }
 
   private sendRewardToStorage(cursor: number, modifierSelectCallback: ModifierSelectCallback): boolean {
-    const modifierType = this.typeOptions[cursor]?.type;
+    const selectedOption = this.typeOptions[cursor];
+    const modifierType = selectedOption?.type;
     if (!modifierType) {
       return false;
     }
@@ -400,19 +440,7 @@ export class SelectModifierPhase extends BattlePhase {
       return true;
     }
 
-    let purchaseMode: "INSTANT" | "SELECT_POKEMON" | "TRAINER_LOADOUT";
-
-    if (modifierType instanceof PokemonModifierType) {
-      purchaseMode = "SELECT_POKEMON";
-    } else {
-      purchaseMode = "TRAINER_LOADOUT";
-    }
-
-    const selectedOption = this.typeOptions[cursor];
-
-    const stored = globalScene.gameData.addToStorage(itemId, 1, {
-      purchaseMode,
-    });
+    const stored = globalScene.gameData.addToStorage(itemId, 1);
 
     if (!stored) {
       globalScene.ui.showText("창고 저장에 실패했습니다.");
@@ -895,7 +923,7 @@ export class SelectModifierPhase extends BattlePhase {
       }
     }
 
-    return modifierCountHolder.value;
+    return Math.max(1, Math.floor(modifierCountHolder.value - (getExtremeCardFactor("REWARD_COUNT") < 1 ? 1 : 0)));
   }
 
   /** Restore the reward screen after cancelling a party or move-item selection. */
@@ -966,7 +994,7 @@ export class SelectModifierPhase extends BattlePhase {
     // 난이도별 리롤 비용 보정
     const difficulty = globalScene.gameMode.difficulty;
 
-    const difficultyMultiplier = difficulty === "EASY" ? 0.75 : difficulty === "HARD" ? 1.5 : 1;
+    const difficultyMultiplier = globalScene.gameMode.getRerollCostMultiplier();
 
     const frugalMultiplier = trainerCardManager.getMultiplier("REROLL_PRICE");
 

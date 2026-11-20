@@ -6782,7 +6782,7 @@ export function initBiomes() {
     ]
     ],
     [ SpeciesId.ZEKROM, PokemonType.DRAGON, PokemonType.ELECTRIC, [
-      [ BiomeId.POWER_PLANT, BiomePoolTier.BOSS_ULTRA_RARE ]
+      [ BiomeId.THUNDER_MOUNTAIN, BiomePoolTier.BOSS_ULTRA_RARE ]
     ]
     ],
     [ SpeciesId.LANDORUS, PokemonType.GROUND, PokemonType.FLYING, [
@@ -7472,7 +7472,7 @@ export function initBiomes() {
     ]
     ],
     [ SpeciesId.YVELTAL, PokemonType.DARK, PokemonType.FLYING, [
-      [ BiomeId.ABYSS, BiomePoolTier.BOSS_ULTRA_RARE ]
+      [ BiomeId.BLACK_MOUNTAIN, BiomePoolTier.BOSS_ULTRA_RARE ]
     ]
     ],
     [ SpeciesId.ZYGARDE, PokemonType.DRAGON, PokemonType.GROUND, [
@@ -8113,7 +8113,7 @@ export function initBiomes() {
     ]
     ],
     [ SpeciesId.NECROZMA, PokemonType.PSYCHIC, -1, [
-      [ BiomeId.SPACE, BiomePoolTier.BOSS_ULTRA_RARE ]
+      [ BiomeId.STAR_MOUNTAIN, BiomePoolTier.BOSS_ULTRA_RARE ]
     ]
     ],
     [ SpeciesId.MAGEARNA, PokemonType.STEEL, PokemonType.FAIRY, [
@@ -8967,7 +8967,8 @@ export function initBiomes() {
     ],
     [ SpeciesId.ETERNATUS, PokemonType.POISON, PokemonType.DRAGON, [
       [ BiomeId.END, BiomePoolTier.BOSS ],
-      [ BiomeId.OTHER, BiomePoolTier.BOSS ]
+      [ BiomeId.OTHER, BiomePoolTier.BOSS ],
+      [ BiomeId.ABANDONED_CASTLE, BiomePoolTier.BOSS_ULTRA_RARE ]
     ]
     ],
     [ SpeciesId.KUBFU, PokemonType.FIGHTING, -1, [
@@ -9786,66 +9787,78 @@ export function initBiomes() {
     ],
     [ SpeciesId.GREAT_TUSK, PokemonType.GROUND, PokemonType.FIGHTING, [
       [ BiomeId.END, BiomePoolTier.COMMON ],
+      [ BiomeId.OTHER, BiomePoolTier.COMMON ],
       [ BiomeId.DESERT, BiomePoolTier.BOSS_ULTRA_RARE ]
     ]
     ],
     [ SpeciesId.SCREAM_TAIL, PokemonType.FAIRY, PokemonType.PSYCHIC, [
       [ BiomeId.END, BiomePoolTier.COMMON ],
+      [ BiomeId.OTHER, BiomePoolTier.COMMON ],
       [ BiomeId.MEADOW, BiomePoolTier.BOSS_ULTRA_RARE ]
     ]
     ],
     [ SpeciesId.BRUTE_BONNET, PokemonType.GRASS, PokemonType.DARK, [
       [ BiomeId.END, BiomePoolTier.COMMON ],
+      [ BiomeId.OTHER, BiomePoolTier.COMMON ],
       [ BiomeId.MUSHROOM_FOREST, BiomePoolTier.ULTRA_RARE ],
       [ BiomeId.MUSHROOM_FOREST, BiomePoolTier.BOSS_SUPER_RARE ]
     ]
     ],
     [ SpeciesId.FLUTTER_MANE, PokemonType.GHOST, PokemonType.FAIRY, [
       [ BiomeId.END, BiomePoolTier.COMMON ],
+      [ BiomeId.OTHER, BiomePoolTier.COMMON ],
       [ BiomeId.DESERTED_HOUSE, BiomePoolTier.ULTRA_RARE ],
       [ BiomeId.DESERTED_HOUSE, BiomePoolTier.BOSS_SUPER_RARE ]
     ]
     ],
     [ SpeciesId.SLITHER_WING, PokemonType.BUG, PokemonType.FIGHTING, [
       [ BiomeId.END, BiomePoolTier.COMMON ],
+      [ BiomeId.OTHER, BiomePoolTier.COMMON ],
       [ BiomeId.JUNGLE, BiomePoolTier.BOSS_ULTRA_RARE ]
     ]
     ],
     [ SpeciesId.SANDY_SHOCKS, PokemonType.ELECTRIC, PokemonType.GROUND, [
       [ BiomeId.END, BiomePoolTier.COMMON ],  
+      [ BiomeId.OTHER, BiomePoolTier.COMMON ],
       [ BiomeId.CONSTRUCTION_SITE, BiomePoolTier.BOSS_ULTRA_RARE ] 
     ]
     ],
     [ SpeciesId.IRON_TREADS, PokemonType.GROUND, PokemonType.STEEL, [
       [ BiomeId.END, BiomePoolTier.COMMON ],
+      [ BiomeId.OTHER, BiomePoolTier.COMMON ],
       [ BiomeId.SAND_CAVE, BiomePoolTier.ULTRA_RARE ],
       [ BiomeId.SAND_CAVE, BiomePoolTier.BOSS_SUPER_RARE ]
     ]
     ],
     [ SpeciesId.IRON_BUNDLE, PokemonType.ICE, PokemonType.WATER, [
       [ BiomeId.END, BiomePoolTier.COMMON ],
+      [ BiomeId.OTHER, BiomePoolTier.COMMON ],
       [ BiomeId.GLACIER, BiomePoolTier.BOSS_SUPER_RARE ]
     ]
     ],
     [ SpeciesId.IRON_HANDS, PokemonType.FIGHTING, PokemonType.ELECTRIC, [
       [ BiomeId.END, BiomePoolTier.COMMON ],
+      [ BiomeId.OTHER, BiomePoolTier.COMMON ],
       [ BiomeId.DOJO, BiomePoolTier.BOSS_SUPER_RARE ]
     ]
     ],
     [ SpeciesId.IRON_JUGULIS, PokemonType.DARK, PokemonType.FLYING, [
       [ BiomeId.END, BiomePoolTier.COMMON ],
+      [ BiomeId.OTHER, BiomePoolTier.COMMON ],
       [ BiomeId.DARK_FOREST, BiomePoolTier.ULTRA_RARE ],
       [ BiomeId.DARK_FOREST, BiomePoolTier.BOSS_SUPER_RARE ]
     ]
     ],
     [ SpeciesId.IRON_MOTH, PokemonType.FIRE, PokemonType.POISON, [
       [ BiomeId.END, BiomePoolTier.COMMON ],
+      [ BiomeId.OTHER, BiomePoolTier.COMMON ],
       [ BiomeId.POLLUTED_RIVER, BiomePoolTier.ULTRA_RARE ],
       [ BiomeId.POLLUTED_RIVER, BiomePoolTier.BOSS_SUPER_RARE ]
     ]
     ],
     [ SpeciesId.IRON_THORNS, PokemonType.ROCK, PokemonType.ELECTRIC, [
       [ BiomeId.END, BiomePoolTier.COMMON ],
+      [ BiomeId.OTHER, BiomePoolTier.COMMON ],
       [ BiomeId.WYVERN_MOUNTAIN, BiomePoolTier.ULTRA_RARE ],
       [ BiomeId.WYVERN_MOUNTAIN, BiomePoolTier.BOSS_SUPER_RARE ]
     ]
@@ -9936,12 +9949,14 @@ export function initBiomes() {
     ],
     [ SpeciesId.ROARING_MOON, PokemonType.DRAGON, PokemonType.DARK, [
       [ BiomeId.END, BiomePoolTier.UNCOMMON ],
+      [ BiomeId.OTHER, BiomePoolTier.UNCOMMON ],
       [ BiomeId.ABANDONED_CASTLE, BiomePoolTier.ULTRA_RARE ],
       [ BiomeId.ABANDONED_CASTLE, BiomePoolTier.BOSS_SUPER_RARE ]
     ]
     ],
     [ SpeciesId.IRON_VALIANT, PokemonType.FAIRY, PokemonType.FIGHTING, [
       [ BiomeId.END, BiomePoolTier.UNCOMMON ],
+      [ BiomeId.OTHER, BiomePoolTier.UNCOMMON ],
       [ BiomeId.FAIRY_FOREST, BiomePoolTier.BOSS_SUPER_RARE ]
     ]
     ],
@@ -9950,17 +9965,19 @@ export function initBiomes() {
     ]
     ],
     [ SpeciesId.MIRAIDON, PokemonType.ELECTRIC, PokemonType.DRAGON, [
-      [ BiomeId.LABORATORY, BiomePoolTier.BOSS_ULTRA_RARE ]
+      [ BiomeId.POWER_PLANT, BiomePoolTier.BOSS_ULTRA_RARE ]
     ]
     ],
     [ SpeciesId.WALKING_WAKE, PokemonType.WATER, PokemonType.DRAGON, [
       [ BiomeId.END, BiomePoolTier.RARE ],
+      [ BiomeId.OTHER, BiomePoolTier.RARE ],
       [ BiomeId.DRAKE_LAKE, BiomePoolTier.ULTRA_RARE ],
       [ BiomeId.DRAKE_LAKE, BiomePoolTier.BOSS_SUPER_RARE ]
     ]
     ],
     [ SpeciesId.IRON_LEAVES, PokemonType.GRASS, PokemonType.PSYCHIC, [
       [ BiomeId.END, BiomePoolTier.RARE ],
+      [ BiomeId.OTHER, BiomePoolTier.RARE ],
       [ BiomeId.GRASS, BiomePoolTier.BOSS_ULTRA_RARE ]
     ]
     ],
@@ -10051,22 +10068,26 @@ export function initBiomes() {
     ],
     [ SpeciesId.GOUGING_FIRE, PokemonType.FIRE, PokemonType.DRAGON, [
       [ BiomeId.END, BiomePoolTier.RARE ],
+      [ BiomeId.OTHER, BiomePoolTier.RARE ],
       [ BiomeId.INFERNO_FOREST, BiomePoolTier.ULTRA_RARE ],
       [ BiomeId.INFERNO_FOREST, BiomePoolTier.BOSS_SUPER_RARE ]
     ]
     ],
     [ SpeciesId.RAGING_BOLT, PokemonType.ELECTRIC, PokemonType.DRAGON, [
       [ BiomeId.END, BiomePoolTier.RARE ],
+      [ BiomeId.OTHER, BiomePoolTier.RARE ],
       [ BiomeId.WASTELAND, BiomePoolTier.BOSS_SUPER_RARE ]
     ]
     ],
     [ SpeciesId.IRON_BOULDER, PokemonType.ROCK, PokemonType.PSYCHIC, [
       [ BiomeId.END, BiomePoolTier.RARE ],
+      [ BiomeId.OTHER, BiomePoolTier.RARE ],
       [ BiomeId.CAVE, BiomePoolTier.BOSS_SUPER_RARE ]
     ]
     ],
     [ SpeciesId.IRON_CROWN, PokemonType.STEEL, PokemonType.PSYCHIC, [
       [ BiomeId.END, BiomePoolTier.RARE ],
+      [ BiomeId.OTHER, BiomePoolTier.RARE ],
       [ BiomeId.CAVE, BiomePoolTier.BOSS_SUPER_RARE ]
     ]
     ],

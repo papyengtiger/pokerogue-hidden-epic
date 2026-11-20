@@ -714,8 +714,8 @@ export class StabBoostAbAttr extends AbAttr {
 }
 
 export class ReceivedMoveDamageMultiplierAbAttr extends PreDefendAbAttr {
-  protected condition: PokemonDefendCondition;
-  private damageMultiplier: number;
+  protected readonly condition: PokemonDefendCondition;
+  private readonly damageMultiplier: number;
 
   constructor(condition: PokemonDefendCondition, damageMultiplier: number, showAbility = false) {
     super(showAbility);
@@ -2218,7 +2218,13 @@ export class PreAttackFieldMoveTypePowerBoostAbAttr extends FieldMovePowerBoostA
    * @param powerMultiplier - The multiplier to apply to the move's power, defaults to 1.5 if not provided.
    */
   constructor(boostedType: PokemonType, powerMultiplier?: number) {
-    super((pokemon, _defender, move) => pokemon?.getMoveType(move) === boostedType, powerMultiplier || 1.5);
+    super(
+  (pokemon, _defender, move) =>
+    pokemon != null &&
+    move != null &&
+    pokemon.getMoveType(move) === boostedType,
+  powerMultiplier ?? 1.5,
+);
   }
 }
 
@@ -5188,27 +5194,10 @@ export class BoostEnergyTagAttr extends AbAttr {
     pokemon.updateInfo();
   }
 
-  private getTagTypeForAbility(user: Pokemon): BattlerTagType {
-    switch (user.abilityId) {
-      case AbilityId.PROTOSYNTHESIS:
-        return BattlerTagType.PROTOSYNTHESIS;
-      case AbilityId.QUARK_DRIVE:
-        return BattlerTagType.QUARK_DRIVE;
-      case AbilityId.PLUVIAFLUX:
-        return BattlerTagType.PLUVIAFLUX;
-      case AbilityId.CRYOSYNTHESIS:
-        return BattlerTagType.CRYOSYNTHESIS;
-      case AbilityId.PHYTONCIDE:
-        return BattlerTagType.PHYTONCIDE;
-      case AbilityId.PSAMMOSYNTHESIS:
-        return BattlerTagType.PSAMMOSYNTHESIS;
-      case AbilityId.UNSEEN_FORCE:
-        return BattlerTagType.UNSEEN_FORCE;
-      case AbilityId.NEURO_CHARGE:
-        return BattlerTagType.NEURO_CHARGE;
-      default:
-        return this.defaultTagType;
-    }
+  private getTagTypeForAbility(_user: Pokemon): BattlerTagType {
+    // Use the tag configured on the triggering ability, not pokemon.abilityId.
+    // The active ability may differ from a passive ability.
+    return this.defaultTagType;
   }
 }
 
@@ -8834,13 +8823,13 @@ export function initAbilities() {
     new Ability(AbilityId.PROTOSYNTHESIS, 9, -2)
       .conditionalAttr(getWeatherCondition(WeatherType.SUNNY, WeatherType.HARSH_SUN), PostSummonAddBattlerTagAbAttr, BattlerTagType.PROTOSYNTHESIS, 0, true)
       .attr(PostWeatherChangeAddBattlerTagAttr, BattlerTagType.PROTOSYNTHESIS, 0, WeatherType.SUNNY, WeatherType.HARSH_SUN)
-      .attr(BoostEnergyTagAttr, BattlerTagType.HIGHEST_STAT_BOOST, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
+      .attr(BoostEnergyTagAttr, BattlerTagType.PROTOSYNTHESIS, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
       .uncopiable()
       .attr(NoTransformAbilityAbAttr),
     new Ability(AbilityId.QUARK_DRIVE, 9, -2)
       .conditionalAttr(getTerrainCondition(TerrainType.ELECTRIC), PostSummonAddBattlerTagAbAttr, BattlerTagType.QUARK_DRIVE, 0, true)
       .attr(PostTerrainChangeAddBattlerTagAttr, BattlerTagType.QUARK_DRIVE, 0, TerrainType.ELECTRIC)
-      .attr(BoostEnergyTagAttr, BattlerTagType.HIGHEST_STAT_BOOST, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
+      .attr(BoostEnergyTagAttr, BattlerTagType.QUARK_DRIVE, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
       .uncopiable()
       .attr(NoTransformAbilityAbAttr),
     new Ability(AbilityId.GOOD_AS_GOLD, 9)
@@ -9015,37 +9004,37 @@ export function initAbilities() {
  new Ability(AbilityId.PLUVIAFLUX, 224)
       .conditionalAttr(getWeatherCondition(WeatherType.RAIN, WeatherType.HEAVY_RAIN), PostSummonAddBattlerTagAbAttr, BattlerTagType.PLUVIAFLUX, 0, true)
       .attr(PostWeatherChangeAddBattlerTagAttr, BattlerTagType.PLUVIAFLUX, 0, WeatherType.RAIN, WeatherType.HEAVY_RAIN)
-      .attr(BoostEnergyTagAttr, BattlerTagType.HIGHEST_STAT_BOOST, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
+      .attr(BoostEnergyTagAttr, BattlerTagType.PLUVIAFLUX, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
       .uncopiable()
       .attr(NoTransformAbilityAbAttr),
  new Ability(AbilityId.NEURO_CHARGE, 224)
       .conditionalAttr(getTerrainCondition(TerrainType.PSYCHIC), PostSummonAddBattlerTagAbAttr, BattlerTagType.NEURO_CHARGE, 0, true)
       .attr(PostTerrainChangeAddBattlerTagAttr, BattlerTagType.NEURO_CHARGE, 0, TerrainType.PSYCHIC)
-      .attr(BoostEnergyTagAttr, BattlerTagType.HIGHEST_STAT_BOOST, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
+      .attr(BoostEnergyTagAttr, BattlerTagType.NEURO_CHARGE, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
       .uncopiable()
       .attr(NoTransformAbilityAbAttr),
   new Ability(AbilityId.CRYOSYNTHESIS, 224)
       .conditionalAttr(getWeatherCondition(WeatherType.SNOW, WeatherType.HAIL), PostSummonAddBattlerTagAbAttr, BattlerTagType.CRYOSYNTHESIS, 0, true)
       .attr(PostWeatherChangeAddBattlerTagAttr, BattlerTagType.CRYOSYNTHESIS, 0, WeatherType.SNOW, WeatherType.HAIL)
-      .attr(BoostEnergyTagAttr, BattlerTagType.HIGHEST_STAT_BOOST, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
+      .attr(BoostEnergyTagAttr, BattlerTagType.CRYOSYNTHESIS, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
       .uncopiable()
       .attr(NoTransformAbilityAbAttr),
  new Ability(AbilityId.PHYTONCIDE, 224)
       .conditionalAttr(getTerrainCondition(TerrainType.GRASS), PostSummonAddBattlerTagAbAttr, BattlerTagType.PHYTONCIDE, 0, true)
       .attr(PostTerrainChangeAddBattlerTagAttr, BattlerTagType.PHYTONCIDE, 0, TerrainType.GRASS)
-      .attr(BoostEnergyTagAttr, BattlerTagType.HIGHEST_STAT_BOOST, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
+      .attr(BoostEnergyTagAttr, BattlerTagType.PHYTONCIDE, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
       .uncopiable()
       .attr(NoTransformAbilityAbAttr),
   new Ability(AbilityId.PSAMMOSYNTHESIS, 224)
       .conditionalAttr(getWeatherCondition(WeatherType.SANDSTORM), PostSummonAddBattlerTagAbAttr, BattlerTagType.PSAMMOSYNTHESIS, 0, true)
       .attr(PostWeatherChangeAddBattlerTagAttr, BattlerTagType.PSAMMOSYNTHESIS, 0, WeatherType.SANDSTORM)
-      .attr(BoostEnergyTagAttr, BattlerTagType.HIGHEST_STAT_BOOST, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
+      .attr(BoostEnergyTagAttr, BattlerTagType.PSAMMOSYNTHESIS, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
       .uncopiable()
       .attr(NoTransformAbilityAbAttr),
  new Ability(AbilityId.UNSEEN_FORCE, 224)
       .conditionalAttr(getTerrainCondition(TerrainType.MIST), PostSummonAddBattlerTagAbAttr, BattlerTagType.UNSEEN_FORCE, 0, true)
       .attr(PostTerrainChangeAddBattlerTagAttr, BattlerTagType.UNSEEN_FORCE, 0, TerrainType.MIST)
-      .attr(BoostEnergyTagAttr, BattlerTagType.HIGHEST_STAT_BOOST, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
+      .attr(BoostEnergyTagAttr, BattlerTagType.UNSEEN_FORCE, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
       .uncopiable()
       .attr(NoTransformAbilityAbAttr), 
   new Ability(AbilityId.NULLIFY, 224)
@@ -9141,6 +9130,8 @@ export function initAbilities() {
   .attr(MovePowerBoostAbAttr, (_user, _target, move) => move.hasFlag(MoveFlags2.LIGHT_MOVE), 1.5),
  new Ability(AbilityId.POWERFUL_TAIL, 224)
   .attr(MovePowerBoostAbAttr, (_user, _target, move) => move.hasFlag(MoveFlags2.TAIL_MOVE), 1.5),
+ new Ability(AbilityId.MEGA_SOUND, 224)
+  .attr(MovePowerBoostAbAttr, (_user, _target, move) => move.hasFlag(MoveFlags.SOUND_BASED), 1.5),
  // These three abilities are enforced by central battle-engine hooks.
  // Register them here so they are visible in the ability registry.
  new Ability(AbilityId.ABSOLUTE_TIME, 224)
@@ -9158,5 +9149,12 @@ export function initAbilities() {
   .unsuppressable()
   .uncopiable()
   .unreplaceable(),
+ new Ability(AbilityId.AURA_GUARD, 9) //
+      .attr(
+        ReceivedMoveDamageMultiplierAbAttr,
+        (target, user, move) => move.doesFlagEffectApply({ flag: MoveFlags.MAKES_CONTACT, user, target }),
+        0.5,
+      )
+      .ignorable()
   );
 }

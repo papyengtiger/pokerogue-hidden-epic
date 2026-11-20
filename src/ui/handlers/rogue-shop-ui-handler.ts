@@ -7,6 +7,7 @@ import { getBerryEffectDescription, getBerryName } from "#data/berry";
 import { CraftingLocation } from "#data/crafting/crafting-manager";
 import { modifierTypes } from "#data/data-lists";
 import { getPokeballName } from "#data/pokeball";
+import { PokemonMove } from "#moves/pokemon-move";
 import { TerrainType } from "#data/terrain";
 import type { ApricornType } from "#enums/apricorn-type";
 import { BankCurrencyType } from "#enums/bank-currency-type";
@@ -681,6 +682,8 @@ export interface RogueShopStorageEntry {
   description: string;
   purchaseMode: "INSTANT" | "SELECT_POKEMON" | "TRAINER_LOADOUT";
   option?: ModifierTypeOption;
+  /** 창고에 보관되지만 일반 목록에는 표시되지 않는 항목 */
+  storageHidden?: boolean;
 }
 
 export interface RogueShopUiArgs {
@@ -786,6 +789,8 @@ export class RogueShopUiHandler extends MessageUiHandler {
 
   private shopListings: RogueShopListing[] = [];
   private storageItems: RogueShopStorageEntry[] = [];
+  private storageNameSort = false;
+  private storageShowHidden = false;
   private bankData: RogueShopBankData = {
     roguePoints: 0,
     gold: 5000,
@@ -1331,6 +1336,82 @@ export class RogueShopUiHandler extends MessageUiHandler {
     globalScene.ui.hideTooltip();
   }
 
+  /** C: 이름순 정렬, R: 숨겨진 항목 표시 (창고 데이터는 변경하지 않음). */
+  private processStorageOrganizationInput(button: Button): boolean {
+    if (this.currentTab !== "STORAGE" || this.selectingTarget || this.selectingCandySpecies
+      || this.selectingShopDestination || (this.storageApplyMode && !this.selectingStorageItem)) {
+      return false;
+    }
+    if (button !== Button.STATS && button !== Button.CYCLE_SHINY) {
+      return false;
+    }
+    if (button === Button.STATS) {
+      this.storageNameSort = true;
+    } else {
+      this.storageShowHidden = !this.storageShowHidden;
+    }
+    this.storageItems = this.buildStorageEntries();
+    this.storageCursor = 0;
+    this.storageScroll = 0;
+    this.listCursor = 0;
+    this.listScroll = 0;
+    this.selectedStorageEntry = null;
+    this.selectedStorageAmount = 1;
+    if (this.storageApplyMode) {
+      this.refreshStorageApplyUi();
+    } else {
+      this.refreshList();
+      this.refreshDetail();
+    }
+    this.refreshHelpText();
+    this.setNotice(button === Button.STATS ? "한글 이름순으로 정렬했습니다."
+      : this.storageShowHidden ? "숨긴 항목 목록입니다. Z로 수량을 정해 폐기할 수 있습니다." : "일반 창고 목록입니다.");
+    this.getUi().playSelect();
+    return true;
+  }
+
+  /** 숨긴 항목의 폐기는 명시적 확인 뒤에만 저장 데이터에 반영한다. */
+  private confirmStorageDiscard(): boolean {
+    const entry = this.selectedStorageEntry;
+    if (!entry?.storageHidden) {
+      return false;
+    }
+    const amount = Math.max(1, Math.min(this.selectedStorageAmount, entry.quantity));
+    const ui = this.getUi();
+    ui.setOverlayMode(UiMode.OPTION_SELECT, {
+      options: [
+        { label: "취소", keepOpen: true, handler: () => { void ui.revertMode(); return true; } },
+        {
+          label: `${entry.name} ${amount}개 폐기`,
+          keepOpen: true,
+          handler: () => {
+            void ui.revertMode().then(() => {
+              if (!globalScene.gameData.removeFromStorage(entry.id, amount)) {
+                this.setNotice("수량이 변경되어 폐기하지 못했습니다.");
+                return;
+              }
+              this.storageItems = this.buildStorageEntries();
+              this.storageCursor = Math.min(this.storageCursor, Math.max(0, this.storageItems.length - 1));
+              this.storageScroll = Math.min(this.storageScroll, this.storageCursor);
+              this.selectedStorageEntry = null;
+              this.selectedStorageAmount = 1;
+              this.selectingStorageItem = true;
+              this.selectingStorageAmount = false;
+              this.selectingStorageTarget = false;
+              this.refreshStorageApplyUi();
+              this.refreshHelpText();
+              globalScene.gameData.saveSystem();
+              this.setNotice(`${entry.name} ${amount}개 폐기 완료`);
+            });
+            return true;
+          },
+        },
+      ],
+      maxOptions: 2,
+    });
+    return true;
+  }
+
   processInput(button: Button): boolean {
     console.log(
       "[ROGUE_SHOP] processInput",
@@ -1341,6 +1422,10 @@ export class RogueShopUiHandler extends MessageUiHandler {
       "selectingTarget=",
       this.selectingTarget,
     );
+
+    if (this.processStorageOrganizationInput(button)) {
+      return true;
+    }
 
     if (this.storageApplyMode) {
       return this.processStorageApplyInput(button);
@@ -1987,6 +2072,7 @@ export class RogueShopUiHandler extends MessageUiHandler {
       return true;
     }
 
+    // 숨김 목록에서는 장착하거나 사용하지 않고 수량 폐기만 허용.
     // 이하 기존 코드 유지
     this.selectedStorageEntry = entry;
     this.selectedStorageAmount = 1;
@@ -2008,6 +2094,22 @@ export class RogueShopUiHandler extends MessageUiHandler {
     }
 
     this.selectedStorageAmount = Phaser.Math.Clamp(this.selectedStorageAmount, 1, this.selectedStorageEntry.quantity);
+
+    if (this.selectedStorageEntry.storageHidden) {
+      return this.confirmStorageDiscard();
+    }
+
+    // 이상한 사탕/포인트 맥스는 장착 도구가 아니므로 포켓몬을 선택합니다.
+    if (this.isStorageConsumable(this.selectedStorageEntry.id)) {
+      this.selectingStorageItem = false;
+      this.selectingStorageAmount = false;
+      this.selectingStorageTarget = true;
+      this.starterCursor = 0;
+      this.refreshStorageApplyUi();
+      this.setNotice("사용할 포켓몬을 선택하세요.");
+      this.getUi().playSelect();
+      return true;
+    }
 
     // 몬스터볼 같은 즉시 사용형
     if (this.selectedStorageEntry.purchaseMode === "INSTANT") {
@@ -2203,6 +2305,102 @@ export class RogueShopUiHandler extends MessageUiHandler {
     return true;
   }
 
+  /** Storage consumables must bypass the held-item capacity and generic addModifier path. */
+  private isStorageConsumable(id: string): boolean {
+    return id === "RARE_CANDY" || id === "PP_MAX";
+  }
+
+  private useStorageConsumable(entry: RogueShopStorageEntry, starter: Starter): boolean {
+    const fail = (message: string): boolean => {
+      this.setNotice(message);
+      this.getUi().playError();
+      return true;
+    };
+    const inRun = this.uiArgs?.source === "MENU";
+    const pokemon = inRun
+      ? globalScene.getPlayerParty().find(p => p.species.speciesId === starter.speciesId)
+      : undefined;
+    if (inRun && !pokemon) return fail("대상 포켓몬을 찾을 수 없습니다.");
+    const modifierType = this.resolveModifierTypeFromStorageItemId(entry.id) as any;
+    if (!modifierType || typeof modifierType.newModifier !== "function") return fail("도구 정보를 찾을 수 없습니다.");
+    const amount = entry.id === "PP_MAX" ? 1 : Math.max(1, Math.min(this.selectedStorageAmount, entry.quantity));
+
+    const commit = (moveIndex?: number, moveId?: number): boolean => {
+      let used = 0;
+      for (let i = 0; i < amount; i++) {
+        if (!globalScene.gameData.removeFromStorage(entry.id, 1)) break;
+        if (inRun) {
+          const modifier = entry.id === "PP_MAX"
+            ? modifierType.newModifier(pokemon, moveIndex)
+            : modifierType.newModifier(pokemon);
+          if (!modifier || !globalScene.addModifier(modifier, false, false)) {
+            globalScene.gameData.addToStorage(entry.id, 1);
+            break;
+          }
+        } else {
+          starter.preRunItems ??= [];
+          if (entry.id === "PP_MAX") {
+            // Keep the move ID (not the slot), because the starting moveset may be reordered.
+            (starter.preRunItems as unknown[]).push({ itemId: entry.id, moveId });
+          } else {
+            starter.preRunItems.push(entry.id);
+          }
+        }
+        used++;
+      }
+      this.storageItems = this.buildStorageEntries();
+      this.selectedStorageEntry = null;
+      this.selectedStorageAmount = 1;
+      this.selectingStorageItem = true;
+      this.selectingStorageAmount = false;
+      this.selectingStorageTarget = false;
+      this.refreshStorageApplyUi();
+      this.refreshStarterIcons();
+      this.refreshList();
+      this.refreshDetail();
+      globalScene.gameData.saveSystem();
+      if (inRun && used) globalScene.updateModifiers?.(true);
+      if (!used) return fail("아이템을 적용할 수 없습니다. 창고 수량은 유지됩니다.");
+      this.setNotice(`${entry.name} x${used} ${inRun ? "사용 완료" : "출발 시 적용 예약 완료"}`);
+      this.getUi().playSelect();
+      return true;
+    };
+
+    if (entry.id === "RARE_CANDY") return commit();
+    const moves = inRun
+      ? (pokemon?.getMoveset() ?? [])
+      : (starter.moveset ?? []).map(id => new PokemonMove(id));
+    const reserved = new Set<number>();
+    // Read object-form reservations without changing legacy string item entries.
+    for (const item of starter.preRunItems ?? []) {
+      if (item && typeof item === "object" && (item as any).itemId === "PP_MAX") {
+        reserved.add((item as any).moveId);
+      }
+    }
+    const options: Array<{ label: string; keepOpen: boolean; handler: () => boolean }> = [];
+    for (const [index, move] of moves.entries()) {
+      if (!move) continue;
+      if (typeof modifierType.moveSelectFilter === "function" && modifierType.moveSelectFilter(move)) continue;
+      if (!inRun && reserved.has(move.moveId)) continue;
+      options.push({
+        label: move.getMove().name,
+        keepOpen: true,
+        handler: () => {
+          void this.getUi().revertMode().then(() => commit(index, move.moveId));
+          return true;
+        },
+      });
+    }
+    if (!options.length) return fail("PP를 늘릴 수 있는 기술이 없습니다.");
+    options.push({
+      label: "취소",
+      keepOpen: true,
+      handler: () => { void this.getUi().revertMode(); return true; },
+    });
+    this.getUi().setOverlayMode(UiMode.OPTION_SELECT, { options, maxOptions: 5 });
+    return true;
+  }
+
   private handleStorageTargetConfirm(): boolean {
     const entry = this.selectedStorageEntry;
     if (!entry) {
@@ -2217,6 +2415,10 @@ export class RogueShopUiHandler extends MessageUiHandler {
       this.setNotice("스타팅이 없습니다.");
       this.getUi().playError();
       return true;
+    }
+
+    if (this.isStorageConsumable(entry.id)) {
+      return this.useStorageConsumable(entry, starter);
     }
 
     const amount = this.selectedStorageAmount;
@@ -2761,51 +2963,54 @@ export class RogueShopUiHandler extends MessageUiHandler {
 
   private buildStorageEntries(): RogueShopStorageEntry[] {
     const storedItems = globalScene.gameData.getStorageItems();
-
-    console.log("[ROGUE_SHOP] raw storageItems", storedItems);
     const allowed = this.getRogueShopSaleStorageIds();
-
-    return storedItems
-      .filter(item => {
-        // 개별 판매 ID가 확인되지 않는 도구는 창고에 표시하지 않는다.
-        // 기존 데이터는 삭제하지 않으며, 모드 클리어 시 신규 반입은 game-data.ts에서 차단한다.
-        if (!allowed.has(item.itemId)) {
-          console.info("[ROGUE_SHOP_STORAGE_NOT_FOR_SALE] 창고에서 제외 (원본 저장 데이터 보존)", item);
-          return false;
-        }
-        return true;
-      })
+    const entries: RogueShopStorageEntry[] = storedItems
+      .filter(item => item.quantity > 0)
       .map(item => {
-        console.log("[ROGUE_SHOP] storage entry raw", item);
-
         const display = this.getStorageDisplayMeta(item.itemId);
-
-        let purchaseMode: "INSTANT" | "SELECT_POKEMON" | "TRAINER_LOADOUT" = (item as any).purchaseMode ?? "INSTANT";
-
+        const modifierType = this.resolveGeneratedStorageModifierType(item.itemId)
+          ?? this.resolveModifierTypeFromStorageItemId(item.itemId);
+        const aliases: Record<string, string> = {
+          LUCKY_EGG: "행복의알", GOLDEN_EGG: "황금알",
+          LAGGING_TAIL: "느림보꼬리", COVER_FOSSIL: "덮개화석",
+          SAIL_FOSSIL: "돛화석", TM_COMMON: "일반 기술머신",
+        };
+        let name = display.name;
+        const unresolvedName = !name || name === item.itemId
+          || /^[A-Z][A-Z0-9_]*$/.test(name) || name.includes("modifierType:");
+        if (unresolvedName) {
+          name = aliases[item.itemId]
+            ?? (modifierType ? this.getLocalizedModifierName(modifierType, item.itemId) : "")
+            ?? "";
+        }
+        const unresolved = !name || name === item.itemId || /^[A-Z][A-Z0-9_]*$/.test(name)
+          || name.includes("modifierType:");
+        if (unresolved) {
+          name = `미확인 도구 (${item.itemId})`;
+        }
+        const hidden = item.itemId === "LAGGING_TAIL" || name === "느림보꼬리"
+          || unresolved || ["COVER_FOSSIL", "SAIL_FOSSIL", "TM_COMMON"].includes(item.itemId)
+          || !allowed.has(item.itemId);
+        let purchaseMode: "INSTANT" | "SELECT_POKEMON" | "TRAINER_LOADOUT" =
+          (item as any).purchaseMode ?? "INSTANT";
         if (!(item as any).purchaseMode) {
-          if (item.itemId.startsWith("BERRY_") || item.itemId === "BERRY") {
+          if (item.itemId.startsWith("BERRY_") || item.itemId === "BERRY"
+            || item.itemId === "LUCKY_EGG" || item.itemId === "GOLDEN_EGG") {
             purchaseMode = "SELECT_POKEMON";
-          } else {
-            const modifierType =
-              this.resolveGeneratedStorageModifierType(item.itemId) ?? getModifierTypeById(item.itemId);
-
-            if (modifierType && typeof (modifierType as any).getRogueShopPurchaseMode === "function") {
-              purchaseMode = (modifierType as any).getRogueShopPurchaseMode();
-            } else if (this.isPokemonTargetStorageItem(item.itemId)) {
-              purchaseMode = "SELECT_POKEMON";
-            }
+          } else if (modifierType && typeof (modifierType as any).getRogueShopPurchaseMode === "function") {
+            purchaseMode = (modifierType as any).getRogueShopPurchaseMode();
+          } else if (this.isPokemonTargetStorageItem(item.itemId)) {
+            purchaseMode = "SELECT_POKEMON";
           }
         }
-
-        return {
-          id: item.itemId,
-          name: display.name,
-          quantity: item.quantity,
-          description: display.description,
-          purchaseMode,
-          option: undefined,
-        };
+        return { id: item.itemId, name, quantity: item.quantity,
+          description: display.description, purchaseMode, option: undefined, storageHidden: hidden };
       });
+    const visible = entries.filter(entry => this.storageShowHidden ? entry.storageHidden : !entry.storageHidden);
+    if (this.storageNameSort) {
+      visible.sort((a, b) => a.name.localeCompare(b.name, "ko", { numeric: true }) || a.id.localeCompare(b.id));
+    }
+    return visible;
   }
 
   /**
@@ -3282,10 +3487,49 @@ export class RogueShopUiHandler extends MessageUiHandler {
     }
   }
 
+  /** 디 아더 이후: 어나더 게이트에 동행할 탐사대의 합류 배경을 공유하는 회의. */
+  private getAnotherRecruitmentBriefingLines(): Array<{ speaker: string; message: string; portrait?: string }> {
+    const female = globalScene.gameData.gender === PlayerGender.FEMALE;
+    const leader = female ? "미로" : "미지";
+    const rival = female ? "핀" : "아이비";
+    const rivalSprite = female ? "rival_m" : "rival_f";
+    return [
+      { speaker: "시스템", message: "로그센터 회의실. 새로운 탐사에 앞서 여러 사람이 한자리에 모였다." },
+      { speaker: "캡틴", message: "하하! 오늘은 우리 로그탐사대에 새로운 동료들이 함께하는 뜻깊은 날이군!" },
+      { speaker: leader, message: "디 아더에서 겪은 일도 정리할 겸, 모두가 왜 이곳에 오게 됐는지 듣고 싶어." },
+      { speaker: "바닐라", message: "초코를 찾는 동안 정말 많은 도움을 받았어요. 이번에는 저도 여러분 곁에서 돕고 싶어요." },
+      { speaker: rival, message: "함께할 사람이 늘면 든든하지. 다만 앞으로의 탐사는 더 위험할 수도 있어.", portrait: rivalSprite },
+      { speaker: "피아나", message: "그 위험한 모험이야말로 놓칠 수 없지! 너희와 싸워 보고 확신했어. 같이 가면 재미있는 걸 잔뜩 볼 수 있겠다고!" },
+      { speaker: "캡틴", message: "좋아, 그럼 울트라조사대 여러분의 이야기도 들어볼까?" },
+      { speaker: "달스", message: "우리는 본래 울트라홀과 그 너머의 세계를 조사하는 임무를 수행해 왔다." },
+      { speaker: "미린", message: "그런데 최근 조사에서 익숙한 울트라홀 현상과는 설명이 맞지 않는 흔적들을 발견했어요." },
+      { speaker: "아마모", message: "관측되는 장소와 시각도 일정하지 않았지. 한 지역의 문제로 보기엔 범위가 너무 넓었어." },
+      { speaker: "시오니라", message: "그래서 현장에 오래 머물며 직접 탐사할 수 있는 협력자가 필요하다고 판단했지요." },
+      { speaker: "달스", message: "그 과정에서 여러 지역을 누비며 문제를 해결해 온 로그탐사대의 활동을 알게 되었다." },
+      { speaker: "미린", message: "처음에는 정보를 교환하려고 찾아왔지만, 여러분의 탐사 방식이라면 함께 답을 찾을 수 있다고 생각했어요." },
+      { speaker: "아마모", message: "서로 다른 시각이 있으면 놓친 단서도 보일 테니까. 우리 넷도 정식으로 협력하고 싶어." },
+      { speaker: "시오니라", message: "물론 아직 원인은 단정할 수 없습니다. 관측 결과와 가설은 구분해서 다뤄야겠지요." },
+      { speaker: "미로", message: "울트라조사대가 네 명 모두 합류한다면 차원에 관한 조사도 훨씬 수월하겠어." },
+      { speaker: "피아나", message: "어려운 설명은 전문가들에게 맡길게! 나는 수상한 녀석이 나타나면 실력부터 확인해 볼 테니까." },
+      { speaker: "바닐라", message: "저는 동료들과 포켓몬들을 살피면서 도움이 필요한 사람을 찾아볼게요." },
+      { speaker: "페더", message: "그럼 조사 기록과 탐사 중 발견한 단서들은 로그센터에서 함께 정리하겠습니다." },
+      { speaker: "캡틴", message: "좋아! 울트라조사대, 피아나, 바닐라의 합류를 환영하네! 새로운 탐사에서도 모두 무사히 돌아오게나!" },
+      { speaker: "미지", message: "아직 모르는 게 많지만, 함께라면 끝까지 확인할 수 있을 거야." },
+      { speaker: rival, message: "좋아. 이번에도 서로 믿고 가 보자!", portrait: rivalSprite },
+      { speaker: "시스템", message: "회의는 끝났다. 일행은 이상 현상에 관한 단서를 찾기 위해 다음 탐사를 준비했다." },
+    ];
+  }
+
   /** 회의실 전용 대화 연출: 로그센터 UI와 분리해서 일반 스토리 대화창을 사용합니다. */
   private handleBriefingConfirm(): boolean {
-    if (globalScene.gameData.isUnlocked(Unlockables.LOG_CENTER_BRIEFING_SEEN)) {
-      this.setNotice("현재 진행 중인 새로운 스토리가 없습니다.");
+    const selected = this.getCurrentList()[this.listCursor] as RogueWorkshopEntry | undefined;
+    const anotherBriefing = selected?.recipeId === "briefing_another_recruitment";
+    if (anotherBriefing && !globalScene.gameData.isUnlocked(Unlockables.ANOTHER_GATE_MODE)) {
+      this.setNotice("디 아더를 클리어한 후 확인할 수 있는 회의입니다.");
+      return true;
+    }
+    if (!anotherBriefing && globalScene.gameData.isUnlocked(Unlockables.LOG_CENTER_BRIEFING_SEEN)) {
+      this.setNotice("첫 합류 안내는 이미 확인했습니다.");
       return true;
     }
 
@@ -3321,6 +3565,10 @@ export class RogueShopUiHandler extends MessageUiHandler {
       },
       { speaker: "페더", message: "준비가 끝나면 디 아더에서 초코의 행방을 찾아주세요!" },
     ];
+
+    if (anotherBriefing) {
+      lines.splice(0, lines.length, ...this.getAnotherRecruitmentBriefingLines());
+    }
 
     // 먼저 상점 화면을 숨기고 메시지 전용 UI로 이동합니다.
     // 시설 화면 안의 상세 설명 영역에 스토리를 표시하지 않습니다.
@@ -3714,7 +3962,7 @@ export class RogueShopUiHandler extends MessageUiHandler {
     }
 
     const hasStarters = (this.uiArgs?.starters?.length ?? 0) > 0;
-    if (!hasStarters) {
+    if (!hasStarters && !item.storageHidden) {
       this.setNotice("적용할 스타팅이 없습니다.");
       this.getUi().playError();
       return true;
@@ -4410,23 +4658,28 @@ export class RogueShopUiHandler extends MessageUiHandler {
     }
 
     if (this.currentTab === "BRIEFING") {
+      const items: RogueWorkshopEntry[] = [];
       if (globalScene.gameData.isUnlocked(Unlockables.LOG_CENTER_BRIEFING_SEEN)) {
-        return [
-          {
-            recipeId: "briefing_done",
-            name: "회의 기록",
-            description: "첫 안내는 확인했습니다. 새로운 사건이 발생하면 회의실에 알림이 표시됩니다.",
-          },
-        ];
-      }
-      return [
-        {
+        items.push({
+          recipeId: "briefing_done",
+          name: "첫 회의 기록",
+          description: "첫 안내는 확인했습니다. 새로운 사건이 발생하면 회의실에 알림이 표시됩니다.",
+        });
+      } else {
+        items.push({
           recipeId: "briefing_story",
           name: "정식 합류 기념 회의 !",
-          description:
-            "로그탐사대 정식 합류와 첫 구조 의뢰에 관한 이야기를 듣습니다. 선택하면 별도의 스토리 연출이 시작됩니다.",
-        },
-      ];
+          description: "로그탐사대 정식 합류와 첫 구조 의뢰에 관한 이야기를 듣습니다. 선택하면 별도의 스토리 연출이 시작됩니다.",
+        });
+      }
+      if (globalScene.gameData.isUnlocked(Unlockables.ANOTHER_GATE_MODE)) {
+        items.push({
+          recipeId: "briefing_another_recruitment",
+          name: "어나더 탐사대 합류 회의",
+          description: "울트라조사대 네 명과 피아나, 바닐라가 로그탐사대에 합류하게 된 사연을 듣습니다. 다시 볼 수 있습니다.",
+        });
+      }
+      return items;
     }
 
     if (this.currentTab === "HEADQUARTERS") {
@@ -5293,7 +5546,7 @@ export class RogueShopUiHandler extends MessageUiHandler {
     }
 
     if (this.storageApplyMode) {
-      this.footerHelpText.setText("↑↓ 선택  Z 확인  X 이전");
+      this.footerHelpText.setText("↑↓ 선택  Z 확인  X 이전  C 이름순  R 숨김보기");
       return;
     }
 
@@ -5311,11 +5564,13 @@ export class RogueShopUiHandler extends MessageUiHandler {
     const exitLabel = this.uiArgs?.source === "STARTER_SELECT" ? "X 출발" : "X 나가기";
 
     if (this.currentTab === "STORAGE" && hasStarterSelection) {
-      this.footerHelpText.setText(`←→ 탭 이동  ↑↓ 창고 선택  Z 장착/꺼내기  ${exitLabel}`);
+      this.footerHelpText.setText(`↑↓ 선택 Z 적용 C 이름순 R 숨김 ${exitLabel}`);
       return;
     }
 
-    if (this.currentTab === "SHOP") {
+    if (this.currentTab === "STORAGE") {
+      this.footerHelpText.setText(`↑↓ 선택 Z 적용 C 이름순 R 숨김 ${exitLabel}`);
+    } else if (this.currentTab === "SHOP") {
       this.footerHelpText.setText(`←→ 탭 이동  ↑↓ 상품 선택  Z 구매  ${exitLabel}`);
     } else if (this.currentTab === "BANK") {
       this.footerHelpText.setText(`←→ 탭 이동  ↑↓ 항목 선택  Z 실행  ${exitLabel}`);

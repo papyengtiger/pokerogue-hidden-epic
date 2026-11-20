@@ -28,6 +28,8 @@ export class PokemonHealPhase extends CommonAnimPhase {
   private healStatus: boolean;
   private preventFullHeal: boolean;
   private fullRestorePP: boolean;
+  private readonly onHealComplete?: () => void;
+  private healCompleteCalled = false;
 
   constructor(
     battlerIndex: BattlerIndex | number,
@@ -39,6 +41,7 @@ export class PokemonHealPhase extends CommonAnimPhase {
     healStatus = false,
     preventFullHeal = false,
     fullRestorePP = false,
+    onHealComplete?: () => void,
   ) {
     super(battlerIndex, undefined, CommonAnim.HEALTH_UP);
 
@@ -50,6 +53,14 @@ export class PokemonHealPhase extends CommonAnimPhase {
     this.healStatus = healStatus;
     this.preventFullHeal = preventFullHeal;
     this.fullRestorePP = fullRestorePP;
+    this.onHealComplete = onHealComplete;
+  }
+
+  private runHealComplete(): void {
+    if (!this.healCompleteCalled) {
+      this.healCompleteCalled = true;
+      this.onHealComplete?.();
+    }
   }
 
   start() {
@@ -100,6 +111,7 @@ export class PokemonHealPhase extends CommonAnimPhase {
     if (healBlock && this.hpHealed > 0) {
       globalScene.phaseManager.queueMessage(healBlock.onActivation(pokemon));
       this.message = null;
+      this.runHealComplete();
       return super.end();
     }
 
@@ -169,6 +181,7 @@ export class PokemonHealPhase extends CommonAnimPhase {
       const preHealHpRatio = pokemon.getHpRatio();
 
       healAmount.value = pokemon.heal(healAmount.value);
+      this.runHealComplete();
 
       // ✅ DefeatistHealBonusAbAttr: 무기력(Defeatist) + 해당 Attr 있을 때만,
       // "반피 이하에서 실제로 1 이상 회복"되면 스탯 +1 (전투당 1회)
@@ -219,13 +232,19 @@ export class PokemonHealPhase extends CommonAnimPhase {
       }
       pokemon.updateInfo().then(() => super.end());
     } else if (this.healStatus && !this.revive && pokemon.status) {
+      this.runHealComplete();
       lastStatusEffect = pokemon.status.effect;
       pokemon.resetStatus();
       pokemon.updateInfo().then(() => super.end());
     } else if (this.showFullHpMessage) {
+      this.runHealComplete();
       this.message = i18next.t("battle:hpIsFull", {
         pokemonName: getPokemonNameWithAffix(pokemon),
       });
+    }
+
+    if (!healOrDamage) {
+      this.runHealComplete();
     }
 
     if (this.message) {

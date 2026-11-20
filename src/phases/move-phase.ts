@@ -12,9 +12,11 @@ import {
 import Overrides from "#app/overrides";
 import { PokemonPhase } from "#app/phases/pokemon-phase";
 import { BideTag, CenterOfAttentionTag, FlinchedTag } from "#data/battler-tags";
+import { allMoves } from "#data/data-lists";
 import { getBerryName, TYPE_PRIORITY_BERRIES, TYPE_PRIORITY_TYPE_MAP } from "#data/berry";
 import { SpeciesFormChangePreMoveTrigger } from "#data/form-change-triggers";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
+import { getExtremeCardFactor } from "#data/extreme/extreme-debuffs";
 import { getStatusEffectActivationText } from "#data/status-effect";
 import { getTerrainBlockMessage } from "#data/terrain";
 import { AbilityId } from "#enums/ability-id";
@@ -276,8 +278,8 @@ export class MovePhase extends PokemonPhase {
     );
 
     // ✅ BIDE: 타겟/상태 확정은 어떤 resolve보다 먼저!
-    if (this.move?.id === MoveId.BIDE) {
-      const tag = user.getTag(BideTag);
+    if (this.move?.moveId === MoveId.BIDE) {
+      const tag = user.getTag(BideTag) as (BideTag & { releasing?: boolean; lastAttackerIndex?: number }) | undefined;
 
       // 발사 턴: 마지막 공격자
       if (tag?.releasing && tag.lastAttackerIndex != null) {
@@ -551,10 +553,10 @@ export class MovePhase extends PokemonPhase {
     }
 
     // ✅ BIDE(참기) 강제 유지: 태그 있으면 2턴 동안 어떤 기술을 골라도 행동 불가
-    const bide = user.getTag(BideTag);
+    const bide = user.getTag(BideTag) as (BideTag & { releasing?: boolean; releaseDone?: boolean; startTurn?: number }) | undefined;
     if (bide && !bide.releasing && !bide.releaseDone) {
       const curTurn = globalScene.currentBattle.turn;
-      const elapsed = curTurn - bide.startTurn;
+      const elapsed = curTurn - (bide.startTurn ?? curTurn);
 
       // startTurn(0) = 기술 사용한 턴
       // elapsed 1,2 = "참는 턴" → 무조건 행동 취소
@@ -986,7 +988,7 @@ export class MovePhase extends PokemonPhase {
       // Handle interaction between the rage powder center-of-attention tag and moves used by grass types/overcoat-havers (which are immune to RP's redirect)
       if (
         redirectTag
-        && (!redirectTag.powder
+        && (!(redirectTag as CenterOfAttentionTag & { powder?: boolean }).powder
           || (!this.pokemon.isOfType(PokemonType.GRASS) && !this.pokemon.hasAbility(AbilityId.OVERCOAT)))
       ) {
         redirectTarget.value = p.getBattlerIndex();
@@ -1039,7 +1041,7 @@ export class MovePhase extends PokemonPhase {
 
     // ✅ BIDE 특례 처리
     if (moveId === MoveId.BIDE) {
-      const tag = this.pokemon.getTag(BideTag) as BideTag | undefined;
+      const tag = this.pokemon.getTag(BideTag) as (BideTag & { releasing?: boolean; lastAttackerIndex?: number }) | undefined;
 
       // 시작턴(태그 없거나 releasing=false): 태그를 붙이기 위해 "자기 자신"을 타겟으로
       if (!tag || !tag.releasing) {
@@ -1086,7 +1088,11 @@ export class MovePhase extends PokemonPhase {
 
     const move = this.move;
 
-    const ppUsed = 1 + this.getPpIncreaseFromPressure(this.getActiveTargetPokemon());
+    const normalPpCost = 1 + this.getPpIncreaseFromPressure(this.getActiveTargetPokemon());
+    // EXTREME 마력 고갈: 플레이어가 직접 사용하는 기술의 PP 소모량만 증가.
+    // 가상 기술, PP 무시 사용, 충전 해제 턴은 기존 분기에서 제외됩니다.
+    const extremePpFactor = this.pokemon.isPlayer() ? getExtremeCardFactor("PP_COST") : 1;
+    const ppUsed = Math.max(1, Math.ceil(normalPpCost * extremePpFactor));
 
     // 요령이좋아 카드 장착 확인
     const hasPpSaver = trainerCardManager.isEquipped(TrainerCardId.PP_SAVER);
@@ -1222,7 +1228,7 @@ export class MovePhase extends PokemonPhase {
       return true;
     }
 
-    const okSeq2 = isDelayedAttackMove ? true : move.applyConditions(user, t0, 2);
+    const okSeq2 = isDelayedAttackMove ? true : move.applyConditions(user, t0, move);
 
     if (!okSeq2) {
       console.warn("[SEQ2][FAIL]", MoveId[move.id], "user=", user?.name, "t0=", t0?.name);
@@ -1324,7 +1330,7 @@ export class MovePhase extends PokemonPhase {
     this.applyLegendPlateIfNeeded(user, move, opponent);
     // TODO: Move this to the Move effect phase where it belongs.
     // Fourth failure check happens _after_ protean
-    if (!move.applyConditions(user, opponent, 4)) {
+    if (!move.applyConditions(user, opponent, move)) {
       this.failMove();
       return;
     }
@@ -1357,6 +1363,7 @@ export class MovePhase extends PokemonPhase {
      */
     const move = this.move.getMove();
     const targets = this.getActiveTargetPokemon();
+    const user = this.pokemon;
 
     if (targets.length === 0) {
       console.warn("[SEQ3][NO_ACTIVE_TARGET]", {
@@ -1369,9 +1376,8 @@ export class MovePhase extends PokemonPhase {
       return true;
     }
     const arena = globalScene.arena;
-    const user = this.pokemon;
 
-    const failsConditions = !move.applyConditions(user, targets[0], 3);
+    const failsConditions = !move.applyConditions(user, targets[0], move);
     const failedDueToTerrain = arena.isMoveTerrainCancelled(user, this.targets, move);
     let failed = failsConditions || failedDueToTerrain;
 
@@ -1451,7 +1457,7 @@ export class MovePhase extends PokemonPhase {
       case MoveId.SNATCH:
       case MoveId.PROTECT:
       case MoveId.DETECT:
-      case MoveId.KING_S_SHIELD:
+      case MoveId.KINGS_SHIELD:
       case MoveId.SPIKY_SHIELD:
       case MoveId.BANEFUL_BUNKER:
         return false;
@@ -1473,8 +1479,8 @@ export class MovePhase extends PokemonPhase {
     }
 
     // ✅ ME FIRST 차단 태그가 있으면 여기서 실패 처리
-    const block = user.getTag?.(BattlerTagType.CUSTOM_ME_FIRST_INTERRUPTED as any) as MeFirstInterruptedTag | undefined;
-    if (block && block.interruptedMove === MoveId.id) {
+    const block = user.getTag?.(BattlerTagType.CUSTOM_ME_FIRST_INTERRUPTED as any) as { interruptedMove?: MoveId } | undefined;
+    if (block && block.interruptedMove === this.move.moveId) {
       globalScene.phaseManager.queueMessage(
         i18next.t("battle:meFirstBlocked", {
           pokemonNameWithAffix: getPokemonNameWithAffix(user),
@@ -1712,7 +1718,7 @@ export class MovePhase extends PokemonPhase {
 
     // 아이템 보유 확인
     const held = user.getHeldItems?.() ?? [];
-    const plate = held.find(i => i instanceof LegendPlateModifier && i.type === ModifierType.LEGEND_PLATE) as
+    const plate = held.find(i => i instanceof LegendPlateModifier) as
       | LegendPlateModifier
       | undefined;
 
@@ -1732,7 +1738,7 @@ export class MovePhase extends PokemonPhase {
     });
 
     // ✅ Move 객체 타입을 실제로 바꿔줘야 MoveEffectPhase/데미지 쪽이 그대로 따라감
-    move.type = moveTypeHolder.value as PokemonType;
+    (move as unknown as { _type: PokemonType })._type = moveTypeHolder.value as PokemonType;
   }
 
   private resolveNaturalGiftProxyMove(user: Pokemon, baseMove: Move): Move {
@@ -1740,7 +1746,7 @@ export class MovePhase extends PokemonPhase {
       return baseMove;
     }
 
-    const td: any = user.turnData ?? (user.turnData = {});
+    const td = user.turnData as typeof user.turnData & { _naturalGiftResolved?: boolean; _naturalGiftResolvedMoveId?: MoveId; naturalGiftReservedBerry?: BerryType; naturalGiftReservedMoveId?: MoveId };
     if (td._naturalGiftResolved) {
       // 같은 MovePhase 내 다중호출 방지
       const cached = td._naturalGiftResolvedMoveId;

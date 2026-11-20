@@ -7,6 +7,7 @@ import {
   PostBattleLootItemModifier,
 } from "#modifiers/modifier";
 import { BattlePhase } from "#phases/battle-phase";
+import { grantAnotherWaveRewards } from "#data/another/another-wave-rewards";
 
 export class BattleEndPhase extends BattlePhase {
   public readonly phaseName = "BattleEndPhase";
@@ -52,6 +53,11 @@ export class BattleEndPhase extends BattlePhase {
       (phase: BattleEndPhase) => phase.isVictory,
     );
     globalScene.phaseManager.removeAllPhasesOfType("BattleEndPhase");
+
+    // 어나더 게이트 확정 보상: 해당 층 승리 시 한 번만 지급합니다.
+    if (this.isVictory && !this.isQuestRescue) {
+      grantAnotherWaveRewards();
+    }
 
     globalScene.gameData.gameStats.battles++;
     if (

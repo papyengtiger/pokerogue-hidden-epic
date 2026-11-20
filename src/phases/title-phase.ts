@@ -139,14 +139,14 @@ export class TitlePhase extends Phase {
               return;
             }
 
-            const difficulties =
-              gameMode === GameModes.TUTORIAL
-                ? [GameDifficulty.EASY]
-                : [GameDifficulty.EASY, GameDifficulty.NORMAL, GameDifficulty.HARD];
+            const difficulties = getGameMode(gameMode).getAvailableDifficulties();
 
             const difficultyOptions: OptionSelectItem[] = difficulties.map(difficulty => ({
               label:
-                difficulty === GameDifficulty.EASY ? "이지" : difficulty === GameDifficulty.NORMAL ? "노말" : "하드",
+                difficulty === GameDifficulty.EASY ? "이지"
+                : difficulty === GameDifficulty.NORMAL ? "노말"
+                : difficulty === GameDifficulty.HARD ? "하드"
+                : "익스트림",
 
               handler: () => {
                 console.log("[DIFFICULTY_SELECTED]", gameMode, difficulty);
@@ -169,7 +169,7 @@ export class TitlePhase extends Phase {
             globalScene.ui.showText("난이도를 선택해주세요.", null, () => {
               globalScene.ui.setMode(UiMode.OPTION_SELECT, {
                 options: difficultyOptions,
-                maxOptions: 3,
+                maxOptions: difficulties.length,
               });
             });
           };
@@ -211,6 +211,19 @@ export class TitlePhase extends Phase {
               handler: () => {
                 // 디 아더 전용 모드 ID로 시작해야 고정 트레이너전과 스토리 몬스터전이 적용됩니다.
                 setModeAndEnd(GameModes.THEOTHER);
+                return true;
+              },
+            });
+          }
+
+          // ========================================
+          // 어나더 게이트: 디 아더 최종 클리어 이후 개방
+          // ========================================
+          if (true) {
+            options.push({
+              label: "어나더 (Another)",
+              handler: () => {
+                setModeAndEnd(GameModes.ANOTHER);
                 return true;
               },
             });
@@ -292,7 +305,8 @@ export class TitlePhase extends Phase {
           globalScene.ui.showText(i18next.t("menu:selectGameMode"), null, () =>
             globalScene.ui.setMode(UiMode.OPTION_SELECT, {
               options,
-              maxOptions: 7,
+              maxOptions: 6,
+              showScrollbar: true,
             }),
           );
           return true;
@@ -422,7 +436,7 @@ export class TitlePhase extends Phase {
 
         globalScene.money = globalScene.gameMode.getStartingMoney();
 
-        const starters = getDailyRunStarters(seed);
+        const starters = getDailyRunStarters();
         const startingLevel = globalScene.gameMode.getStartingLevel();
 
         // TODO: Dedupe this
@@ -447,7 +461,7 @@ export class TitlePhase extends Phase {
           starterPokemon.setVisible(false);
           if (starter.moveset) {
             // avoid validating daily run starter movesets which are pre-populated already
-            starterPokemon.tryPopulateMoveset(starter.moveset, true);
+            starterPokemon.tryPopulateMoveset(starter.moveset);
           }
 
           party.push(starterPokemon);
@@ -607,7 +621,7 @@ export class TitlePhase extends Phase {
           starterPokemon.setVisible(false);
 
           if (starter.moveset) {
-            starterPokemon.tryPopulateMoveset(starter.moveset, true);
+            starterPokemon.tryPopulateMoveset(starter.moveset);
           }
 
           party.push(starterPokemon);
@@ -779,7 +793,7 @@ export class TitlePhase extends Phase {
           starterPokemon.setVisible(false);
 
           if (starter.moveset) {
-            starterPokemon.tryPopulateMoveset(starter.moveset, true);
+            starterPokemon.tryPopulateMoveset(starter.moveset);
           }
 
           party.push(starterPokemon);

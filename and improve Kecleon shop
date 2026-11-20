@@ -1,0 +1,765 @@
+ .env.development                                   |    2 [32m+[m[31m-[m
+ assets/battle-anims/ocean-charge-charging.json     |    1 [32m+[m
+ assets/battle-anims/ocean-charge.json              |    1 [32m+[m
+ assets/battle-anims/tidal-bolt.json                |    1 [32m+[m
+ assets/battle-anims/water-spout.json               | 6273 [32m+[m[31m-------------------[m
+ assets/battle-anims/wave-storm.json                |    1 [32m+[m
+ assets/images/arenas/abyss_b_1.png                 |  Bin [31m773[m -> [32m2078[m bytes
+ assets/images/arenas/abyss_b_2.png                 |  Bin [31m474[m -> [32m1356[m bytes
+ assets/images/arenas/abyss_b_3.png                 |  Bin [31m558[m -> [32m1610[m bytes
+ assets/images/arenas/airship_a.png                 |  Bin [31m0[m -> [32m14686[m bytes
+ assets/images/arenas/airship_b.png                 |  Bin [31m0[m -> [32m14686[m bytes
+ assets/images/arenas/airship_bg.png                |  Bin [31m0[m -> [32m102834[m bytes
+ assets/images/arenas/airship_bg.webp               |  Bin [31m0[m -> [32m102834[m bytes
+ assets/images/arenas/airship_platform.png          |  Bin [31m0[m -> [32m14686[m bytes
+ assets/images/arenas/amusement_park_b_1.png        |  Bin [31m1821[m -> [32m1841[m bytes
+ assets/images/arenas/amusement_park_b_2.png        |  Bin [31m2127[m -> [32m3651[m bytes
+ assets/images/arenas/amusement_park_b_3.png        |  Bin [31m2091[m -> [32m2080[m bytes
+ assets/images/arenas/badlands_b_1.png              |  Bin [31m302[m -> [32m2019[m bytes
+ assets/images/arenas/badlands_b_2.png              |  Bin [31m318[m -> [32m1913[m bytes
+ assets/images/arenas/badlands_b_3.png              |  Bin [31m384[m -> [32m1413[m bytes
+ assets/images/arenas/beach_b_1.png                 |  Bin [31m340[m -> [32m1636[m bytes
+ assets/images/arenas/beach_b_2.png                 |  Bin [31m197[m -> [32m2289[m bytes
+ assets/images/arenas/beach_b_3.png                 |  Bin [31m285[m -> [32m1687[m bytes
+ assets/images/arenas/black_mountain_b_1.png        |  Bin [31m2037[m -> [32m1669[m bytes
+ assets/images/arenas/black_mountain_b_2.png        |  Bin [31m1881[m -> [32m1644[m bytes
+ assets/images/arenas/black_mountain_b_3.png        |  Bin [31m1806[m -> [32m1203[m bytes
+ assets/images/arenas/blaze_field_b_1.png           |  Bin [31m1695[m -> [32m1607[m bytes
+ assets/images/arenas/blaze_field_b_2.png           |  Bin [31m1506[m -> [32m1866[m bytes
+ assets/images/arenas/blaze_field_b_3.png           |  Bin [31m1695[m -> [32m1493[m bytes
+ assets/images/arenas/cave_b_1.png                  |  Bin [31m369[m -> [32m2061[m bytes
+ assets/images/arenas/cave_b_2.png                  |  Bin [31m279[m -> [32m1759[m bytes
+ assets/images/arenas/cave_b_3.png                  |  Bin [31m309[m -> [32m1955[m bytes
+ assets/images/arenas/construction_site_b_1.png     |  Bin [31m422[m -> [32m1635[m bytes
+ assets/images/arenas/construction_site_b_2.png     |  Bin [31m352[m -> [32m1785[m bytes
+ assets/images/arenas/construction_site_b_3.png     |  Bin [31m501[m -> [32m2186[m bytes
+ assets/images/arenas/desert_b_1.png                |  Bin [31m252[m -> [32m1966[m bytes
+ assets/images/arenas/desert_b_2.png                |  Bin [31m287[m -> [32m1958[m bytes
+ assets/images/arenas/desert_b_3.png                |  Bin [31m260[m -> [32m1454[m bytes
+ assets/images/arenas/dragon_temple_b_1.png         |  Bin [31m2733[m -> [32m2558[m bytes
+ assets/images/arenas/dragon_temple_b_2.png         |  Bin [31m1374[m -> [32m1342[m bytes
+ assets/images/arenas/dragon_temple_b_3.png         |  Bin [31m1479[m -> [32m1687[m bytes
+ assets/images/arenas/end_a.json                    |    2 [32m+[m[31m-[m
+ assets/images/arenas/end_a.png                     |  Bin [31m1454[m -> [32m38234[m bytes
+ assets/images/arenas/end_b.json                    |    2 [32m+[m[31m-[m
+ assets/images/arenas/end_b.png                     |  Bin [31m2111[m -> [32m42226[m bytes
+ assets/images/arenas/end_b_1.png                   |  Bin [31m670[m -> [32m1660[m bytes
+ assets/images/arenas/end_b_2.png                   |  Bin [31m470[m -> [32m2089[m bytes
+ assets/images/arenas/end_b_3.json                  |    2 [32m+[m[31m-[m
+ assets/images/arenas/end_b_3.png                   |  Bin [31m1538[m -> [32m1583[m bytes
+ assets/images/arenas/end_bg.png                    |  Bin [31m8391[m -> [32m77294[m bytes
+ assets/images/arenas/factory_b_1.png               |  Bin [31m273[m -> [32m2048[m bytes
+ assets/images/arenas/factory_b_2.png               |  Bin [31m239[m -> [32m2279[m bytes
+ assets/images/arenas/factory_b_3.png               |  Bin [31m290[m -> [32m1933[m bytes
+ assets/images/arenas/fairy_cave_b_1.png            |  Bin [31m1089[m -> [32m2432[m bytes
+ assets/images/arenas/fairy_cave_b_2.png            |  Bin [31m960[m -> [32m1685[m bytes
+ assets/images/arenas/fairy_cave_b_3.png            |  Bin [31m733[m -> [32m2443[m bytes
+ assets/images/arenas/fire_temple_a.png             |  Bin [31m0[m -> [32m14651[m bytes
+ assets/images/arenas/fire_temple_b.png             |  Bin [31m0[m -> [32m14651[m bytes
+ assets/images/arenas/fire_temple_bg.png            |  Bin [31m0[m -> [32m116104[m bytes
+ assets/images/arenas/fire_temple_bg.webp           |  Bin [31m0[m -> [32m99864[m bytes
+ assets/images/arenas/fire_temple_platform.png      |  Bin [31m0[m -> [32m14466[m bytes
+ assets/images/arenas/glacier_b_1.png               |  Bin [31m1713[m -> [32m2096[m bytes
+ assets/images/arenas/glacier_b_2.png               |  Bin [31m1872[m -> [32m1868[m bytes
+ assets/images/arenas/glacier_b_3.png               |  Bin [31m1599[m -> [32m2142[m bytes
+ assets/images/arenas/graveyard_b_1.png             |  Bin [31m387[m -> [32m1938[m bytes
+ assets/images/arenas/graveyard_b_2.png             |  Bin [31m397[m -> [32m1340[m bytes
+ assets/images/arenas/graveyard_b_3.png             |  Bin [31m299[m -> [32m1588[m bytes
+ assets/images/arenas/harbor_a.png                  |  Bin [31m0[m -> [32m15030[m bytes
+ assets/images/arenas/harbor_b.png                  |  Bin [31m0[m -> [32m15030[m bytes
+ assets/images/arenas/harbor_bg.png                 |  Bin [31m0[m -> [32m119267[m bytes
+ assets/images/arenas/harbor_bg.webp                |  Bin [31m0[m -> [32m97796[m bytes
+ assets/images/arenas/harbor_platform.png           |  Bin [31m0[m -> [32m14810[m bytes
+ assets/images/arenas/ice_cave_b_1.png              |  Bin [31m415[m -> [32m2434[m bytes
+ assets/images/arenas/ice_cave_b_2.png              |  Bin [31m218[m -> [32m1907[m bytes
+ assets/images/arenas/ice_cave_b_3.png              |  Bin [31m276[m -> [32m2072[m bytes
+ assets/images/arenas/inferno_forest_a.png          |  Bin [31m7059[m -> [32m8059[m bytes
+ assets/images/arenas/inferno_forest_b.png          |  Bin [31m11738[m -> [32m13020[m bytes
+ assets/images/arenas/inferno_forest_bg.png         |  Bin [31m106372[m -> [32m109311[m bytes
+ assets/images/arenas/island_b_1.png                |  Bin [31m820[m -> [32m2369[m bytes
+ assets/images/arenas/island_b_2.png                |  Bin [31m359[m -> [32m2479[m bytes
+ assets/images/arenas/island_b_3.png                |  Bin [31m493[m -> [32m1833[m bytes
+ assets/images/arenas/jungle_b_1.png                |  Bin [31m457[m -> [32m1867[m bytes
+ assets/images/arenas/jungle_b_2.png                |  Bin [31m467[m -> [32m1579[m bytes
+ assets/images/arenas/jungle_b_3.png                |  Bin [31m432[m -> [32m1720[m bytes
+ assets/images/arenas/laboratory_b_1.png            |  Bin [31m396[m -> [32m1814[m bytes
+ assets/images/arenas/laboratory_b_2.png            |  Bin [31m336[m -> [32m1844[m bytes
+ assets/images/arenas/laboratory_b_3.png            |  Bin [31m324[m -> [32m2401[m bytes
+ assets/images/arenas/lake_b_1.png                  |  Bin [31m280[m -> [32m2197[m bytes
+ assets/images/arenas/lake_b_2.png                  |  Bin [31m206[m -> [32m1728[m bytes
+ assets/images/arenas/lake_b_3.png                  |  Bin [31m274[m -> [32m2449[m bytes
+ assets/images/arenas/log_cave_b_1.png              |  Bin [31m1842[m -> [32m1835[m bytes
+ assets/images/arenas/log_cave_b_2.png              |  Bin [31m1419[m -> [32m1893[m bytes
+ assets/images/arenas/log_cave_b_3.png              |  Bin [31m2166[m -> [32m1889[m bytes
+ assets/images/arenas/magma_cavern_b_1.png          |  Bin [31m681[m -> [32m1549[m bytes
+ assets/images/arenas/magma_cavern_b_2.png          |  Bin [31m1857[m -> [32m1991[m bytes
+ assets/images/arenas/magma_cavern_b_3.png          |  Bin [31m818[m -> [32m2163[m bytes
+ assets/images/arenas/meadow_b_1.png                |  Bin [31m379[m -> [32m1876[m bytes
+ assets/images/arenas/meadow_b_2.png                |  Bin [31m301[m -> [32m1709[m bytes
+ assets/images/arenas/meadow_b_3.png                |  Bin [31m411[m -> [32m1767[m bytes
+ assets/images/arenas/metropolis_b_1.png            |  Bin [31m396[m -> [32m1774[m bytes
+ assets/images/arenas/metropolis_b_2.png            |  Bin [31m559[m -> [32m1094[m bytes
+ assets/images/arenas/metropolis_b_3.png            |  Bin [31m342[m -> [32m1820[m bytes
+ assets/images/arenas/mine_a.png                    |  Bin [31m0[m -> [32m14858[m bytes
+ assets/images/arenas/mine_b.png                    |  Bin [31m0[m -> [32m14858[m bytes
+ assets/images/arenas/mine_bg.png                   |  Bin [31m0[m -> [32m126192[m bytes
+ assets/images/arenas/mine_bg.webp                  |  Bin [31m0[m -> [32m104298[m bytes
+ assets/images/arenas/mine_platform.png             |  Bin [31m0[m -> [32m14655[m bytes
+ assets/images/arenas/mountain_b_1.png              |  Bin [31m532[m -> [32m2222[m bytes
+ assets/images/arenas/mountain_b_2.png              |  Bin [31m416[m -> [32m2015[m bytes
+ assets/images/arenas/mountain_b_3.png              |  Bin [31m619[m -> [32m1957[m bytes
+ assets/images/arenas/mushroom_forest_b_1.png       |  Bin [31m1842[m -> [32m2152[m bytes
+ assets/images/arenas/mushroom_forest_b_2.png       |  Bin [31m1425[m -> [32m2344[m bytes
+ assets/images/arenas/mushroom_forest_b_3.png       |  Bin [31m2169[m -> [32m2125[m bytes
+ assets/images/arenas/mystery_a.png                 |  Bin [31m0[m -> [32m6950[m bytes
+ assets/images/arenas/mystery_b.png                 |  Bin [31m0[m -> [32m9992[m bytes
+ assets/images/arenas/mystery_bg.png                |  Bin [31m0[m -> [32m91748[m bytes
+ assets/images/arenas/oasis_a.png                   |  Bin [31m0[m -> [32m17478[m bytes
+ assets/images/arenas/oasis_b.png                   |  Bin [31m0[m -> [32m17478[m bytes
+ assets/images/arenas/oasis_bg.png                  |  Bin [31m0[m -> [32m127730[m bytes
+ assets/images/arenas/oasis_bg.webp                 |  Bin [31m0[m -> [32m106932[m bytes
+ assets/images/arenas/oasis_platform.png            |  Bin [31m0[m -> [32m17273[m bytes
+ assets/images/arenas/other_a-1.png.png             |  Bin [31m7344[m -> [32m0[m bytes
+ assets/images/arenas/other_a.json                  |    2 [32m+[m[31m-[m
+ assets/images/arenas/other_a.png                   |  Bin [31m0[m -> [32m38234[m bytes
+ assets/images/arenas/other_b-1.png.png             |  Bin [31m12852[m -> [32m0[m bytes
+ assets/images/arenas/other_b.json                  |    1 [32m+[m
+ assets/images/arenas/other_b.png                   |  Bin [31m0[m -> [32m42226[m bytes
+ assets/images/arenas/other_b_1-1.png.png           |  Bin [31m3153[m -> [32m0[m bytes
+ assets/images/arenas/other_b_1.png                 |  Bin [31m0[m -> [32m1467[m bytes
+ assets/images/arenas/other_b_2-1.png.png           |  Bin [31m2352[m -> [32m0[m bytes
+ assets/images/arenas/other_b_2.png                 |  Bin [31m0[m -> [32m2009[m bytes
+ assets/images/arenas/other_b_3-1.png.png           |  Bin [31m6579[m -> [32m0[m bytes
+ assets/images/arenas/other_b_3.json                |    1 [32m+[m
+ assets/images/arenas/other_b_3.png                 |  Bin [31m0[m -> [32m1323[m bytes
+ assets/images/arenas/other_bg-1.png.png            |  Bin [31m18945[m -> [32m0[m bytes
+ assets/images/arenas/other_bg.png                  |  Bin [31m0[m -> [32m77294[m bytes
+ assets/images/arenas/plains_b_1.png                |  Bin [31m247[m -> [32m2094[m bytes
+ assets/images/arenas/plains_b_2.png                |  Bin [31m235[m -> [32m1594[m bytes
+ assets/images/arenas/plains_b_3.png                |  Bin [31m362[m -> [32m1895[m bytes
+ assets/images/arenas/power_plant_b_1.png           |  Bin [31m433[m -> [32m2136[m bytes
+ assets/images/arenas/power_plant_b_2.png           |  Bin [31m275[m -> [32m2229[m bytes
+ assets/images/arenas/power_plant_b_3.json          |    2 [32m+[m[31m-[m
+ assets/images/arenas/power_plant_b_3.png           |  Bin [31m785[m -> [32m3606[m bytes
+ assets/images/arenas/preview.png                   |  Bin [31m0[m -> [32m877261[m bytes
+ assets/images/arenas/river_b_1.png                 |  Bin [31m1638[m -> [32m2376[m bytes
+ assets/images/arenas/river_b_2.png                 |  Bin [31m1395[m -> [32m1607[m bytes
+ assets/images/arenas/river_b_3.png                 |  Bin [31m1749[m -> [32m1442[m bytes
+ assets/images/arenas/ruins_b_1.png                 |  Bin [31m881[m -> [32m1904[m bytes
+ assets/images/arenas/ruins_b_2.png                 |  Bin [31m404[m -> [32m2018[m bytes
+ assets/images/arenas/ruins_b_3.png                 |  Bin [31m581[m -> [32m1648[m bytes
+ assets/images/arenas/scorching_jungle_a.png        |  Bin [31m0[m -> [32m16292[m bytes
+ assets/images/arenas/scorching_jungle_b.png        |  Bin [31m0[m -> [32m16292[m bytes
+ assets/images/arenas/scorching_jungle_bg.png       |  Bin [31m0[m -> [32m131610[m bytes
+ assets/images/arenas/scorching_jungle_bg.webp      |  Bin [31m0[m -> [32m114312[m bytes
+ assets/images/arenas/scorching_jungle_platform.png |  Bin [31m0[m -> [32m16111[m bytes
+ assets/images/arenas/seabed_b_1.png                |  Bin [31m291[m -> [32m1987[m bytes
+ assets/images/arenas/seabed_b_2.png                |  Bin [31m301[m -> [32m1670[m bytes
+ assets/images/arenas/seabed_b_3.png                |  Bin [31m318[m -> [32m2435[m bytes
+ assets/images/arenas/snowy_forest_b_1.png          |  Bin [31m439[m -> [32m2326[m bytes
+ assets/images/arenas/snowy_forest_b_2.png          |  Bin [31m385[m -> [32m1892[m bytes
+ assets/images/arenas/snowy_forest_b_3.png          |  Bin [31m419[m -> [32m2054[m bytes
+ assets/images/arenas/spark_cave_b_1.png            |  Bin [31m1557[m -> [32m2090[m bytes
+ assets/images/arenas/spark_cave_b_2.png            |  Bin [31m1620[m -> [32m1775[m bytes
+ assets/images/arenas/spark_cave_b_3.png            |  Bin [31m1734[m -> [32m2116[m bytes
+ assets/images/arenas/star_mountain_b_1.png         |  Bin [31m2199[m -> [32m2168[m bytes
+ assets/images/arenas/star_mountain_b_2.png         |  Bin [31m1407[m -> [32m2216[m bytes
+ assets/images/arenas/star_mountain_b_3.png         |  Bin [31m1749[m -> [32m1831[m bytes
+ assets/images/arenas/temple_b_1.png                |  Bin [31m671[m -> [32m1993[m bytes
+ assets/images/arenas/temple_b_2.png                |  Bin [31m832[m -> [32m1339[m bytes
+ assets/images/arenas/temple_b_3.png                |  Bin [31m610[m -> [32m2027[m bytes
+ assets/images/arenas/thunder_strait_a.png          |  Bin [31m0[m -> [32m15485[m bytes
+ assets/images/arenas/thunder_strait_b.png          |  Bin [31m0[m -> [32m15485[m bytes
+ assets/images/arenas/thunder_strait_bg.png         |  Bin [31m0[m -> [32m129907[m bytes
+ assets/images/arenas/thunder_strait_bg.webp        |  Bin [31m0[m -> [32m96884[m bytes
+ assets/images/arenas/thunder_strait_platform.png   |  Bin [31m0[m -> [32m15273[m bytes
+ assets/images/arenas/volcano_b_1.png               |  Bin [31m279[m -> [32m1922[m bytes
+ assets/images/arenas/volcano_b_2.png               |  Bin [31m442[m -> [32m1475[m bytes
+ assets/images/arenas/volcano_b_3.png               |  Bin [31m331[m -> [32m1675[m bytes
+ assets/images/arenas/wasteland_b_1.png             |  Bin [31m208[m -> [32m1876[m bytes
+ assets/images/arenas/wasteland_b_2.png             |  Bin [31m224[m -> [32m1765[m bytes
+ assets/images/arenas/wasteland_b_3.png             |  Bin [31m338[m -> [32m1578[m bytes
+ assets/images/battle_anims/geomancy_bg.png         |  Bin [31m0[m -> [32m15014[m bytes
+ assets/images/battle_anims/he-ocean-control.png    |  Bin [31m0[m -> [32m235235[m bytes
+ assets/images/battle_anims/he-seawater-spout.png   |  Bin [31m0[m -> [32m122780[m bytes
+ assets/images/battle_anims/he-storm-wave.png       |  Bin [31m0[m -> [32m141961[m bytes
+ assets/images/battle_anims/he-tidal-bolt.png       |  Bin [31m0[m -> [32m113258[m bytes
+ assets/images/card/bestLoyalty.png                 |  Bin [31m0[m -> [32m246136[m bytes
+ assets/images/card/captureTime.png                 |  Bin [31m0[m -> [32m245078[m bytes
+ assets/images/card/diligent.png                    |  Bin [31m0[m -> [32m229480[m bytes
+ assets/images/card/frugal.png                      |  Bin [31m0[m -> [32m232809[m bytes
+ assets/images/card/growTogether.png                |  Bin [31m0[m -> [32m226083[m bytes
+ assets/images/card/harmonyOfAll.png                |  Bin [31m0[m -> [32m242942[m bytes
+ assets/images/card/notVeryEffectivePower.png       |  Bin [31m0[m -> [32m242125[m bytes
+ assets/images/card/oneMoreOne.png                  |  Bin [31m0[m -> [32m243691[m bytes
+ assets/images/card/ppSaver.png                     |  Bin [31m0[m -> [32m218742[m bytes
+ assets/images/card/smallProfit.png                 |  Bin [31m0[m -> [32m225498[m bytes
+ assets/images/card/superEffective.png              |  Bin [31m0[m -> [32m242801[m bytes
+ assets/images/card/sweetReward.png                 |  Bin [31m0[m -> [32m240136[m bytes
+ assets/images/card/trainer_battle_card.png         |  Bin [31m223[m -> [32m902598[m bytes
+ assets/images/card/trainer_epic_card.png           |  Bin [31m248[m -> [32m1096002[m bytes
+ assets/images/card/trainer_friend_card.png         |  Bin [31m220[m -> [32m1044024[m bytes
+ assets/images/card/trainer_growth_card.png         |  Bin [31m220[m -> [32m848188[m bytes
+ assets/images/card/weAreFriends.png                |  Bin [31m0[m -> [32m233836[m bytes
+ assets/images/character/Captain_R.json             |  225 [32m+[m
+ assets/images/character/Captain_R.png              |  Bin [31m0[m -> [32m297900[m bytes
+ assets/images/character/Lieutenant_C.json          |  225 [32m+[m
+ assets/images/character/Lieutenant_C.png           |  Bin [31m0[m -> [32m439910[m bytes
+ assets/images/logo.png                             |  Bin [31m719[m -> [32m153617[m bytes
+ assets/images/logo_fake.png                        |  Bin [31m718[m -> [32m153617[m bytes
+ .../mystery-encounters/mystery_Gate_woman.png      |  Bin [31m0[m -> [32m12345[m bytes
+ assets/images/pokemon/back/1083.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1083.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1084.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1084.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1085.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1085.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1086.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1086.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1087.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1087.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1088.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1088.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1089.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1089.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1090.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1090.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1091.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1091.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1092.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1092.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1093.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1093.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1094.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1094.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1095.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1095.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1096.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1096.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1097.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1097.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1098.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1098.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1099.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1099.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1100.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1100.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1101.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1101.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1102.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1102.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1103.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1103.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1104.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1104.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1105.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1105.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1106.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1106.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1107.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1107.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1108.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1108.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1109.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1109.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1110.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1110.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1111.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1111.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1112.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1112.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1113.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1113.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1114.json.bak           |   41 [31m-[m
+ assets/images/pokemon/back/1114.png.bak            |  Bin [31m1478[m -> [32m0[m bytes
+ assets/images/pokemon/back/1115.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1115.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1116.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1116.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1117.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1117.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1118.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1118.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1119.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1119.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1120.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1120.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1121.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1121.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1122.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1122.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1123.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1123.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1124.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1124.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1125.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1125.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1126.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1126.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1127.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1127.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1128.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1128.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1129.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1129.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1130.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1130.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1131.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1131.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1132.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1132.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1133.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1133.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1134.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1134.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1135.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1135.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1136.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1136.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1137.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1137.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1138.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1138.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1139.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1139.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1140.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1140.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1141.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1141.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1142.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1142.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1143.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1143.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1144.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1144.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1145.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1145.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1146.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1146.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1147.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1147.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1148.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1148.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1149.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1149.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1150.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1150.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1151.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1151.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1152.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1152.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1153.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1153.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1154.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1154.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1155.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1155.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1156.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1156.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1157.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1157.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1158.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1158.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1159.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1159.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1160.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1160.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1161.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1161.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1162.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1162.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1163.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1163.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1164.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1164.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/1165.json.bak           |  398 [31m--[m
+ assets/images/pokemon/back/1165.png.bak            |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1083.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1083.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1084.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1084.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1085.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1085.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1086.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1086.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1087.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1087.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1088.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1088.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1089.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1089.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1090.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1090.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1091.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1091.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1092.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1092.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1093.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1093.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1094.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1094.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1095.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1095.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1096.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1096.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1097.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1097.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1098.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1098.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1099.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1099.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1100.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1100.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1101.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1101.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1102.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1102.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1103.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1103.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1104.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1104.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1105.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1105.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1106.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1106.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1107.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1107.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1108.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1108.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1109.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1109.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1110.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1110.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1111.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1111.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1112.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1112.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1113.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1113.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1114.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1114.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1115.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1115.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1116.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1116.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1117.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1117.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1118.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1118.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1119.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1119.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1120.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1120.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1121.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1121.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1122.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1122.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1123.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1123.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1124.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1124.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1125.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1125.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1126.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1126.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1127.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1127.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1128.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1128.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1129.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1129.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1130.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1130.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1131.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1131.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1132.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1132.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1133.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1133.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1134.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1134.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1135.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1135.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1136.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1136.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1137.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1137.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1138.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1138.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1139.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1139.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1140.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1140.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1141.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1141.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1142.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1142.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1143.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1143.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1144.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1144.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1145.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1145.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1146.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1146.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1147.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1147.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1148.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1148.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1149.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1149.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1150.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1150.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1151.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1151.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1152.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1152.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1153.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1153.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1154.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1154.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1155.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1155.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1156.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1156.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1157.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1157.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1158.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1158.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1159.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1159.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1160.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1160.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1161.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1161.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1162.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1162.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1163.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1163.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1164.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1164.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/back/shiny/1165.json.bak     |  398 [31m--[m
+ assets/images/pokemon/back/shiny/1165.png.bak      |  Bin [31m1428[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1083.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1083.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1084.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1084.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1085.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1085.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1086.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1086.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1087.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1087.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1088.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1088.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1089.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1089.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1090.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1090.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1091.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1091.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1092.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1092.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1093.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1093.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1094.json.bak          |   41 [31m-[m
+ assets/images/pokemon/shiny/1094.png.bak           |  Bin [31m789[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1095.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1095.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1096.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1096.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1097.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1097.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1098.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1098.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1099.json.bak          |   41 [31m-[m
+ assets/images/pokemon/shiny/1099.png.bak           |  Bin [31m1335[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1100.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1100.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1101.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1101.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1102.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1102.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1103.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1103.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1104.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1104.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1105.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1105.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1106.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1106.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1107.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1107.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1108.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1108.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1109.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1109.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1110.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1110.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1111.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1111.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1112.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1112.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1113.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1113.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1114.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1114.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1115.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1115.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1116.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1116.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1117.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1117.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1118.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1118.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1119.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1119.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1120.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1120.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1121.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1121.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1122.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1122.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1123.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1123.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1124.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1124.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1125.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1125.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1126.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1126.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1127.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1127.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1128.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1128.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1129.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1129.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1130.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1130.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1131.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1131.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1132.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1132.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1133.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1133.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1134.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1134.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1135.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1135.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1136.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1136.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1137.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1137.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1138.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1138.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1139.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1139.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1140.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1140.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1141.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1141.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1142.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1142.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1143.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1143.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1144.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1144.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1145.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1145.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1146.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1146.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1147.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1147.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1148.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1148.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1149.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1149.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1150.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1150.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1151.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1151.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1152.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1152.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1153.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1153.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1154.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1154.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1155.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1155.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1156.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1156.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1157.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1157.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1158.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1158.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1159.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1159.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1160.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1160.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1161.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1161.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1162.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1162.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1163.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1163.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1164.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1164.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/pokemon/shiny/1165.json.bak          |  398 [31m--[m
+ assets/images/pokemon/shiny/1165.png.bak           |  Bin [31m1787[m -> [32m0[m bytes
+ assets/images/trainer/1_ready.png                  |  Bin [31m0[m -> [32m6874[m bytes
+ assets/images/trainer/2_windup.png                 |  Bin [31m0[m -> [32m6880[m bytes
+ assets/images/trainer/3_follow_through.png         |  Bin [31m0[m -> [32m7802[m bytes
+ assets/images/trainer/abyss_trainer_female.png     |  Bin [31m0[m -> [32m7130[m bytes
+ assets/images/trainer/abyss_trainer_male.png       |  Bin [31m0[m -> [32m6999[m bytes
+ assets/images/trainer/captain_r_back.png           |  Bin [31m0[m -> [32m7119[m bytes
+ assets/images/trainer/captain_r_back_pb.png        |  Bin [31m0[m -> [32m16757[m bytes
+ assets/images/trainer/pose_layout.json             |   47 [32m+[m
+ assets/images/ui/button_rotom_dex.png              |  Bin [31m756[m -> [32m2040[m bytes
+ assets/images/ui/legacy/button_rotom_dex.png       |  Bin [31m756[m -> [32m2040[m bytes
+ assets/images/ui/legacy/rotom_pokedex.png          |  Bin [31m0[m -> [32m2040[m bytes
+ assets/images/ui/rotom_pokedex.png                 |  Bin [31m0[m -> [32m2040[m bytes
+ locales/ko/move.json                               |    2 [32m+[m[31m-[m
+ locales/ko/trainer-card.json                       |    4 [32m+[m
+ src/@types/save-data.ts                            |   15 [32m+[m
+ src/battle-scene.ts                                |   64 [32m+[m[31m-[m
+ src/data/balance/mystery-monster-level-move.ts     |   35 [32m+[m
+ src/data/balance/mystery-monster-species-list.ts   |    2 [32m+[m[31m-[m
+ src/data/balance/pokemon-level-moves.ts            |    8 [32m+[m[31m-[m
+ src/data/balance/pokemon-species.ts                |    8 [32m+[m[31m-[m
+ src/data/kecleon-shop/kecleon-shop-manager.ts      |  100 [32m+[m[31m-[m
+ src/data/mark.ts                                   |   14 [32m+[m[31m-[m
+ src/data/moves/move.ts                             |   15 [32m+[m[31m-[m
+ src/data/mystery-time/mystery-time-manager.ts      |    7 [32m+[m[31m-[m
+ src/data/theother/theother-300-story.ts            |   28 [32m+[m[31m-[m
+ src/data/trainers/trainer-card/card-attrs.ts       |    1 [32m+[m
+ src/data/trainers/trainer-card/trainer-card.ts     |    3 [32m+[m
+ src/data/trainers/trainer-config.ts                |    7 [32m+[m[31m-[m
+ src/data/type.ts                                   |  180 [32m+[m[31m-[m
+ src/enums/biome-id.ts                              |    7 [32m+[m
+ src/enums/trainer-card-id.ts                       |    1 [32m+[m
+ src/field/arena.ts                                 |    5 [32m+[m
+ src/field/pokemon.ts                               |  144 [32m+[m[31m-[m
+ src/game-mode.ts                                   |   39 [32m+[m
+ src/item-overload.ts                               |   46 [32m+[m
+ src/loading-scene.ts                               |   26 [32m+[m[31m-[m
+ src/modifier/modifier-type.ts                      |   31 [32m+[m[31m-[m
+ src/phases/encounter-phase.ts                      |  108 [32m+[m[31m-[m
+ src/phases/faint-phase.ts                          |  261 [32m+[m[31m-[m
+ src/phases/game-over-phase.ts                      |   84 [32m+[m
+ src/phases/kecleon-shop-phase.ts                   |  148 [32m+[m[31m-[m
+ src/phases/select-trainer-card-phase.ts            |  104 [32m+[m[31m-[m
+ src/phases/trainer-victory-phase.ts                |  739 [32m+[m[31m--[m
+ src/phases/victory-phase.ts                        |   22 [32m+[m
+ src/system/game-data.ts                            |  348 [32m+[m[31m-[m
+ src/system/settings/settings.ts                    |   14 [32m+[m
+ src/system/trainer-card-manager.ts                 |   59 [32m+[m[31m-[m
+ src/system/trainer-strategy-manager.ts             |   11 [32m+[m[31m-[m
+ .../handlers/abstract-option-select-ui-handler.ts  |   16 [32m+[m[31m-[m
+ src/ui/handlers/kecleon-shop-ui-handler.ts         |  605 [32m+[m[31m-[m
+ src/ui/handlers/party-ui-handler.ts                |   51 [32m+[m[31m-[m
+ src/ui/handlers/rogue-shop-ui-handler.ts           | 1002 [32m+++[m[31m-[m
+ src/ui/handlers/starter-select-ui-handler.ts       |    4 [32m+[m[31m-[m
+ src/ui/handlers/title-ui-handler.ts                |    7 [32m+[m[31m-[m
+ src/ui/handlers/trainer-card-ui-handler.ts         |  406 [32m+[m[31m-[m
+ src/ui/trainer-card-display.ts                     |   37 [32m+[m
+ 764 files changed, 4186 insertions(+), 105451 deletions(-)

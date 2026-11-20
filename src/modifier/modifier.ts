@@ -11918,11 +11918,39 @@ export class MoneyRewardModifier extends ConsumableModifier {
    * @returns always `true`
    */
   override apply(): boolean {
-    const moneyAmount = new NumberHolder(globalScene.getWaveMoneyAmount(this.moneyMultiplier));
+    const baseAmount = globalScene.getWaveMoneyAmount(this.moneyMultiplier);
+    if (!Number.isFinite(baseAmount) || baseAmount <= 0) {
+      console.error("[MONEY_REWARD_INVALID_BASE]", {
+        item: this.type?.id,
+        multiplier: this.moneyMultiplier,
+        baseAmount,
+        wave: globalScene.currentBattle?.waveIndex,
+      });
+      return false;
+    }
 
+    const moneyAmount = new NumberHolder(baseAmount);
     globalScene.applyModifiers(MoneyMultiplierModifier, true, moneyAmount);
 
+    if (!Number.isFinite(moneyAmount.value) || moneyAmount.value <= 0) {
+      console.error("[MONEY_REWARD_INVALID_FINAL]", {
+        item: this.type?.id,
+        baseAmount,
+        finalAmount: moneyAmount.value,
+      });
+      return false;
+    }
+
+    const beforeMoney = globalScene.money;
     globalScene.addMoney(moneyAmount.value);
+    console.log("[MONEY_REWARD_RESULT]", {
+      item: this.type?.id,
+      wave: globalScene.currentBattle?.waveIndex,
+      baseAmount,
+      finalAmount: moneyAmount.value,
+      beforeMoney,
+      afterMoney: globalScene.money,
+    });
 
     globalScene.getPlayerParty().map(p => {
       if (p.species?.speciesId === SpeciesId.GIMMIGHOUL || p.fusionSpecies?.speciesId === SpeciesId.GIMMIGHOUL) {

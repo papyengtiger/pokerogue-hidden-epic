@@ -6,6 +6,7 @@ import type { AbilityId } from "#enums/ability-id";
 import type { BattleType } from "#enums/battle-type";
 import type { GameDifficulty } from "#enums/game-difficulty";
 import type { GameModes } from "#enums/game-modes";
+import type { ExtremeRunState } from "#app/game-mode";
 import type { MarkId } from "#enums/mark-id";
 import type { MoveId } from "#enums/move-id";
 import type { MysteryEncounterType } from "#enums/mystery-encounter-type";
@@ -237,8 +238,13 @@ export interface SessionSaveData {
   playTime: number;
   gameMode: GameModes;
   difficulty?: GameDifficulty;
+  /** 어나더 게이트 400층 네크로즈마: 0=일반, 1=일식/월식, 2=울트라. */
+  another400Stage?: 0 | 1 | 2;
   /** HARD 클래식 200층 이후 확장 선택 여부. */
   hard300?: boolean;
+  /** EXTREME-only run progress, absent from legacy and other difficulty saves. */
+  extremeRun?: ExtremeRunState;
+  extremeRematchCount?: number;
   party: PokemonData[];
   enemyParty: PokemonData[];
   modifiers: ModifierData[];
@@ -351,6 +357,13 @@ export interface RunEntry {
   isFavorite: boolean;
 }
 
+export interface DexEdits {
+  count: number;
+  eggMoves?: number[];
+  abilities?: Record<number, Record<number, Record<number, number>>>;
+  passives?: Record<number, Record<number, Record<number, number>>>;
+}
+
 export interface StarterDataEntry {
   moveset: StarterMoveset | StarterFormMoveData | null;
   eggMoves: number;
@@ -361,6 +374,7 @@ export interface StarterDataEntry {
 
   passiveUnlocks?: number;
   passiveIndex?: number;
+  dexEdits?: DexEdits;
 
   valueReduction: number;
   classicWinCount: number;

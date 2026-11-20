@@ -17,11 +17,20 @@ export class EndCardPhase extends Phase {
     globalScene.ui.getMessageHandler().nameBoxContainer.setVisible(false);
 
     const isTutorial = globalScene.gameMode.modeId === GameModes.TUTORIAL;
+    const isAnother = globalScene.gameMode.modeId === GameModes.ANOTHER;
     const gender = globalScene.gameData.gender === PlayerGender.FEMALE ? "f" : "m";
-    // 전용 리소스가 없거나 로딩되지 않았으면 기존 카드로 대체합니다.
+
+    // 어나더 게이트 전용 녹색신사 엔딩 카드.
+    // 전용 리소스가 로딩되지 않았다면 기존 엔딩 카드로 안전하게 대체합니다.
+    const anotherKey = "another_ending";
     const tutorialKey = `end_tutorial_${gender}`;
     const existingKey = `end_${gender}`;
-    const imageKey = isTutorial && globalScene.textures.exists(tutorialKey) ? tutorialKey : existingKey;
+    const imageKey =
+      isAnother && globalScene.textures.exists(anotherKey)
+        ? anotherKey
+        : isTutorial && globalScene.textures.exists(tutorialKey)
+          ? tutorialKey
+          : existingKey;
 
     this.endCard = globalScene.add.image(0, 0, imageKey);
     this.endCard.setOrigin(0);

@@ -479,9 +479,6 @@ function getAbilityOverrideLines(abilityId: AbilityId): string[] | null {
     case AbilityId.GOOEY:
       return ["• 접촉 기술을 사용한 상대의 스피드가 1랭크 하락합니다."];
 
-    case AbilityId.TRANSISTOR:
-      return ["• 전기타입 기술의 위력이 1.5배 상승합니다."];
-
     case AbilityId.DRAGONS_MAW:
       return ["• 드래곤타입 기술의 위력이 1.5배 상승합니다."];
 
@@ -1694,20 +1691,8 @@ function getAttrDescription(attrName: string, attr: any): string {
     case "BlockRedirectAbAttr":
       return "기술의 대상이 다른 포켓몬에게 변경되지 않습니다.";
 
-    case "PostSummonUserFieldRemoveStatusEffectAbAttr":
-      return "등장했을 때 같은 편의 특정 상태이상을 치료합니다.";
-
-    case "UserFieldStatusEffectImmunityAbAttr":
-      return "같은 편이 특정 상태이상에 걸리지 않게 합니다.";
-
     case "CommanderAbAttr":
       return "더블배틀에서 특정 아군을 지휘하는 상태가 됩니다.";
-
-    case "DoubleBattleChanceAbAttr":
-      return "더블배틀에서 발동할 수 있습니다.";
-
-    case "DoubleBerryEffectAbAttr":
-      return "나무열매의 효과가 2배가 됩니다.";
 
     case "PostSummonRemoveArenaTagAbAttr": {
       const tagNames = (attr.arenaTags ?? [])

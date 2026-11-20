@@ -1,4 +1,5 @@
 import { globalScene } from "#app/global-scene";
+import { MarkId } from "#enums/mark-id";
 import { Stat } from "#enums/stat";
 import { TextStyle } from "#enums/text-style";
 import { UiTheme } from "#enums/ui-theme";
@@ -123,16 +124,26 @@ export class EnemyBattleInfo extends BattleInfo {
       this.championRibbon.setVisible(true);
     }
 
-    // Check if Player owns all genders and forms of the Pokemon
+    // 성별·폼·이로치 및 이로치 등급의 도감 등록 여부 (기존 판정 유지)
     const missingDexAttrs = (dexEntry.caughtAttr & opponentPokemonDexAttr) < opponentPokemonDexAttr;
 
+    const rootSpeciesId = pokemon.species.getRootSpeciesId(true);
+    const starterEntry = globalScene.gameData.starterData[rootSpeciesId];
     const ownedAbilityAttrs = globalScene.gameData.starterData[pokemon.species.getRootSpeciesId()].abilityAttr;
 
-    // Check if the player owns ability for the root form
+    // 기존 특성/숨겨진 특성 판정 유지
     const playerOwnsThisAbility = pokemon.checkIfPlayerHasAbilityOfStarter(ownedAbilityAttrs);
 
-    if (missingDexAttrs || !playerOwnsThisAbility) {
+    // 증표 등급이 아니라 개별 증표 ID를 비교한다.
+    // 증표가 없는 포켓몬은 추가 미등록 대상으로 취급하지 않는다.
+    const mark = pokemon.mark ?? MarkId.NONE;
+    const missingMark = mark !== MarkId.NONE && !(starterEntry?.marks ?? []).includes(mark);
+
+    // 전투 중 다음 개체로 바뀔 때 이전 회색 색조가 남지 않도록 항상 갱신
+    if (missingDexAttrs || !playerOwnsThisAbility || missingMark) {
       this.ownedIcon.setTint(0x808080);
+    } else {
+      this.ownedIcon.clearTint();
     }
 
     if (this.boss) {

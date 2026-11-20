@@ -128,7 +128,7 @@ export class Battle {
     this.enemyLevels =
       battleType !== BattleType.TRAINER
         ? new Array(double ? 2 : 1).fill(null).map(() => this.getLevelForWave())
-        : trainer?.getPartyLevels(this.waveIndex).map(level => Math.max(1, Math.floor(level * difficultyMultiplier)));
+        : trainer?.getPartyLevels(this.waveIndex).map(level => trainer.extremeGymLevelScaled ? level : Math.max(1, Math.floor(level * difficultyMultiplier)));
   }
 
   private initBattleSpec(): void {

@@ -17,6 +17,8 @@ export interface OptionSelectConfig {
   delay?: number;
   noCancel?: boolean;
   supportHover?: boolean;
+  /** Enables a visible scrollbar and mouse-wheel navigation for long option lists. */
+  showScrollbar?: boolean;
 }
 
 export interface OptionSelectItem {
@@ -55,6 +57,26 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
   protected scale = 0.1666666667;
 
   private cursorObj: Phaser.GameObjects.Image | null;
+  private scrollbarTrack: Phaser.GameObjects.Rectangle | null = null;
+  private scrollbarThumb: Phaser.GameObjects.Rectangle | null = null;
+  private readonly onOptionWheel = (
+    _pointer: Phaser.Input.Pointer,
+    _currentlyOver: Phaser.GameObjects.GameObject[],
+    _deltaX: number,
+    deltaY: number,
+  ): void => {
+    if (!this.config?.showScrollbar || !this.optionSelectContainer?.visible || this.blockInput) return;
+    if (globalScene.ui.getMode() !== this.mode || deltaY === 0) return;
+    const next = this.fullCursor + (deltaY > 0 ? 1 : -1);
+    const max = this.unskippedIndices.length - 1;
+    if (next >= 0 && next <= max) {
+      this.setCursor(next);
+      if (this.config.supportHover) {
+        this.config.options[this.unskippedIndices[this.fullCursor]]?.onHover?.();
+      }
+      globalScene.ui.playSelect();
+    }
+  };
 
   protected unskippedIndices: number[] = [];
 
@@ -148,6 +170,7 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
     );
     this.optionSelectBg.width = Math.max(this.optionSelectText.displayWidth + 24, this.getWindowWidth());
     this.optionSelectBg.height = this.getWindowHeight();
+    this.updateOptionScrollbar();
     this.optionSelectTextContainer.setPosition(
       this.optionSelectBg.x - this.optionSelectBg.width + 12 + 24 * this.scale,
       this.optionSelectBg.y - this.optionSelectBg.height + 2 + 42 * this.scale,
@@ -206,6 +229,35 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
     });
   }
 
+  /** Draw only for explicitly opted-in menus; other option windows are unchanged. */
+  private updateOptionScrollbar(): void {
+    const count = this.config?.options.length ?? 0;
+    const pageSize = this.config?.maxOptions ?? count;
+    if (!this.config?.showScrollbar || count <= pageSize) {
+      this.scrollbarTrack?.setVisible(false);
+      this.scrollbarThumb?.setVisible(false);
+      return;
+    }
+
+    const height = Math.max(12, this.optionSelectBg.height - 13);
+    const x = this.optionSelectBg.x - 6;
+    const y = this.optionSelectBg.y - this.optionSelectBg.height + 6;
+    if (!this.scrollbarTrack) {
+      this.scrollbarTrack = globalScene.add.rectangle(x, y, 3, height, 0x77717f, 0.75).setOrigin(0.5, 0);
+      this.optionSelectContainer.add(this.scrollbarTrack);
+    }
+    if (!this.scrollbarThumb) {
+      this.scrollbarThumb = globalScene.add.rectangle(x, y, 3, 16, 0xf4efff, 1).setOrigin(0.5, 0);
+      this.optionSelectContainer.add(this.scrollbarThumb);
+    }
+    const thumbHeight = Math.max(12, height * (pageSize / count));
+    const maxScroll = Math.max(1, count - pageSize + 1);
+    const progress = Math.max(0, Math.min(1, this.scrollCursor / maxScroll));
+    this.scrollbarTrack.setPosition(x, y).setSize(3, height).setDisplaySize(3, height).setVisible(true);
+    this.scrollbarThumb.setPosition(x, y + (height - thumbHeight) * progress)
+      .setSize(3, thumbHeight).setDisplaySize(3, thumbHeight).setVisible(true);
+  }
+
   show(args: any[]): boolean {
     if (args.length === 0 || !args[0].hasOwnProperty("options") || args[0].options.length === 0) {
       return false;
@@ -222,6 +274,10 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
     this.scrollCursor = 0;
     this.fullCursor = 0;
     this.setCursor(0);
+    if (this.config.showScrollbar) {
+      globalScene.input.off("wheel", this.onOptionWheel);
+      globalScene.input.on("wheel", this.onOptionWheel);
+    }
 
     if (this.config.delay) {
       this.blockInput = true;
@@ -420,6 +476,7 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
     }
 
     this.setupOptions();
+    this.updateOptionScrollbar();
 
     if (!this.cursorObj) {
       this.cursorObj = globalScene.add.image(0, 0, "cursor");
@@ -437,9 +494,12 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
   }
 
   clear() {
+    globalScene.input.off("wheel", this.onOptionWheel);
     super.clear();
     this.config = null;
     this.optionSelectContainer.setVisible(false);
+    this.scrollbarTrack?.setVisible(false);
+    this.scrollbarThumb?.setVisible(false);
     this.fullCursor = 0;
     this.scrollCursor = 0;
     this.eraseCursor();

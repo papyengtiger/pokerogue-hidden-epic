@@ -5,6 +5,7 @@ import { getPokemonNameWithAffix } from "#app/messages";
 import { isBeta, isDev } from "#constants/app-constants";
 import { SubstituteTag } from "#data/battler-tags";
 import { getEggTierForSpecies } from "#data/egg";
+import { getExtremeCardFactor } from "#data/extreme/extreme-debuffs";
 import { Gender } from "#data/gender";
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
@@ -133,7 +134,7 @@ export class AttemptCapturePhase extends PokemonPhase {
       return this.end();
     }
 
-    const substitute = pokemon.getTag(SubstituteTag);
+    const substitute = pokemon.getTag(SubstituteTag) as SubstituteTag | undefined;
     if (substitute) {
       substitute.sprite.setVisible(false);
     }
@@ -154,12 +155,17 @@ export class AttemptCapturePhase extends PokemonPhase {
       !pokemon.hasTrainer() && catchRate > 0 && pokeballMultiplier > 0
         ? trainerCardManager.getMultiplier("CATCH_RATE")
         : 1;
+    // EXTREME 포켓볼 탈출: 자연 포획률만 20% 감소.
+    // 의뢰 확정 포획, 마스터볼(-1), 포획 금지 및 트레이너 포획은 변경하지 않습니다.
+    const extremeCatchFactor = !pokemon.hasTrainer() && catchRate > 0 && pokeballMultiplier > 0
+      && !isQuestTarget ? getExtremeCardFactor("CATCH_RATE") : 1;
     const modifiedCatchRate = Math.round(
-      (((_3m - _2h) * catchRate * pokeballMultiplier) / _3m) * statusMultiplier * shinyMultiplier * cardCatchMultiplier,
+      (((_3m - _2h) * catchRate * pokeballMultiplier) / _3m) * statusMultiplier * shinyMultiplier * cardCatchMultiplier * extremeCatchFactor,
     );
     console.log("[TRAINER_CARD_CATCH_RATE]", {
       pokemon: pokemon.getName(),
       cardCatchMultiplier,
+      extremeCatchFactor,
       modifiedCatchRate,
       isWild: !pokemon.hasTrainer(),
       pokeballMultiplier,
@@ -326,7 +332,7 @@ export class AttemptCapturePhase extends PokemonPhase {
     pokemon.setVisible(true);
     pokemon.untint(250, "Sine.easeOut");
 
-    const substitute = pokemon.getTag(SubstituteTag);
+    const substitute = pokemon.getTag(SubstituteTag) as SubstituteTag | undefined;
     if (substitute) {
       substitute.sprite.setVisible(true);
     }

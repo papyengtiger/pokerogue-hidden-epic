@@ -1,6 +1,7 @@
 import { getRandomRivalPartyMemberFunc } from "#app/ai/rival-team-gen";
 import { globalScene } from "#app/global-scene";
 import { signatureSpecies } from "#balance/signature-species";
+import { speciesEggTiers } from "#balance/species-egg-tiers";
 import { tmSpecies } from "#balance/tm-species-map";
 import { getMysteryMonster } from "#data/balance/mystery-monster-species-list";
 import { allMoves, allSpecies, modifierTypes } from "#data/data-lists";
@@ -8,6 +9,7 @@ import { doubleBattleDialogue } from "#data/double-battle-dialogue";
 import { Gender } from "#data/gender";
 import type { PokemonSpecies, PokemonSpeciesFilter } from "#data/pokemon-species";
 import { AbilityId } from "#enums/ability-id";
+import { EggTier } from "#enums/egg-type";
 import { ClassicFixedBossWaves } from "#enums/fixed-boss-waves";
 import { MoveCategory } from "#enums/move-category";
 import { MoveId } from "#enums/move-id";
@@ -7709,6 +7711,67 @@ export const trainerConfigs: TrainerConfigs = {
     .setPartyMemberFunc(3, getMfoRobokidPartyMemberFunc())
     .setPartyMemberFunc(4, getMfoRobokidPartyMemberFunc())
     .setPartyMemberFunc(5, getMfoRobokidPartyMemberFunc()),
+  // 어나더 녹색신사 — 스타팅 3종 + 준전설급 성장 계열 + 후반 추가 2마리.
+  // 전용 레전더리 등급, 회차별 예외, 미스터리테라·레어 이로치는 후속 작업에서 연결.
+  [TrainerType.GREEN_GENTLEMAN]: new TrainerConfig(TrainerType.GREEN_GENTLEMAN, true)
+    .setName("녹색신사")
+    .setBoss()
+    .setStaticParty()
+    .setMoneyMultiplier(3)
+    .setPartyTemplateFunc(() => {
+      // new Battle()의 생성자 안에서 호출됩니다. 이 시점에는 currentBattle이
+      // 아직 null이거나 이전 전투이므로 새 전투의 waveIndex를 우선 사용합니다.
+      const wave = (globalScene as typeof globalScene & { anotherPendingBattleWave?: number }).anotherPendingBattleWave
+        ?? globalScene.currentBattle?.waveIndex
+        ?? 1;
+      // 8~95층 4마리, 145~185층 5마리, 245층부터 6마리.
+      return new TrainerPartyTemplate(wave < 145 ? 4 : wave < 245 ? 5 : 6, PartyMemberStrength.STRONG);
+    })
+    .setPartyMemberFunc(0, getRandomPartyMemberFunc([
+      SpeciesId.BULBASAUR, SpeciesId.CHIKORITA, SpeciesId.TREECKO,
+      SpeciesId.TURTWIG, SpeciesId.SNIVY, SpeciesId.CHESPIN,
+      SpeciesId.ROWLET, SpeciesId.GROOKEY, SpeciesId.SPRIGATITO,
+    ]))
+    .setPartyMemberFunc(1, getRandomPartyMemberFunc([
+      SpeciesId.CHARMANDER, SpeciesId.CYNDAQUIL, SpeciesId.TORCHIC,
+      SpeciesId.CHIMCHAR, SpeciesId.TEPIG, SpeciesId.FENNEKIN,
+      SpeciesId.LITTEN, SpeciesId.SCORBUNNY, SpeciesId.FUECOCO,
+    ]))
+    .setPartyMemberFunc(2, getRandomPartyMemberFunc([
+      SpeciesId.SQUIRTLE, SpeciesId.TOTODILE, SpeciesId.MUDKIP,
+      SpeciesId.PIPLUP, SpeciesId.OSHAWOTT, SpeciesId.FROAKIE,
+      SpeciesId.POPPLIO, SpeciesId.SOBBLE, SpeciesId.QUAXLY,
+    ]))
+    .setPartyMemberFunc(3, getRandomPartyMemberFunc([
+      SpeciesId.DRATINI, SpeciesId.LARVITAR, SpeciesId.BAGON,
+      SpeciesId.BELDUM, SpeciesId.GIBLE, SpeciesId.DEINO,
+      SpeciesId.GOOMY, SpeciesId.JANGMO_O, SpeciesId.DREEPY, SpeciesId.DURALUDON,
+    ]))
+    // 다섯 번째 슬롯: 145층부터 에픽 알 등급 포켓몬.
+    // EggTier는 이로치 등급(VariantTier.EPIC)과 별도입니다.
+    .setPartyMemberFunc(4, getSpeciesFilterRandomPartyMemberFunc(
+      species => {
+        const rootSpecies = species.getRootSpeciesId();
+        // 마나피알은 일반 종족별 알 등급과 무관하게 에픽으로 취급합니다.
+        return rootSpecies === SpeciesId.MANAPHY
+          || rootSpecies === SpeciesId.PHIONE
+          || speciesEggTiers[rootSpecies] === EggTier.EPIC;
+      },
+      TrainerSlot.TRAINER,
+      true,
+    ))
+    // 여섯 번째 슬롯: 245층부터 레전더리 알 등급 포켓몬.
+    // 어나더 보스 등장 개체 등 스토리 핵심 개체는 기존 제외 목록 유지.
+    .setPartyMemberFunc(5, getSpeciesFilterRandomPartyMemberFunc(
+      species => speciesEggTiers[species.getRootSpeciesId()] === EggTier.LEGENDARY && ![
+        SpeciesId.ETERNATUS, SpeciesId.RAYQUAZA, SpeciesId.NECROZMA,
+        SpeciesId.GIRATINA, SpeciesId.DIALGA, SpeciesId.PALKIA,
+        SpeciesId.KYUREM, SpeciesId.ARCEUS, SpeciesId.ZYGARDE,
+        SpeciesId.TERAPAGOS, SpeciesId.CALYREX,
+      ].includes(species.getRootSpeciesId()),
+      TrainerSlot.TRAINER,
+      true,
+    )),
   // 디 아더 245/295/300층 피아나 — 전투별 6마리 고정, 1차전 한 자리만 랜덤
   [TrainerType.ZINNIA]: new TrainerConfig(TrainerType.ZINNIA)
     .setName("피아나")

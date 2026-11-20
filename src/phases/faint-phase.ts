@@ -15,6 +15,7 @@ import type { BattlerIndex } from "#enums/battler-index";
 import { BattlerTagLapseType } from "#enums/battler-tag-lapse-type";
 import { BattlerTagType } from "#enums/battler-tag-type";
 import { GameModes } from "#enums/game-modes";
+import { EXTREME_LEADERS, EXTREME_LEADER_WAVES, isExtremeLeaderWave } from "#data/extreme/extreme-leaders";
 import { HitResult } from "#enums/hit-result";
 import { MarkId } from "#enums/mark-id";
 import { MysteryMonsterId } from "#enums/mystery-monster-id";
@@ -119,6 +120,43 @@ export class FaintPhase extends PokemonPhase {
       return;
     }
 
+    // 익스트림 전용 관장 에이스: 첫 기절만 2페이즈로 전환.
+    // 기존 디 아더 300층, 하드 300층, 일반 트레이너전에는 전혀 적용하지 않음.
+    if (
+      !faintPokemon.isPlayer()
+      && !battle?.isPracticeBattle
+      && isExtremeLeaderWave(globalScene.currentBattle.waveIndex)
+      && globalScene.currentBattle.battleType === BattleType.TRAINER
+    ) {
+      const wave = globalScene.currentBattle.waveIndex;
+      const index = EXTREME_LEADER_WAVES.indexOf(wave as (typeof EXTREME_LEADER_WAVES)[number]);
+      const leader = EXTREME_LEADERS[index];
+      const enemy = faintPokemon as EnemyPokemon;
+      const party = globalScene.getEnemyParty();
+      const isAce = leader != null
+        && enemy.species.speciesId === leader.ace
+        && party[party.length - 1] === enemy;
+      if (isAce) {
+        const phaseState = enemy.customPokemonData as typeof enemy.customPokemonData & {
+          extremeLeaderPhase?: number;
+        };
+        if (phaseState.extremeLeaderPhase !== 2) {
+          phaseState.extremeLeaderPhase = 2;
+          enemy.hp = enemy.getMaxHp();
+          enemy.doSetStatus(StatusEffect.NONE);
+          if (enemy.bossSegments > 1) {
+            enemy.bossSegmentIndex = enemy.bossSegments - 1;
+          }
+          // battleInfo is protected; updateInfo refreshes the public battle UI.
+          void enemy.updateInfo(true);
+          globalScene.phaseManager.queueMessage(`${leader.name}의 에이스가 다시 일어섰다!`, null, true);
+          console.log("[EXTREME_LEADER_PHASE_TWO]", { wave, name: leader.name, ace: enemy.getName() });
+          this.end();
+          return;
+        }
+      }
+    }
+
     if (this.source) {
       faintPokemon.getTag(BattlerTagType.DESTINY_BOND)?.lapse(this.source, BattlerTagLapseType.CUSTOM);
       faintPokemon.getTag(BattlerTagType.GRUDGE)?.lapse(faintPokemon, BattlerTagLapseType.CUSTOM, this.source);
@@ -156,6 +194,30 @@ export class FaintPhase extends PokemonPhase {
     const pokemon = this.getPokemon();
 
     const isCompanionPokemon = pokemon.isPlayer() && globalScene.getCompanionParty().some(p => p.id === pokemon.id);
+
+    // 관장 전원 격파 시 배지를 런 상태에 기록 (중복 지급 방지).
+    // 세이브는 기존 GameData.getSessionSaveData()의 extremeRun에 포함됨.
+    if (
+      !pokemon.isPlayer()
+      && !(globalScene.currentBattle as any)?.isPracticeBattle
+      && globalScene.currentBattle.battleType === BattleType.TRAINER
+      && isExtremeLeaderWave(globalScene.currentBattle.waveIndex)
+      && globalScene.getEnemyParty().every(p => p === pokemon || p.isFainted())
+    ) {
+      const index = EXTREME_LEADER_WAVES.indexOf(
+        globalScene.currentBattle.waveIndex as (typeof EXTREME_LEADER_WAVES)[number],
+      );
+      const badge = EXTREME_LEADERS[index]?.badge;
+      if (badge) {
+        const run = globalScene.gameMode.extremeRun ??= { choices: {}, badges: [] };
+        run.badges ??= [];
+        if (!run.badges.includes(badge)) {
+          run.badges.push(badge);
+          globalScene.phaseManager.queueMessage(`${EXTREME_LEADERS[index].name}에게 승리! ${badge} 배지를 획득했다!`, null, true);
+          console.log("[EXTREME_LEADER_BADGE]", { badge, wave: globalScene.currentBattle.waveIndex, badges: [...run.badges] });
+        }
+      }
+    }
 
     // KO 카운트 기록 (라스트 리스펙트, 대장군 등에 사용)
     if (pokemon.isPlayer()) {
@@ -243,12 +305,14 @@ export class FaintPhase extends PokemonPhase {
         }
 
         // 2) 승리 특성(PostVictoryAbAttr) 적용
+        // Retain the existing runtime victim field for legacy PostVictory handlers.
+        // The current attribute parameter type does not declare that legacy field.
         applyAbAttrs("PostVictoryAbAttr", {
           pokemon: victor,
           victim: pokemon,
           move: new PokemonMove(lastAttack.move).getMove(),
           hitResult: lastAttack.result,
-        });
+        } as any);
 
         // 3) PostVictoryStatStageChangeAttr (예: 맘보르기니 Boost 특성)
         const pvmove = allMoves[lastAttack.move];

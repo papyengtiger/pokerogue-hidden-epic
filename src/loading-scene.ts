@@ -480,6 +480,7 @@ export class LoadingScene extends SceneBase {
 
     this.loadImage("end_m", "cg");
     this.loadImage("end_f", "cg");
+    this.loadImage("another_ending", "cg");
 
     for (let i = 0; i < 10; i++) {
       this.loadAtlas(`pokemon_icons_${i}`, "");

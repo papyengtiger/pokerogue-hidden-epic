@@ -55,7 +55,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.DESTINY,
     tier: MarkTier.RARE,
     name: "운명의증표",
-    title: "운명을 느끼는",
+    title: "운명의",
     description: "생일에 만난 포켓몬에게 나타날 수 있는 증표.",
   },
 
@@ -78,7 +78,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.LUNCHTIME,
     tier: MarkTier.COMMON,
     name: "정오의증표",
-    title: "배가 고픈",
+    title: "공복의",
     description: "낮에 발견한 포켓몬의 증표.",
   },
 
@@ -86,7 +86,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.DUSK,
     tier: MarkTier.COMMON,
     name: "황혼의증표",
-    title: "슬슬 졸린",
+    title: "황혼의",
     description: "해 질 무렵 발견한 포켓몬의 증표.",
   },
 
@@ -94,7 +94,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.DAWN,
     tier: MarkTier.COMMON,
     name: "새벽의증표",
-    title: "일찍 일어난",
+    title: "새벽의",
     description: "새벽에 발견한 포켓몬의 증표.",
   },
 
@@ -102,7 +102,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.CLOUDY,
     tier: MarkTier.COMMON,
     name: "흐림의증표",
-    title: "구름을 바라보는",
+    title: "구름의",
     description: "흐린 날씨에 발견한 포켓몬의 증표.",
   },
 
@@ -110,7 +110,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.RAINY,
     tier: MarkTier.COMMON,
     name: "강우의증표",
-    title: "비에 젖은",
+    title: "빗속의",
     description: "비가 내리는 날씨에 발견한 포켓몬의 증표.",
   },
 
@@ -118,7 +118,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.STORMY,
     tier: MarkTier.COMMON,
     name: "우레의증표",
-    title: "번개에 놀라는",
+    title: "우레의",
     description: "천둥번개가 치는 날씨에 발견한 포켓몬의 증표.",
   },
 
@@ -126,7 +126,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.SNOWY,
     tier: MarkTier.COMMON,
     name: "강설의증표",
-    title: "눈밭을 구르는",
+    title: "설원의",
     description: "눈이 내리는 날씨에 발견한 포켓몬의 증표.",
   },
 
@@ -134,7 +134,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.BLIZZARD,
     tier: MarkTier.COMMON,
     name: "폭설의증표",
-    title: "추위에 떠는",
+    title: "혹한의",
     description: "눈보라 속에서 발견한 포켓몬의 증표.",
   },
 
@@ -142,7 +142,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.DRY,
     tier: MarkTier.COMMON,
     name: "건조의증표",
-    title: "목이 마른",
+    title: "갈증의",
     description: "건조하고 햇볕이 강한 날씨에 발견한 포켓몬의 증표.",
   },
 
@@ -150,7 +150,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.SANDSTORM,
     tier: MarkTier.COMMON,
     name: "모래먼지의증표",
-    title: "모래투성이인",
+    title: "모래의",
     description: "모래바람 속에서 발견한 포켓몬의 증표.",
   },
 
@@ -158,7 +158,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.MISTY,
     tier: MarkTier.COMMON,
     name: "짙은안개의증표",
-    title: "안개 속을 헤매는",
+    title: "안개의",
     description: "짙은 안개 속에서 발견한 포켓몬의 증표.",
   },
 
@@ -166,7 +166,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.FISHING,
     tier: MarkTier.COMMON,
     name: "낚아올린증표",
-    title: "방금 낚아 팔팔한",
+    title: "팔팔한",
     description: "낚시로 잡은 포켓몬의 증표.",
   },
 
@@ -174,7 +174,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.CURRY,
     tier: MarkTier.SPECIAL,
     name: "카레의증표",
-    title: "카레를 좋아하는",
+    title: "카레광",
     description: "카레를 만든 뒤 캠프를 찾아온 포켓몬의 증표.",
   },
 
@@ -182,7 +182,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.UNCOMMON,
     tier: MarkTier.COMMON,
     name: "가끔보는증표",
-    title: "사람을 따르는",
+    title: "인의의",
     description: "사람을 잘 따르는 포켓몬의 증표.",
   },
 
@@ -190,7 +190,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.RARE_MARK,
     tier: MarkTier.LEGENDARY,
     name: "희귀의증표",
-    title: "본 적 없는",
+    title: "희귀한",
     description: "극히 드물게 발견되는 야생 포켓몬의 증표.",
   },
 
@@ -198,7 +198,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.ABSENT_MINDED,
     tier: MarkTier.ROGUE,
     name: "촐랑거리는증표",
-    title: "아무 생각이 없는",
+    title: "무념의",
     description: "어딘가 멍한 포켓몬의 증표.",
   },
 
@@ -206,7 +206,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.JITTERY,
     tier: MarkTier.ROGUE,
     name: "긴장의증표",
-    title: "두근거리는",
+    title: "설렘의",
     description: "긴장하는 포켓몬의 증표.",
   },
 
@@ -214,7 +214,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.EXCITED,
     tier: MarkTier.ROGUE,
     name: "기대의증표",
-    title: "기대에 찬",
+    title: "기대의",
     description: "무언가를 기대하는 포켓몬의 증표.",
   },
 
@@ -222,7 +222,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.CHARISMATIC,
     tier: MarkTier.ROGUE,
     name: "카리스마의증표",
-    title: "오라가 느껴지는",
+    title: "위엄의",
     description: "빛나는 존재감을 지닌 포켓몬의 증표.",
   },
 
@@ -238,7 +238,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.INTENSE,
     tier: MarkTier.ROGUE,
     name: "정열의증표",
-    title: "적극적인",
+    title: "정열의",
     description: "열정적인 포켓몬의 증표.",
   },
 
@@ -254,7 +254,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.JOYFUL,
     tier: MarkTier.ROGUE,
     name: "다행의증표",
-    title: "행복해 보이는",
+    title: "행복한",
     description: "행복해 보이는 포켓몬의 증표.",
   },
 
@@ -262,7 +262,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.ANGRY,
     tier: MarkTier.ROGUE,
     name: "분노의증표",
-    title: "화가 난",
+    title: "분노의",
     description: "화가 난 포켓몬의 증표.",
   },
 
@@ -270,7 +270,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.SMILEY,
     tier: MarkTier.ROGUE,
     name: "미소의증표",
-    title: "생긋생긋 웃는",
+    title: "미소의",
     description: "웃는 얼굴의 포켓몬의 증표.",
   },
 
@@ -278,7 +278,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.TEARY,
     tier: MarkTier.ROGUE,
     name: "눈물의증표",
-    title: "눈물이 많은",
+    title: "눈물의",
     description: "눈물이 많은 포켓몬의 증표.",
   },
 
@@ -286,7 +286,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.UPBEAT,
     tier: MarkTier.ROGUE,
     name: "쾌조의증표",
-    title: "기분이 좋은",
+    title: "쾌조의",
     description: "기분이 좋아 보이는 포켓몬의 증표.",
   },
 
@@ -294,7 +294,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.PEEVED,
     tier: MarkTier.ROGUE,
     name: "격렬의증표",
-    title: "기분이 나쁜",
+    title: "불쾌한",
     description: "심기가 불편한 포켓몬의 증표.",
   },
 
@@ -310,7 +310,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.FEROCIOUS,
     tier: MarkTier.ROGUE,
     name: "본능의증표",
-    title: "거칠게 날뛰는",
+    title: "야성의",
     description: "본능대로 날뛰는 포켓몬의 증표.",
   },
 
@@ -318,7 +318,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.CRAFTY,
     tier: MarkTier.ROGUE,
     name: "교활의증표",
-    title: "빈틈을 노리는",
+    title: "교활한",
     description: "상대의 빈틈을 노리는 포켓몬의 증표.",
   },
 
@@ -342,7 +342,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.FLUSTERED,
     tier: MarkTier.ROGUE,
     name: "당황의증표",
-    title: "쉽게 허둥대는",
+    title: "당혹의",
     description: "쉽게 당황하는 포켓몬의 증표.",
   },
 
@@ -350,7 +350,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.PUMPED_UP,
     tier: MarkTier.ROGUE,
     name: "우쭐한증표",
-    title: "투지가 넘치는",
+    title: "투지의",
     description: "투지가 넘치는 포켓몬의 증표.",
   },
 
@@ -358,7 +358,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.ZERO_ENERGY,
     tier: MarkTier.ROGUE,
     name: "권태의증표",
-    title: "의욕이 없는",
+    title: "무력한",
     description: "의욕이 없는 포켓몬의 증표.",
   },
 
@@ -374,7 +374,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.UNSURE,
     tier: MarkTier.ROGUE,
     name: "불신의증표",
-    title: "자신감이 없는",
+    title: "불안한",
     description: "자신감이 없는 포켓몬의 증표.",
   },
 
@@ -390,7 +390,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.THORNY,
     tier: MarkTier.ROGUE,
     name: "불순의증표",
-    title: "잘난 체하는",
+    title: "허세의",
     description: "잘난 체하는 포켓몬의 증표.",
   },
 
@@ -398,7 +398,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.VIGOR,
     tier: MarkTier.ROGUE,
     name: "기력의증표",
-    title: "기운이 넘치는",
+    title: "활기의",
     description: "기운이 넘치는 포켓몬의 증표.",
   },
 
@@ -406,7 +406,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.SLUMP,
     tier: MarkTier.ROGUE,
     name: "피곤의증표",
-    title: "어딘가 지쳐 보이는",
+    title: "지친",
     description: "지쳐 보이는 포켓몬의 증표.",
   },
 
@@ -430,7 +430,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.ITEMFINDER,
     tier: MarkTier.RARE,
     name: "습득의증표",
-    title: "트레저헌터",
+    title: "탐색의",
     description: "물건을 주워 획득한 포켓몬의 증표.",
   },
 
@@ -438,7 +438,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.PARTNER,
     tier: MarkTier.RARE,
     name: "파트너의증표",
-    title: "믿음직한 파트너",
+    title: "신의의",
     description: "높은 친밀도를 지닌 포켓몬의 증표.",
   },
 
@@ -454,7 +454,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.ALPHA,
     tier: MarkTier.SPECIAL,
     name: "우두머리의증표",
-    title: "우두머리였던",
+    title: "두목의",
     description: "우두머리 포켓몬에게 부여되는 증표.",
   },
 
@@ -470,7 +470,7 @@ export const markData: Record<MarkId, MarkData> = {
     id: MarkId.TITAN,
     tier: MarkTier.SPECIAL,
     name: "주인의증표",
-    title: "주인이었던",
+    title: "주인의",
     description: "과거 주인이었던 포켓몬의 증표.",
   },
 };

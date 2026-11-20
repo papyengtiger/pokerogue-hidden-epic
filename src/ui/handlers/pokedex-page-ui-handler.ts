@@ -1,4 +1,5 @@
 import { globalScene } from "#app/global-scene";
+import { dexAbilityId, dexEggMoves, dexPassiveId, openDexEditor, isDexEditorInputBlocked } from "#app/dex-candy-editor";
 import { getStarterColors } from "#app/global-vars/starter-colors";
 import Overrides from "#app/overrides";
 import { speciesEggMoves } from "#balance/egg-moves";
@@ -851,12 +852,16 @@ private hasPassives: boolean[] = [];
       this.baseTotal = species.baseTotal;
     }
 
-    this.eggMoves = speciesEggMoves[this.starterId] ?? [];
+    this.eggMoves = dexEggMoves(globalScene, this.starterId) as MoveId[];
     this.hasEggMoves = Array.from(
   { length: this.eggMoves.length },
   (_, em) =>
     (globalScene.gameData.starterData[this.starterId].eggMoves & (1 << em)) !== 0,
 );
+
+    this.ability1 = dexAbilityId(globalScene, this.starterId, species.speciesId, formIndex, 0, this.ability1) as AbilityId;
+    this.ability2 = dexAbilityId(globalScene, this.starterId, species.speciesId, formIndex, 1, this.ability2) as AbilityId | undefined;
+    this.abilityHidden = dexAbilityId(globalScene, this.starterId, species.speciesId, formIndex, 2, this.abilityHidden) as AbilityId | undefined;
 
     this.tmMoves =
       speciesTmMoves[species.speciesId]
@@ -877,9 +882,9 @@ const formPassives =
   ?? passiveData?.[0]
   ?? [];
 
-this.passives = Array.isArray(formPassives)
-  ? formPassives
-  : [formPassives];
+this.passives = (Array.isArray(formPassives) ? formPassives : [formPassives]).map(
+  (id, i) => dexPassiveId(globalScene, this.starterId, species.speciesId, formIndex, i, id) as AbilityId,
+);
 
 const starterData = globalScene.gameData.starterData[this.starterId];
 const abilityAttr = starterData.abilityAttr;
@@ -1210,7 +1215,7 @@ if (
   }
 
   processInput(button: Button): boolean {
-    if (this.blockInput) {
+    if (this.blockInput || isDexEditorInputBlocked(globalScene)) {
       return false;
     }
 
@@ -1403,6 +1408,12 @@ if (
 
               return option;
             })
+            .concat(this.eggMoves.flatMap((_, slot): OptionSelectItem[] =>
+              this.hasEggMoves[slot] && this.canUseCandies ? [{
+                label: `알기술 ${slot + 1} 변경 (사탕)`,
+                handler: () => openDexEditor(globalScene, this, "egg", slot),
+              }] : [],
+            ))
             .concat({
               label: i18next.t("menu:cancel"),
               handler: () => {
@@ -1595,6 +1606,25 @@ if (
     });
   }
 }
+
+                  if (this.canUseCandies) {
+                    for (const slot of [0, 1, 2]) {
+                      if ([this.ability1, this.ability2, this.abilityHidden][slot] && this.hasAbilities[slot]) {
+                        options.push({
+                          label: `특성 ${slot + 1} 변경 (사탕)`,
+                          handler: () => openDexEditor(globalScene, this, "ability", slot),
+                        });
+                      }
+                    }
+                    for (let slot = 0; slot < this.passives.length; slot++) {
+                      if (this.hasPassives[slot]) {
+                        options.push({
+                          label: `패시브 ${slot + 1} 변경 (사탕)`,
+                          handler: () => openDexEditor(globalScene, this, "passive", slot),
+                        });
+                      }
+                    }
+                  }
 
                   options.push({
                     label: i18next.t("menu:cancel"),

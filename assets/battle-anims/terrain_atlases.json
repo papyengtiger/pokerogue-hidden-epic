@@ -1,0 +1,114 @@
+{
+  "frameWidth": 320,
+  "frameHeight": 180,
+  "frameOrder": "left-to-right, top-to-bottom",
+  "blend": "normal (straight RGBA)",
+  "tiles": {
+    "A": {
+      "centerPx": [
+        83,
+        130
+      ],
+      "radiiPx": [
+        62,
+        18
+      ]
+    },
+    "B": {
+      "centerPx": [
+        242,
+        101
+      ],
+      "radiiPx": [
+        45,
+        13
+      ]
+    }
+  },
+  "terrains": {
+    "grassy": {
+      "deploy": {
+        "image": "grassy_deploy.png",
+        "columns": 5,
+        "rows": 6,
+        "frameCount": 30,
+        "frameDurationMs": 50,
+        "loop": false
+      },
+      "hold": {
+        "image": "grassy_hold_loop.png",
+        "columns": 6,
+        "rows": 6,
+        "frameCount": 36,
+        "frameDurationMs": 50,
+        "loop": true,
+        "startFrameAfterDeploy": 1,
+        "visibleUntil": "terrain ends or is replaced",
+        "staticFallback": "grassy_hold.png"
+      }
+    },
+    "electric": {
+      "deploy": {
+        "image": "electric_deploy.png",
+        "columns": 5,
+        "rows": 6,
+        "frameCount": 30,
+        "frameDurationMs": 50,
+        "loop": false
+      },
+      "hold": {
+        "image": "electric_hold_loop.png",
+        "columns": 6,
+        "rows": 6,
+        "frameCount": 36,
+        "frameDurationMs": 50,
+        "loop": true,
+        "startFrameAfterDeploy": 1,
+        "visibleUntil": "terrain ends or is replaced",
+        "staticFallback": "electric_hold.png"
+      }
+    },
+    "psychic": {
+      "deploy": {
+        "image": "psychic_deploy.png",
+        "columns": 5,
+        "rows": 6,
+        "frameCount": 30,
+        "frameDurationMs": 50,
+        "loop": false
+      },
+      "hold": {
+        "image": "psychic_hold_loop.png",
+        "columns": 6,
+        "rows": 6,
+        "frameCount": 36,
+        "frameDurationMs": 50,
+        "loop": true,
+        "startFrameAfterDeploy": 1,
+        "visibleUntil": "terrain ends or is replaced",
+        "staticFallback": "psychic_hold.png"
+      }
+    },
+    "misty": {
+      "deploy": {
+        "image": "misty_deploy.png",
+        "columns": 5,
+        "rows": 6,
+        "frameCount": 30,
+        "frameDurationMs": 50,
+        "loop": false
+      },
+      "hold": {
+        "image": "misty_hold_loop.png",
+        "columns": 6,
+        "rows": 6,
+        "frameCount": 36,
+        "frameDurationMs": 50,
+        "loop": true,
+        "startFrameAfterDeploy": 1,
+        "visibleUntil": "terrain ends or is replaced",
+        "staticFallback": "misty_hold.png"
+      }
+    }
+  }
+}

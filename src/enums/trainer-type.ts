@@ -383,5 +383,6 @@ export enum TrainerType {
   ZINNIA = 650,
   MFO = 651, // 디 아더 25층 로보키드 3대
   MFO_55 = 652, // 디 아더 55층 로보키드 6대 (MFO와 스프라이트 공유)
+  GREEN_GENTLEMAN = 653, // 어나더 녹색신사
   // #endregion The Other story trainers
 }

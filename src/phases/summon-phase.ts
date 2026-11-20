@@ -466,12 +466,18 @@ export class SummonPhase extends PartyMemberPokemonPhase {
 
     const tier = trainer.config.hardBoostTier ?? 1;
 
-    const candidates = [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD];
+    const candidates: (
+  | Stat.ATK
+  | Stat.DEF
+  | Stat.SPATK
+  | Stat.SPDEF
+  | Stat.SPD
+)[] = [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD];
 
     const count = tier === 4 ? 1 : Math.min(tier, 3);
     const stages = tier === 4 ? 2 : 1;
 
-    const selectedStats: Stat[] = [];
+    const selectedStats: (Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD)[] = [];
 
     for (let i = 0; i < count; i++) {
       const index = randSeedInt(candidates.length);
@@ -487,6 +493,13 @@ export class SummonPhase extends PartyMemberPokemonPhase {
       selectedStats,
       stages,
       true,
+      false, // ignoreAbilities
+      true, // canBeCopied
+      null, // onChange
+      false, // comingFromMirrorArmorUser
+      false, // comingFromStickyWeb
+      undefined, // expectedPokemonId
+      true, // groupEntryBoost: 한 번의 연출로 여러 능력치를 상승
     );
 
     console.log("[HARD_TRAINER_STAT_BOOST]", {
@@ -545,13 +558,12 @@ export class SummonPhase extends PartyMemberPokemonPhase {
     // ✅ 다이맥스 상태 복원 시도 (거다이맥스 폼 + 소원의별 있을 때)
     if (
       globalScene.getModifiers(WishingStarModifier)
-      && pokemon.formKey?.includes("gigantamax")
+      && pokemon.getFormKey().includes("gigantamax")
       && !pokemon.isDynamaxed
     ) {
+      // Pokemon.setDynamax updates the state and HP directly; the old
+      // BattleScene.unshiftPhase/DynamaxPhase APIs are not present here.
       pokemon.setDynamax(true);
-      if (globalScene.inBattle && globalScene.currentPhase) {
-        globalScene.unshiftPhase(new DynamaxPhase(pokemon, globalScene));
-      }
     }
   }
 

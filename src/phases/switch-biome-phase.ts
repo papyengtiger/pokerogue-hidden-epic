@@ -12,11 +12,22 @@ export class SwitchBiomePhase extends BattlePhase {
   constructor(nextBiome: BiomeId) {
     super();
 
-    // 디 아더 290~300층 전용 아더 바이옴.
-    // 289층에서 다음 층(290층) 바이옴을 미리 정하는 경우도 포함.
+    // 전환 페이즈는 다음 층을 준비하며 현재 층에서 미리 생성될 수 있다.
+    // 디 아더: 289층 종료 후 290~300층 / 어나더: 390층 종료 후 391~400층.
     const wave = globalScene.currentBattle?.waveIndex ?? 0;
-    this.nextBiome =
-      globalScene.gameMode?.modeId === GameModes.THEOTHER && wave >= 289 && wave <= 300 ? BiomeId.OTHER : nextBiome;
+    const mode = globalScene.gameMode?.modeId;
+    const forceTheOther = mode === GameModes.THEOTHER && wave >= 289 && wave <= 300;
+    const forceAnother = mode === GameModes.ANOTHER && wave >= 390 && wave <= 400;
+
+    this.nextBiome = forceTheOther || forceAnother ? BiomeId.OTHER : nextBiome;
+
+    if (forceAnother && nextBiome !== BiomeId.OTHER) {
+      console.log("[ANOTHER_OTHER_SWITCH_BIOME_FORCED]", {
+        wave,
+        requestedBiome: BiomeId[nextBiome],
+        targetBiome: BiomeId.OTHER,
+      });
+    }
   }
 
   start() {

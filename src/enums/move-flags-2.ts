@@ -8,5 +8,6 @@ export enum MoveFlags2 {
   WHEEL_MOVE = 1007,
   THROW_MOVE = 1008,
   LIGHT_MOVE = 1009,
-  TAIL_MOVE = 1010
+  TAIL_MOVE = 1010,
+  REDIRECT_COUNTER = 1011
 }

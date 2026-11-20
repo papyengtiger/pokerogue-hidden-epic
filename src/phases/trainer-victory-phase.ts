@@ -1,4 +1,5 @@
 import { timedEventManager } from "#app/global-event-manager";
+import { anotherStory } from "#data/another/another-story";
 import { globalScene } from "#app/global-scene";
 import { modifierTypes } from "#data/data-lists";
 import { getCharVariantFromDialogue } from "#data/dialogue";
@@ -12,6 +13,27 @@ import { achvs } from "#system/achv";
 import { vouchers } from "#system/voucher";
 import { randSeedItem } from "#utils/common";
 import i18next from "i18next";
+
+/**
+ * 어나더 네크로즈마 보스전 대사 재생용 공통 함수.
+ * 실제 호출 시점은 네크로즈마의 등장/폼체인지/최종 승리 담당 페이즈에서 연결해야 합니다.
+ * 트레이너 승리만으로 네크로즈마 보스전을 종료시키지 않도록 별도 함수로 둡니다.
+ */
+export function showAnotherNecrozmaStory(
+  segment: "necrozmaIntro" | "necrozmaPhaseTwo" | "necrozmaPhaseThree" | "ending",
+  onComplete: () => void,
+): void {
+  const lines = anotherStory[segment];
+  const advance = (index: number): void => {
+    if (index >= lines.length) {
+      onComplete();
+      return;
+    }
+    const [speaker, message] = lines[index];
+    globalScene.ui.showDialogue(message, speaker, null, () => advance(index + 1));
+  };
+  advance(0);
+}
 
 /** 디 아더 보스전 승리 스토리: 트레이너전/야생전 공통. */
 export function showTheOtherMfoVictoryStory(wave: number, onComplete: () => void): void {
@@ -381,6 +403,267 @@ export class TrainerVictoryPhase extends BattlePhase {
     showTheOtherMfoVictoryStory(wave, () => this.end());
   }
 
+  /** 어나더: 녹색신사 승리 대화와 네크로즈마의 독립적인 조사 장면. */
+  private showAnotherGreenGentlemanVictoryStory(wave: number): void {
+    type Line = [speaker: string, message: string];
+    const female = globalScene.gameData.gender === PlayerGender.FEMALE;
+    const ko: Record<number, Line[]> = {
+      8: [
+        ["녹색신사", "허허! 첫 만남부터 이렇게 즐거운 승부라니, 아주 훌륭하군요!"],
+        ["바닐라", "이겼는데도 이렇게 웃으시다니…… 정말 신기한 분이세요."],
+        ["녹색신사", "승패에만 매달리면 재미있는 걸 놓치기 쉽지요. 허허!"],
+        ["달스", "당신은 이 지역의 주민입니까? 복장이 낯설군요."],
+        ["녹색신사", "글쎄요, 길을 즐기는 나그네라고만 해 두지요."],
+        ["미지", "그런데 왜 하필 우리와 싸우신 거예요?"],
+        ["녹색신사", "그건 여러분이 참 흥미로운 여행자들이기 때문입니다. 또 뵙지요!"],
+        ["시스템", "녹색신사는 모자를 들어 인사하고 유유히 사라졌다."],
+        ["아마모", "신기하다! 정말 우리를 기다리고 있었던 것 같기도 해."],
+      ],
+      25: [
+        ["녹색신사", "허허! 다시 만났군요. 여러분, 그새 제법 강해지셨습니다!"],
+        ["피아나", "아하하! 꽤 보는 눈이 있네? 우리도 그냥 놀고 있었던 건 아니거든!"],
+        ["미로", "그런데 정말 우연히 또 만난 걸까요?"],
+        ["녹색신사", "우연과 인연은 때때로 구별하기 어렵지 않겠습니까?"],
+        ["미린", "저 아저씨, 대답을 빙빙 돌리는 데에는 선수네."],
+        ["녹색신사", "허허! 정답을 서둘러 알려 드리면 재미가 없지요."],
+        ["시스템", "신사는 태연히 웃고는 다음 길로 떠났다."],
+        ["바닐라", "이상한 분이지만…… 당장 우리를 해칠 생각은 없어 보여요."],
+      ],
+      55: [
+        ["녹색신사", "허허! 또 한 수 배웠습니다. 여러 분이 함께 움직이는 모습이 참 인상적이군요."],
+        ["시오니라", "저희는 울트라홀과 이곳의 불안정한 현상도 함께 조사하고 있습니다."],
+        ["녹색신사", "오호, 그렇습니까? 이야기가 점점 흥미로워지는군요."],
+        ["아이비", "당신도 이 이상한 현상에 대해 아는 게 있어?"],
+        ["녹색신사", "허허, 아는 것보다 모르는 것이 훨씬 많답니다."],
+        ["달스", "그 말에는 대답을 피하는 의도가 느껴집니다."],
+        ["녹색신사", "너무 걱정하지 마십시오. 여러분의 다음 발걸음을 기대하겠습니다."],
+        ["시스템", "신사가 떠난 뒤, 멀리 떨어진 차원의 틈에서 미세한 빛이 일렁였다."],
+        ["네크로즈마", "……또 다른 공간에서도 같은 뒤틀림이 발생했다."],
+        ["네크로즈마", "원인은 아직 불명. 우선 이 현상의 흔적부터 추적해야겠군."],
+      ],
+      95: [
+        ["녹색신사", "오호! 제 예상보다 훨씬 멀리 오셨군요. 허허, 대단합니다!"],
+        ["아마모", "우리도 열심히 했지! 그런데 이 길은 정말 끝이 있는 걸까?"],
+        ["녹색신사", "끝이 있기에 다음 이야기가 시작되는 법이지요."],
+        ["핀", "또 수수께끼야? 우리는 지금도 알아내야 할 게 많다고!"],
+        ["피아나", "후후, 그래도 말은 재미있게 하잖아?"],
+        ["녹색신사", "허허! 그리 말씀해 주시니 영광입니다."],
+        ["시스템", "신사는 가볍게 고개를 숙이고 모습을 감췄다."],
+        ["미린", "아무래도 저 사람은 우리가 어디로 가는지 계속 알고 있는 것 같아."],
+      ],
+      145: [
+        ["녹색신사", "허허! 이번엔 제 포켓몬 한 마리를 더 소개하게 되었군요."],
+        ["미로", "지난번보다 강해지셨어요. 설마 다음에도 더 늘어나나요?"],
+        ["녹색신사", "그건 여러분이 다음에 얼마나 성장하느냐에 달렸겠지요!"],
+        ["시오니라", "흥미로운 전력 증강 방식이군. 상대의 성장을 기준으로 조정한다는 건가."],
+        ["녹색신사", "허허, 그저 좋은 승부에 걸맞은 예의를 갖추는 것뿐입니다."],
+        ["바닐라", "그래도 저희는 지지 않을 거예요."],
+        ["녹색신사", "그 말씀을 기다렸습니다. 다음에 뵙지요."],
+        ["시스템", "한편, 그들이 떠난 뒤 얼마 지나지 않아 주변 공간에 다시 기묘한 파문이 번졌다."],
+        ["네크로즈마", "……이 왜곡. 조금 전 저들이 머물렀던 지점과 겹치는군."],
+        ["네크로즈마", "우연인가? 아직 판단할 근거가 부족하다. 더 관찰해야겠어."],
+      ],
+      185: [
+        ["녹색신사", "허허. 같은 길을 걸어도 각자가 보는 풍경은 다른 법이지요."],
+        ["미린", "그 말, 좀 알 것 같아. 우리는 같은 걸 보고도 해석이 다르니까."],
+        ["달스", "그 차이를 확인하는 것이 조사입니다. 단정은 금물이죠."],
+        ["녹색신사", "오호! 아주 좋은 말씀입니다."],
+        ["미지", "그럼 우리도 계속 직접 확인하면 되겠죠?"],
+        ["녹색신사", "물론입니다. 누가 대신 내린 결론보다 직접 얻은 답이 소중한 법이지요. 허허."],
+        ["피아나", "이 아저씨, 종종 맞는 소리를 해서 더 수상하단 말이야."],
+        ["시스템", "녹색신사는 웃음만 남기고 길을 비켜주었다."],
+      ],
+      245: [
+        ["녹색신사", "허허! 이제야 제 동료 여섯 마리를 모두 소개해 드릴 수 있겠군요."],
+        ["피아나", "아하하! 아주 제대로 나왔네? 이런 승부라면 나도 신나지!"],
+        ["핀", "여섯 마리나 상대했는데도 여전히 여유롭네……."],
+        ["녹색신사", "여러분의 실력을 믿기에 저도 최선을 다한 것이지요."],
+        ["아마모", "그런데 우린 왜 자꾸 만나는 걸까? 분명 서로 가는 길이 달랐는데."],
+        ["녹색신사", "그것이야말로 여행의 묘미 아니겠습니까? 허허."],
+        ["시스템", "신사가 떠난 직후, 보이지 않는 차원의 경계 너머에서 또 다른 시선이 일행을 쫓았다."],
+        ["네크로즈마", "……이들은 몇 차례나 왜곡의 주변에서 발견되었다."],
+        ["네크로즈마", "현상을 일으키는 자들인지, 현상을 따라 이동하는 자들인지…… 아직은 알 수 없다."],
+      ],
+      305: [
+        ["녹색신사", "허허…… 놀랍습니다. 여러분의 호흡에는 이제 빈틈이 없군요."],
+        ["바닐라", "모두가 서로 도와줬으니까요. 혼자였다면 여기까지 못 왔을 거예요."],
+        ["시오니라", "다만 현상의 발생 빈도도 높아지고 있다. 계속 경계해야 한다."],
+        ["녹색신사", "허허, 걱정과 호기심은 언제나 가까운 법이지요."],
+        ["아이비", "정말 우리한테 하고 싶은 말이 있는 거 아니야?"],
+        ["녹색신사", "아직은 여러분의 이야기를 듣는 편이 더 즐겁군요."],
+        ["시스템", "녹색신사는 말없이 웃고는 길을 떠났다."],
+        ["시스템", "그 무렵, 네크로즈마는 다른 차원에서도 비슷한 흔적을 발견했다."],
+        ["네크로즈마", "발생 지점은 서로 떨어져 있다…… 그런데 저 일행의 이동 경로와도 닮았다."],
+        ["네크로즈마", "이상하군. 일행과 직접 확인해 볼 필요가 있을지도 모르겠다."],
+      ],
+      355: [
+        ["녹색신사", "허허. 참으로 먼 곳까지 오셨습니다. 놀라운 여정이군요."],
+        ["달스", "우리는 이곳에서 발생하는 이상 현상의 근원을 반드시 찾아낼 겁니다."],
+        ["녹색신사", "그 결심이 훌륭하군요. 다만 눈앞의 모습이 전부는 아닐 수도 있지요."],
+        ["미로", "그 말씀은 누군가를 의심하라는 뜻인가요?"],
+        ["녹색신사", "허허! 누구의 답도 그대로 믿기보다는 직접 판단하시라는 뜻입니다."],
+        ["미린", "역시 뭔가 알고 있다니까."],
+        ["녹색신사", "여러분이 무엇을 발견할지 저도 무척 궁금합니다."],
+        ["시스템", "신사가 떠난 뒤, 네크로즈마는 오래전 자신이 발견한 기묘한 차원의 기록을 다시 살폈다."],
+        ["네크로즈마", "그곳도 이 현상과 닮은 흔적이 있었지……."],
+        ["네크로즈마", "저 일행과 관계가 있는지, 그 차원에서 확인해 보겠다."],
+      ],
+      395: [
+        ["녹색신사", "허허…… 결국 여기까지 오셨군요. 마지막 승부까지 참으로 즐거웠습니다."],
+        ["피아나", "아하하! 그렇게 말하니 나도 기분은 좋네. 하지만 슬슬 정체를 밝혀도 되잖아?"],
+        ["녹색신사", "저는 그저 여러분의 여정을 흥미롭게 지켜본 신사일 뿐입니다."],
+        ["시오니라", "앞으로 일어날 일에 관해 알고 있다면 알려 주십시오."],
+        ["녹색신사", "허허. 모든 것을 미리 말씀드리면 여러분이 직접 찾을 답이 사라지지 않겠습니까?"],
+        ["아마모", "그럼 마지막까지 우리 눈으로 확인해 볼게!"],
+        ["바닐라", "어떤 일이 생기더라도 함께라면 해낼 수 있을 거예요."],
+        ["녹색신사", "허허, 바로 그런 대답을 기다렸답니다. 부디 앞길에서 보고 들은 것을 스스로 판단하시길."],
+        ["시스템", "녹색신사는 정중하게 인사를 올리고, 누구보다 느긋하게 길을 열어주었다."],
+        ["시스템", "그보다 먼 곳에서 네크로즈마가 일행을 향해 움직이기 시작했다."],
+        ["네크로즈마", "……마침내 확인할 때가 왔다. 이 현상과 그들의 관계를 직접 묻겠다."],
+      ],
+    };
+    const en: Record<number, Line[]> = {
+      8: [
+        ["Gentleman in Green", "Ho ho! Such a delightful first battle!"],
+        ["Vanilla", "You are smiling even though you lost... How unusual."],
+        ["Gentleman in Green", "One misses so much by caring only about winning!"],
+        ["Dulse", "Are you from this region? Your clothes are unfamiliar."],
+        ["Gentleman in Green", "Let us say I am merely a traveler enjoying the road."],
+        ["Miji", "Then why did you choose to battle us?"],
+        ["Gentleman in Green", "Because you are remarkably interesting travelers. Until next time!"],
+        ["System", "He tipped his hat and strolled away."],
+        ["Zossie", "It's almost like he was waiting for us!"],
+      ],
+      25: [
+        ["Gentleman in Green", "Ho ho! We meet again. You have grown stronger!"],
+        ["Zinnia", "Ahaha! You have a good eye! We have been working hard!"],
+        ["Miro", "But was this meeting really a coincidence?"],
+        ["Gentleman in Green", "Coincidence and destiny are not always easy to tell apart."],
+        ["Soliera", "That man really knows how to dodge a question."],
+        ["Gentleman in Green", "Ho ho! Giving away every answer would spoil the fun."],
+        ["System", "He laughed calmly and headed down the road."],
+        ["Vanilla", "He is strange... but he does not seem intent on hurting us."],
+      ],
+      55: [
+        ["Gentleman in Green", "Ho ho! I have learned much. You work wonderfully as a team."],
+        ["Phyco", "We are also investigating the Ultra Wormholes and the disturbances here."],
+        ["Gentleman in Green", "Oh? The story grows more intriguing by the moment."],
+        ["Ivy", "Do you know anything about these strange events?"],
+        ["Gentleman in Green", "Ho ho, there is much more I do not know than I do."],
+        ["Dulse", "You seem determined to avoid answering."],
+        ["Gentleman in Green", "Do not worry too much. I await your next steps."],
+        ["System", "After he left, a faint light flickered in a distant dimensional rift."],
+        ["Necrozma", "...The same distortion has appeared in another place."],
+        ["Necrozma", "Its cause is unknown. I must trace these disturbances."],
+      ],
+      95: [
+        ["Gentleman in Green", "Oh! You have come much farther than I expected!"],
+        ["Zossie", "We worked hard! But does this road ever end?"],
+        ["Gentleman in Green", "An ending is only the start of another story."],
+        ["Finn", "Another riddle? We already have enough mysteries!"],
+        ["Zinnia", "Heh, at least he makes them entertaining."],
+        ["Gentleman in Green", "Ho ho! I take that as a compliment."],
+        ["System", "He bowed politely and vanished."],
+        ["Soliera", "He seems to know where we are heading."],
+      ],
+      145: [
+        ["Gentleman in Green", "Ho ho! This time I brought another Pokémon to introduce."],
+        ["Miro", "You are even stronger! Will your team grow again?"],
+        ["Gentleman in Green", "That depends on how much stronger you become!"],
+        ["Phyco", "Interesting. You match your strength to your opponent."],
+        ["Gentleman in Green", "Ho ho, merely a courtesy in a fine contest."],
+        ["Vanilla", "We will not lose next time either."],
+        ["Gentleman in Green", "Exactly what I hoped to hear. Until then!"],
+        ["System", "Soon after the group left, a strange ripple spread through space."],
+        ["Necrozma", "...This distortion overlaps with where they stood."],
+        ["Necrozma", "Coincidence? There is not enough evidence. I must watch."],
+      ],
+      185: [
+        ["Gentleman in Green", "Ho ho. People can walk the same road and see different sights."],
+        ["Soliera", "I see your point. We often interpret the same things differently."],
+        ["Dulse", "That is why we investigate rather than assume."],
+        ["Gentleman in Green", "Oh! Very well said."],
+        ["Miji", "Then we must keep looking for ourselves?"],
+        ["Gentleman in Green", "Indeed. Answers you find yourself matter most."],
+        ["Zinnia", "That gentleman is even more suspicious when he makes sense!"],
+        ["System", "He chuckled and stepped out of their way."],
+      ],
+      245: [
+        ["Gentleman in Green", "Ho ho! At last, you may meet my whole team of six."],
+        ["Zinnia", "Ahaha! Now that is a proper challenge!"],
+        ["Finn", "Six Pokémon... and he still looks relaxed."],
+        ["Gentleman in Green", "Your skill deserves my best effort."],
+        ["Zossie", "But why do our paths keep crossing?"],
+        ["Gentleman in Green", "That is the joy of a journey, is it not? Ho ho!"],
+        ["System", "As he departed, an unseen gaze followed the group from across dimensions."],
+        ["Necrozma", "...They have been near several of the disturbances."],
+        ["Necrozma", "Do they cause them, or follow them? I cannot tell yet."],
+      ],
+      305: [
+        ["Gentleman in Green", "Ho ho... Remarkable teamwork!"],
+        ["Vanilla", "Everyone helped each other. We could not have come this far alone."],
+        ["Phyco", "Yet the disturbances are becoming more frequent. Stay alert."],
+        ["Gentleman in Green", "Ho ho, curiosity and concern are close companions."],
+        ["Ivy", "Are you sure there is nothing you wish to tell us?"],
+        ["Gentleman in Green", "For now I would rather hear your story."],
+        ["System", "He smiled and took his leave."],
+        ["System", "Elsewhere, Necrozma found similar traces in another dimension."],
+        ["Necrozma", "The sites are far apart... yet resemble their path."],
+        ["Necrozma", "Perhaps I must confront them directly."],
+      ],
+      355: [
+        ["Gentleman in Green", "Ho ho. What an extraordinary journey."],
+        ["Dulse", "We will find the source of these distortions."],
+        ["Gentleman in Green", "Admirable. But appearances may not tell the full story."],
+        ["Miro", "Are you telling us to suspect someone?"],
+        ["Gentleman in Green", "Ho ho! Only to judge matters for yourselves."],
+        ["Soliera", "I knew you were hiding something."],
+        ["Gentleman in Green", "I cannot wait to see what you discover."],
+        ["System", "After he left, Necrozma studied records of a strange dimension it had found."],
+        ["Necrozma", "That place had shown similar signs..."],
+        ["Necrozma", "I will check whether these travelers are connected to it."],
+      ],
+      395: [
+        ["Gentleman in Green", "Ho ho... You have come so far. A truly splendid final match!"],
+        ["Zinnia", "Ahaha! Then surely you can finally tell us who you are?"],
+        ["Gentleman in Green", "Only a gentleman who has enjoyed watching your journey."],
+        ["Phyco", "If you know what lies ahead, please tell us."],
+        ["Gentleman in Green", "Ho ho. That would rob you of answers worth discovering."],
+        ["Zossie", "Then we will find out with our own eyes!"],
+        ["Vanilla", "Whatever happens, we can face it together."],
+        ["Gentleman in Green", "Ho ho! That is the answer I hoped for. Judge what you see for yourselves."],
+        ["System", "He bowed and leisurely stepped aside."],
+        ["System", "Far away, Necrozma began moving toward the group."],
+        ["Necrozma", "...It is time to ask them directly about these distortions."],
+      ],
+    };
+
+    const korean = (i18next.resolvedLanguage ?? i18next.language ?? "ko").startsWith("ko");
+    // 일행의 동반자는 주인공 성별에 따라 아이비(남성 주인공) / 핀(여성 주인공)입니다.
+    // 네크로즈마의 대사는 일행에게 들리지 않는 별도 시점 장면입니다.
+    const lines = (korean ? ko : en)[wave]?.map(([speaker, message]): Line => {
+      if (female && speaker === "아이비") return ["핀", message];
+      if (!female && speaker === "핀") return ["아이비", message];
+      if (female && speaker === "Ivy") return ["Finn", message];
+      if (!female && speaker === "Finn") return ["Ivy", message];
+      return [speaker, message];
+    });
+    if (!lines?.length) {
+      this.end();
+      return;
+    }
+
+    const advance = (index: number): void => {
+      if (index >= lines.length) {
+        this.end();
+        return;
+      }
+      const [speaker, message] = lines[index];
+      globalScene.ui.showDialogue(message, speaker, null, () => advance(index + 1));
+    };
+    advance(0);
+  }
+
   /** 디 아더 245층: 첫 피아나전 승리 후. 기존 트레이너 보상 처리는 유지합니다. */
   private showTheOtherZinnia245VictoryStory(): void {
     const female = globalScene.gameData.gender === PlayerGender.FEMALE;
@@ -738,6 +1021,18 @@ export class TrainerVictoryPhase extends BattlePhase {
     ) {
       console.log("[TrainerVictoryPhase] Achv: BREEDERS_IN_SPACE");
       globalScene.validateAchv(achvs.BREEDERS_IN_SPACE);
+    }
+
+    // 어나더 전용 녹색신사 승리 후 스토리. 보상 큐잉을 끝낸 뒤 대사를 재생합니다.
+    // 트레이너 종류까지 확인하여 다른 모드/다른 트레이너에 영향이 없게 합니다.
+    if (
+      globalScene.gameMode.modeId === GameModes.ANOTHER
+      && trainerType === TrainerType.GREEN_GENTLEMAN
+      && [8, 25, 55, 95, 145, 185, 245, 305, 355, 395].includes(globalScene.currentBattle.waveIndex)
+    ) {
+      this.showEnemyTrainer();
+      this.showAnotherGreenGentlemanVictoryStory(globalScene.currentBattle.waveIndex);
+      return;
     }
 
     // 300층 피아나전 후속 컷신. 이 대화만으로 레쿠쟈전이 시작되는 것은 아닙니다.

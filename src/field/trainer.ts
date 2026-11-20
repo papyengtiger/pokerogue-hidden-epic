@@ -5,6 +5,7 @@ import { EntryHazardTag } from "#data/arena-tag";
 import type { PokemonSpecies } from "#data/pokemon-species";
 import { ArenaTagSide } from "#enums/arena-tag-side";
 import { GameModes } from "#enums/game-modes";
+import { GameDifficulty } from "#enums/game-difficulty";
 import { PartyMemberStrength } from "#enums/party-member-strength";
 import { SpeciesId } from "#enums/species-id";
 import { TeraAIMode } from "#enums/tera-ai-mode";
@@ -23,8 +24,55 @@ import { getPokemonSpecies } from "#utils/pokemon-utils";
 import { toCamelCase } from "#utils/strings";
 import i18next from "i18next";
 
+/**
+ * PC 익스트림 80% 하한: max(파티 평균, 최고 레벨 * 0.8).
+ * 노멀/하드 및 그 외 모드는 평균만 사용한다.
+ */
+export function levelFloor80(values: readonly number[]): number {
+  const levels = values.filter(level => Number.isFinite(level) && level > 0);
+  if (!levels.length) {
+    return 0;
+  }
+  const average = levels.reduce((sum, level) => sum + level, 0) / levels.length;
+  return globalScene.gameMode?.modeId === GameModes.CLASSIC
+    && globalScene.gameMode.difficulty === GameDifficulty.EXTREME
+    ? Math.max(average, Math.max(...levels) * 0.8)
+    : average;
+}
+
+/**
+ * 익스트림 특수 트레이너(관장/조직 간부/미스터리 도전자 등)를 위한
+ * 원본 번들의 setExtremeGymLevels() 동등 동작. 생성 시 한 번만 호출할 것.
+ * 배율이 포함된 레벨이므로 Battle 쪽의 난이도 배율 중복 적용을 방지한다.
+ */
+export function setExtremeGymLevels(trainer: Trainer, multiplier = 2): Trainer {
+  if (globalScene.gameMode?.modeId !== GameModes.CLASSIC
+      || globalScene.gameMode.difficulty !== GameDifficulty.EXTREME) {
+    return trainer;
+  }
+  if (trainer.extremeGymLevelScaled) {
+    return trainer;
+  }
+  const getBaseLevels = trainer.getPartyLevels.bind(trainer);
+  trainer.extremeGymLevelScaled = true;
+  trainer.getPartyLevels = (wave: number): number[] => {
+    const levels = getBaseLevels(wave);
+    const partyLevels = globalScene.getPlayerParty()
+      .map(pokemon => pokemon.level)
+      .filter(level => Number.isFinite(level) && level > 0);
+    if (!partyLevels.length) {
+      return levels.map(level => Math.max(1, Math.floor(level * globalScene.gameMode.getEnemyLevelMultiplier())));
+    }
+    const level = Math.max(1, Math.round(multiplier * levelFloor80(partyLevels)));
+    return levels.map(() => level);
+  };
+  return trainer;
+}
+
 export class Trainer extends Phaser.GameObjects.Container {
   public config: TrainerConfig;
+  /** EXTREME 특수 트레이너가 이미 아군 레벨에 비례하여 계산했는지 여부 */
+  public extremeGymLevelScaled = false;
   public variant: TrainerVariant;
   public partyTemplateIndex: number;
   public partnerName: string;
@@ -321,6 +369,30 @@ export class Trainer extends Phaser.GameObjects.Container {
       ret.push(level);
     }
 
+    // 기존 JS 패치의 extremeOrdinaryTrainerLevels 이식.
+    // 고정/보스/특수 트레이너는 각 전용 생성 로직이 레벨을 책임진다.
+    // 일반 트레이너는 1.5배 기준 레벨을 반환하고, Battle에서 기존
+    // 난이도 배율(EXTREME 1.5배)을 한 번 더 적용하는 원본 동작을 유지한다.
+    const config = this.config as typeof this.config & {
+      extremeKind?: string;
+      hard300Ordered?: boolean;
+    };
+    if (globalScene.gameMode.modeId === GameModes.CLASSIC
+      && globalScene.gameMode.difficulty === GameDifficulty.EXTREME
+      && !config.isBoss
+      && !config.hasStaticParty
+      && !config.extremeKind
+      && !config.hard300Ordered
+      && !this.extremeGymLevelScaled
+      && !(this as Trainer & { isMysteryAbyssTrainer?: boolean }).isMysteryAbyssTrainer) {
+      const partyLevels = globalScene.getPlayerParty()
+        .map(pokemon => pokemon.level)
+        .filter(level => Number.isFinite(level) && level > 0);
+      if (partyLevels.length) {
+        const level = Math.max(1, Math.round(levelFloor80(partyLevels) * 1.5));
+        return ret.map(() => level);
+      }
+    }
     return ret;
   }
 

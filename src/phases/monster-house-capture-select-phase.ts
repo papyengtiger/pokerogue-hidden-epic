@@ -1,6 +1,9 @@
 import { globalScene } from "#app/global-scene";
 import { Phase } from "#app/phase";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
+import { getMarkTier } from "#data/mark";
+import { MarkId } from "#enums/mark-id";
+import { MarkTier } from "#enums/mark-tier";
 import { UiMode } from "#enums/ui-mode";
 import { VariantTier } from "#enums/variant-tier";
 import type { Pokemon } from "#field/pokemon";
@@ -76,6 +79,8 @@ export class MonsterHouseCaptureSelectPhase extends Phase {
         name: pokemon.getName?.() ?? pokemon.name,
         shiny: pokemon.isShiny?.() ?? false,
         variant: (pokemon as any).variant,
+        mark: pokemon.mark,
+        markTier: pokemon.mark != null && pokemon.mark !== MarkId.NONE ? getMarkTier(pokemon.mark) : null,
         hiddenAbility: this.hasHiddenAbility(pokemon),
         hp: pokemon.hp,
         maxHp: pokemon.getMaxHp?.(),
@@ -151,6 +156,7 @@ export class MonsterHouseCaptureSelectPhase extends Phase {
     const name = pokemon.getName?.() ?? pokemon.name ?? "알 수 없는 포켓몬";
 
     const shinyMark = this.getShinyMark(pokemon);
+    const tierMark = this.getMarkTierBadge(pokemon);
 
     const hiddenMark = this.hasHiddenAbility(pokemon) ? " (H)" : "";
 
@@ -160,9 +166,9 @@ export class MonsterHouseCaptureSelectPhase extends Phase {
 
     const fieldMark = pokemon.isOnField?.() ? " [전투중]" : "";
 
-    const prefix = shinyMark ? `${shinyMark} ` : "";
+    const prefix = [shinyMark, tierMark].filter(Boolean).join(" ");
 
-    return `${prefix}${name}${hiddenMark}` + `  HP ${hp}/${maxHp}` + fieldMark;
+    return `${prefix ? `${prefix} ` : ""}${name}${hiddenMark}` + `  HP ${hp}/${maxHp}` + fieldMark;
   }
 
   /**
@@ -191,6 +197,30 @@ export class MonsterHouseCaptureSelectPhase extends Phase {
       case VariantTier.STANDARD:
       default:
         return "[color=#ffd84a]★[/color]";
+    }
+  }
+
+  /** 증표 보상 기준 5등급. SPECIAL/MYSTERY는 ROGUE로 표시합니다. */
+  private getMarkTierBadge(pokemon: Pokemon): string {
+    if (pokemon.mark == null || pokemon.mark === MarkId.NONE) {
+      return "";
+    }
+
+    switch (getMarkTier(pokemon.mark)) {
+      case MarkTier.COMMON:
+        return "[color=#a0a0a0]◆C[/color]";
+      case MarkTier.RARE:
+        return "[color=#65c8ff]◆R[/color]";
+      case MarkTier.ROGUE:
+      case MarkTier.SPECIAL:
+      case MarkTier.MYSTERY:
+        return "[color=#d58aff]◆Ro[/color]";
+      case MarkTier.EPIC:
+        return "[color=#ff9b49]◆E[/color]";
+      case MarkTier.LEGENDARY:
+        return "[color=#e5b42b]◆L[/color]";
+      default:
+        return "";
     }
   }
 

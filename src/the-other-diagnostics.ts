@@ -108,8 +108,34 @@ class TheOtherDiagnostics {
       button.textContent = "오류 진단";
       button.type = "button";
       button.style.cssText = "position:fixed;right:10px;bottom:10px;z-index:2147483647;padding:7px 10px;font:12px sans-serif;background:#f8f8f8;color:#17243b;border:1px solid #777;border-radius:2px;cursor:pointer;touch-action:manipulation";
-      button.addEventListener("click", event => { event.stopPropagation(); this.download(); });
-      button.addEventListener("keydown", event => event.stopPropagation());
+      // 진단 버튼은 마우스/포인터 클릭으로만 실행한다. 키보드 포커스 및 가상 클릭은 차단한다.
+      button.tabIndex = -1;
+      button.addEventListener("mousedown", event => {
+        // 마우스로 눌러도 버튼에 포커스가 남지 않도록 한다.
+        event.preventDefault();
+        button.blur();
+      });
+      button.addEventListener("focus", () => button.blur());
+      for (const type of ["keydown", "keyup", "keypress"] as const) {
+        button.addEventListener(type, event => {
+          if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
+            event.preventDefault();
+          }
+          event.stopPropagation();
+          button.blur();
+        });
+      }
+      button.addEventListener("click", event => {
+        event.stopPropagation();
+        // Keyboard-generated clicks have detail===0. Also reject synthetic script clicks.
+        if (!event.isTrusted || event.detail === 0) {
+          event.preventDefault();
+          button.blur();
+          return;
+        }
+        button.blur();
+        this.download();
+      });
       document.body.appendChild(button);
       this.button = button;
     } else if (!enabled && this.button) {

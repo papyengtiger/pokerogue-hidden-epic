@@ -3,6 +3,7 @@ import {
   blocksAbilityByDistortedWorld,
   getActiveLawAbilityHolder,
   type PreAttackModifyDamageAbAttrParams,
+  type AbAttrBaseParams,
 } from "#abilities/ability";
 import { applyAbAttrs, applyOnGainAbAttrs, applyOnLoseAbAttrs } from "#abilities/apply-ab-attrs";
 import type { AnySound, BattleScene } from "#app/battle-scene";
@@ -11,8 +12,14 @@ import { maxmovesSpecies } from "#app/data/balance/trs";
 import { BypassFreezeDamageReductionAttr } from "#app/data/moves/move";
 import { timedEventManager } from "#app/global-event-manager";
 import { globalScene } from "#app/global-scene";
+import { getExtremeCardFactor } from "#data/extreme/extreme-debuffs";
+
+/** Constructor accepted by the class-based battler-tag lookup overload. */
+type Constructor<T> = new (...args: any[]) => T;
 import { beginItemOverload, finishItemOverload, recordItemOverload } from "#app/item-overload";
 import { getPokemonNameWithAffix } from "#app/messages";
+import { CommonAnim } from "#enums/move-anims-common";
+import { BerryUsedEvent } from "#events/battle-scene";
 import { exclusiveZMoveToSpeciesMap, typeToZMoveMap } from "#app/modifier/modifier-type";
 import Overrides from "#app/overrides";
 import { speciesEggMoves } from "#balance/egg-moves";
@@ -23,7 +30,7 @@ import {
   pokemonPrevolutions,
   validateShedinjaEvo,
 } from "#balance/pokemon-evolutions";
-import type { LevelMoves } from "#balance/pokemon-level-moves";
+type LevelMoves = [number, MoveId][];
 import { BASE_HIDDEN_ABILITY_CHANCE, BASE_SHINY_CHANCE, SHINY_EPIC_CHANCE, SHINY_VARIANT_CHANCE } from "#balance/rates";
 import { getStarterValueFriendshipCap, speciesStarterCosts } from "#balance/starters";
 import { tmSpecies } from "#balance/tm-species-map";
@@ -56,6 +63,7 @@ import { berryResistTypeMap, getBerryName } from "#data/berry";
 import { getDailyEventSeedBoss, isDailyForcedWaveHiddenAbility } from "#data/daily-seed/daily-run";
 import { isDailyEventSeed, isDailyFinalBoss } from "#data/daily-seed/daily-seed-utils";
 import { allAbilities, allMoves } from "#data/data-lists";
+import { anotherStory } from "#data/another/another-story";
 import { getLevelTotalExp } from "#data/exp";
 import {
   SpeciesFormChangeActiveTrigger,
@@ -230,7 +238,7 @@ import type { Variant } from "#sprites/variant";
 import { populateVariantColors, variantColorCache, variantData } from "#sprites/variant";
 import { achvs } from "#system/achv";
 import { companionManager } from "#system/companion-manager";
-import type { StarterDataEntry, StarterMoveset } from "#system/game-data";
+import type { StarterMoveset } from "#types/save-data";
 import type { PokemonData } from "#system/pokemon-data";
 import { RibbonData } from "#system/ribbons/ribbon-data";
 import { awardRibbonsToSpeciesLine } from "#system/ribbons/ribbon-methods";
@@ -484,7 +492,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
         dataSource.metSpecies ?? (this.metBiome !== -1 ? this.species.speciesId : this.species.getRootSpeciesId(true));
       this.metWave = dataSource.metWave ?? (this.metBiome === -1 ? -1 : 0);
       this.pauseEvolutions = dataSource.pauseEvolutions;
-      this.pauseLearningMoves = dataSource.pauseLearningMoves;
+      this.pauseLearningMoves = "pauseLearningMoves" in dataSource ? !!dataSource.pauseLearningMoves : false;
       this.pokerus = !!dataSource.pokerus;
       this.fusionSpecies =
         dataSource.fusionSpecies instanceof PokemonSpecies
@@ -607,15 +615,15 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
   }
 
   isOnPlayerSide() {
-    return this.side === "player";
+    return this.isPlayer();
   }
 
   isOnEnemySide() {
-    return this.side !== "player";
+    return !this.isPlayer();
   }
 
-  hasModifier<T extends Modifier>(modifierClass: Constructor<T>): boolean {
-    return globalScene.hasModifier(modifierClass, this.instanceId);
+  hasModifier<T extends PokemonHeldItemModifier>(modifierClass: Constructor<T>): boolean {
+    return this.getHeldItems().some(item => item instanceof modifierClass);
   }
 
   isGigantamaxForm(pokemon: PlayerPokemon): boolean {
@@ -632,7 +640,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
 
   private grantBattleRoguePoints(
     source: Pokemon | undefined,
-    result: DamageResult,
+    result: DamageResult | HitResult,
     isCritical: boolean,
     appliedDamage: number,
     isIndirectDamage: boolean,
@@ -2343,7 +2351,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
   }
 
   setCustomIVs(ivs: number[]): void {
-    this.customPokemonData.ivs = ivs;
+    // IV는 포켓몬 본체의 ivs 배열에 저장합니다.
+    // CustomPokemonData에는 ivs 필드가 없습니다.
     this.ivs = ivs.slice(); // ← 이 한 줄 추가
     this.calculateStats();
   }
@@ -2434,8 +2443,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     }
   }
 
-  hasHeldItemOfType(type: ModifierType): boolean {
-    return this.heldItem?.type === type;
+  hasHeldItemOfType(type: PokemonHeldItemModifier["type"]): boolean {
+    return this.getHeldItems().some(item => item.type === type);
   }
 
   getBaseHp(): number {
@@ -2463,12 +2472,12 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       return;
     }
 
-    const oldMaxHp = this.getMaxHp(false); // 다이맥스 전 최대 HP
+    const oldMaxHp = this.getMaxHp(); // 현재 최대 HP
     const oldHp = this.hp;
 
     this.isDynamaxed = state;
 
-    const newMaxHp = this.getMaxHp(true); // 다이맥스 후 최대 HP (2배)
+    const newMaxHp = this.getMaxHp(); // 다이맥스 상태 갱신 후 최대 HP
     this.hp = Math.floor((oldHp / oldMaxHp) * newMaxHp);
   }
 
@@ -3147,16 +3156,12 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     canApply = true,
     ignoreOverride = false,
   ): void {
-    const AttrCtor = AbilityAttrs[attrKey];
-    if (!AttrCtor) {
-      return;
-    }
 
     // 메인 특성
     const ability = this.getAbility(ignoreOverride);
     if (!canApply || this.canApplyAbility(false)) {
-      for (const attr of ability.attrs) {
-        if (attr instanceof AttrCtor && (attr as any).canApply?.(params)) {
+      for (const attr of ability.getAttrs(attrKey)) {
+        if ((attr as any).canApply?.(params)) {
           (attr as any).apply?.(params);
         }
       }
@@ -3166,8 +3171,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     if (this.hasPassive()) {
       const passiveAbility = this.getPassiveAbility();
       if (!canApply || this.canApplyAbility(true)) {
-        for (const attr of passiveAbility.attrs) {
-          if (attr instanceof AttrCtor && (attr as any).canApply?.(params)) {
+        for (const attr of passiveAbility.getAttrs(attrKey)) {
+          if ((attr as any).canApply?.(params)) {
             (attr as any).apply?.(params);
           }
         }
@@ -3533,6 +3538,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     cancelled?: BooleanHolder,
     useIllusion = false,
   ): TypeDamageMultiplier {
+    // 틀깨기벨트/틀깨기 특성/기술의 특성 무시 플래그를 모두 반영한다.
+    ignoreAbility ||= move.doesFlagEffectApply({ flag: MoveFlags.IGNORE_ABILITIES, user: source, target: this });
     if (this.turnData?.moveEffectiveness != null) {
       return this.turnData?.moveEffectiveness;
     }
@@ -3586,7 +3593,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     if (moveType === PokemonType.GROUND) {
       const hasAirBalloon = globalScene
         .getModifiers(TypeImmunityModifier, holderIsPlayer)
-        .some(mod => mod.pokemonId === this.id);
+        .some(mod => mod instanceof TypeImmunityModifier && mod.pokemonId === this.id);
 
       if (hasAirBalloon) {
         const isAllyMove = source.isPlayer() === this.isPlayer() && source !== this;
@@ -3619,7 +3626,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       if (move.category === MoveCategory.STATUS) {
         const hasGoldenBody = globalScene
           .getModifiers(GoldenBodyItemModifier, holderIsPlayer)
-          .some(mod => mod.pokemonId === this.id);
+          .some(mod => mod instanceof GoldenBodyItemModifier && mod.pokemonId === this.id);
 
         if (hasGoldenBody) {
           const isAllyMove = source.isPlayer() === this.isPlayer() && source !== this;
@@ -3649,8 +3656,9 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
 
         // 1) applyAbAttrs 지원 HeldItem은 표준 PreDefend 호출
         for (const m of heldMods) {
-          if (typeof m.applyAbAttrs === "function") {
-            m.applyAbAttrs("PreDefendAbAttr", {
+          const attrItem = m as typeof m & { applyAbAttrs?: (...args: any[]) => void };
+          if (typeof attrItem.applyAbAttrs === "function") {
+            attrItem.applyAbAttrs("PreDefendAbAttr", {
               pokemon: this,
               opponent: source,
               move,
@@ -3717,10 +3725,12 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       // 1. Modifier 적용
       globalScene.applyModifiers(PreventPriorityMoveItemModifier, holderIsPlayer, cancelledHolder, source, move);
 
-      // 2. HeldItemModifiers도 별도로 적용
+      // 2. HeldItemModifiers 중 확장 applyAbAttrs가 있는 도구만 처리.
+      // 기존 globalScene.applyModifiers 호출은 그대로 보존합니다.
       const heldModifiers = this.getHeldItems();
       for (const mod of heldModifiers) {
-        mod.applyAbAttrs?.(PreventPriorityMoveItemModifier, this, cancelledHolder, source, move);
+        const attrItem = mod as typeof mod & { applyAbAttrs?: (...args: any[]) => void };
+        attrItem.applyAbAttrs?.(PreventPriorityMoveItemModifier, this, cancelledHolder, source, move);
       }
 
       // 3. 차단 여부 확인
@@ -3834,7 +3844,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
         for (const mod of heldItems) {
           // 2) 기존 IgnoreTypeImmunityModifier
           if (mod instanceof IgnoreTypeImmunityModifier) {
-            mod.applyAbAttrs?.(mod.getAbAttr?.(), source!, ignoreImmunity, moveType, defType, typeMultiplier);
+            mod.applyAbAttrs(undefined, source!, ignoreImmunity, moveType, defType, typeMultiplier);
             continue;
           }
 
@@ -4393,7 +4403,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
 
       if (applyModifiersToOverride) {
         if (timedEventManager.isEventActive()) {
-          shinyThreshold.value *= timedEventManager.getShinyMultiplier();
+          shinyThreshold.value *= timedEventManager.getShinyEncounterMultiplier();
         }
 
         const playerField = (globalScene.getPlayerField?.() as PlayerPokemon[]) ?? [];
@@ -4691,7 +4701,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     // Caps max power at 90 to avoid something like hyper beam ruining the stats.
     // This is a pretty soft weighting factor, although it is scaled with the weight multiplier.
     const maxPower = Math.min(
-      movePool.reduce((v, m) => Math.max(allMoves[m[0]].calculateEffectivePower(), v), 40),
+      movePool.reduce((v, m) => Math.max(allMoves[m[0]].calculateEffectivePower(this), v), 40),
       90,
     );
     movePool = movePool.map(m => [
@@ -4699,7 +4709,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       m[1]
         * (allMoves[m[0]].category === MoveCategory.STATUS
           ? 1
-          : Math.max(Math.min(allMoves[m[0]].calculateEffectivePower() / maxPower, 1), 0.5)),
+          : Math.max(Math.min(allMoves[m[0]].calculateEffectivePower(this) / maxPower, 1), 0.5)),
     ]);
 
     // Weight damaging moves against the lower stat. This uses a non-linear relationship.
@@ -4803,7 +4813,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
 
   public trySelectMove(moveIndex: number, ignorePp?: boolean): boolean {
     const move = this.getMoveset().length > moveIndex ? this.getMoveset()[moveIndex] : null;
-    return move?.isUsable(this, ignorePp) ?? false;
+    const usable = move?.isUsable(this, ignorePp);
+    return Array.isArray(usable) ? usable[0] : (usable ?? false);
   }
 
   showInfo(): void {
@@ -5000,9 +5011,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
             case Stat.SPATK:
             case Stat.DEF:
             case Stat.SPDEF:
-            case Stat.ACC:
-            case Stat.EVA:
-              ignoreStatStage.value = true;
+                          ignoreStatStage.value = true;
               break;
           }
         }
@@ -5019,7 +5028,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
         // WishingStarModifier 적용
         const modifiers = globalScene.getModifiers(WishingStarModifier, this.isPlayer());
         modifiers.forEach(modifier => {
-          if (typeof modifier.applyToStat === "function") {
+          if (modifier instanceof WishingStarModifier && modifier.pokemonId === this.id) {
             modifier.applyToStat(this, stat, statStageMultiplier);
           }
         });
@@ -5030,8 +5039,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     return 1;
   }
 
-  private getCategoryCompareStat(stat: Stat): number {
-    return this.getEffectiveStat(stat);
+  public getCategoryCompareStat(stat: Stat): number {
+    return this.getEffectiveStat(stat as EffectiveStat);
   }
 
   /**
@@ -5162,6 +5171,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     isCritical = false,
     simulated = true,
   }: getBaseDamageParams): number {
+    // 직접 위력을 계산하는 경로에서도 방어 측 특성 무시를 유지한다.
+    ignoreAbility ||= move.doesFlagEffectApply({ flag: MoveFlags.IGNORE_ABILITIES, user: source, target: this });
     const isPhysical = moveCategory === MoveCategory.PHYSICAL;
     const isSpecial = moveCategory === MoveCategory.SPECIAL;
 
@@ -5423,6 +5434,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     simulated = true,
     effectiveness,
   }: getAttackDamageParams): DamageCalculationResult {
+    // 기존 코드의 ignoreAbility 인자가 false여도 장착 아이템/특성 효과를 반영한다.
+    ignoreAbility ||= move.doesFlagEffectApply({ flag: MoveFlags.IGNORE_ABILITIES, user: source, target: this });
     const damage = new NumberHolder(0);
     const defendingSide = this.isPlayer() ? ArenaTagSide.PLAYER : ArenaTagSide.ENEMY;
 
@@ -5475,7 +5488,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     const moveType = source.getMoveTypeAgainst(move, this, simulated);
 
     if (move.id === MoveId.BIDE) {
-      const tag = this.getTag(BideTag) as BideTag | undefined;
+      const tag = this.getTag(BideTag) as (BideTag & { releasing?: boolean; releaseDone?: boolean }) | undefined;
 
       if (!tag || !tag.releasing) {
         return { cancelled: false, result: HitResult.NO_EFFECT, damage: 0 };
@@ -5601,10 +5614,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       let matchFound = false;
 
       for (const mod of berryMods) {
-        const berryTypeRaw = mod.berryType ?? mod.type;
-        const berryType =
-          typeof berryTypeRaw === "string" ? (BerryType[berryTypeRaw as keyof typeof BerryType] ?? -1) : berryTypeRaw;
-        if (berryType === -1) {
+        const berryType = mod instanceof BerryModifier ? mod.berryType : undefined;
+        if (berryType == null) {
           continue;
         }
 
@@ -5883,9 +5894,9 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       if (!ignoreSourceAbility) {
         applyAbAttrs("BypassFreezeDamageReductionAbAttr", {
           pokemon: source, // 특성 보유 포켓몬
-          cancelled: freezeDamageReductionCancelled, // 동상 반감 취소 여부
-          simulated, // 시뮬레이션 여부
-        });
+          cancelled: freezeDamageReductionCancelled,
+          simulated,
+        } as Parameters<typeof applyAbAttrs>[1]);
       }
 
       const hasStatusBoostItem = source.getHeldItems().some(item => item instanceof StatusBoostItemModifier);
@@ -5899,7 +5910,13 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     const screenMultiplier = new NumberHolder(1);
 
     if (!isCritical) {
-      globalScene.arena.applyTagsForSide(WeakenMoveScreenTag, screenSide, source, moveCategory, screenMultiplier);
+      // Arena.applyTagsForSide exposes the enum-only overload to callers.
+      // Filter by class directly while preserving the original exact-side rule.
+      for (const tag of globalScene.arena.tags) {
+        if (tag instanceof WeakenMoveScreenTag && tag.side === screenSide) {
+          tag.apply(source, moveCategory, screenMultiplier);
+        }
+      }
     }
 
     console.log("[SCREEN_SIDE_TEST]", {
@@ -6267,18 +6284,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       );
     }
 
-    // 5) Source ability-based boosts
-    if (!ignoreSourceAbility) {
-      watchDamageValue("특성 대미지 보정", () => {
-        applyAbAttrs("MoveDamageBoostAbAttr", {
-          pokemon: source,
-          opponent: this,
-          move,
-          simulated,
-          damage,
-        });
-      });
-    }
+    // The obsolete MoveDamageBoostAbAttr key does not exist in AbilityAttrs.
+    // Keep the existing supported attacker/defender ability hooks below.
 
     // 6) Enemy tokens
     if (!source.isPlayer()) {
@@ -6500,7 +6507,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     const attacker = source;
 
     const riskyMods = globalScene.getModifiers(StackingRiskyPowerBoosterModifier, attacker.isPlayer());
-    const matchedMod = riskyMods?.find(mod => mod.pokemonId === attacker.id);
+    const matchedMod = riskyMods?.find(mod => mod instanceof StackingRiskyPowerBoosterModifier && mod.pokemonId === attacker.id) as StackingRiskyPowerBoosterModifier | undefined;
 
     if (matchedMod && typeof damage.value === "number" && !isNaN(damage.value)) {
       const modName =
@@ -6523,8 +6530,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     if (typeMultiplier > 0 && typeMultiplier <= 0.5) {
       const ultra = attackerHeldMods.find(m => m instanceof UltraBeadModifier) as UltraBeadModifier | undefined;
 
-      if (ultra && ultra.isUltraActive?.(attacker)) {
-        const mult = ultra.getNotEffectiveMult?.() ?? 2;
+      if (ultra && attacker.getSpeciesForm(true).speciesId === SpeciesId.NECROZMA && attacker.getFormKey() === "ultra") {
+        const mult = 2;
 
         const modName =
           (ultra as any).getPracticeLogName?.()
@@ -6753,6 +6760,26 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       };
     }
 
+    // EXTREME 시련 카드: 일반 기술의 최종 피해에 한 번만 적용합니다.
+    // 고정 피해·일격기 등 위쪽 조기 반환 경로와 다른 난이도에는 적용되지 않습니다.
+    if (damage.value > 0 && source !== this && source.isPlayer() !== this.isPlayer()) {
+      let extremeFactor = 1;
+      if (this.isPlayer() && source.isEnemy()) {
+        extremeFactor = getExtremeCardFactor("INCOMING_DAMAGE");
+      } else if (source.isPlayer() && this.isEnemy()) {
+        if (typeMultiplier > 1) {
+          extremeFactor = getExtremeCardFactor("SUPER_EFFECTIVE_DAMAGE");
+        } else if (typeMultiplier > 0 && typeMultiplier <= 0.25) {
+          extremeFactor = getExtremeCardFactor("QUARTER_EFFECTIVE_DAMAGE");
+        } else if (typeMultiplier > 0 && typeMultiplier < 1) {
+          extremeFactor = getExtremeCardFactor("NOT_VERY_EFFECTIVE_DAMAGE");
+        }
+      }
+      if (extremeFactor !== 1) {
+        damage.value = Math.max(1, toDmgValue(damage.value * extremeFactor));
+      }
+    }
+
     return {
       cancelled: cancelled.value,
       result: hitResult,
@@ -6976,7 +7003,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       source?: Pokemon;
       move?: Move;
       moveId?: MoveId;
-      moveType?: Type;
+      moveType?: PokemonType;
       movePower?: number;
       indirect?: boolean;
       recordAttacksReceived?: boolean;
@@ -7055,7 +7082,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
 
         const expItems = source
           .getHeldItems()
-          .filter(i => i instanceof PokemonExpBoosterModifier) as PokemonExpBoosterModifier[];
+          .filter(i => i instanceof PokemonExpBoosterModifier) as unknown as PokemonExpBoosterModifier[];
 
         for (const item of expItems) {
           const before = currentExp;
@@ -7068,7 +7095,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
           const gained = currentExp - before;
 
           if (gained > 0) {
-            const itemName = item.type?.name ?? item.getName?.() ?? item.constructor.name;
+            const itemName = item.type?.name ?? item.constructor.name;
 
             practiceResult.expFactors.push(`${itemName} +${gained}`);
           }
@@ -7169,7 +7196,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       moveType,
       movePower,
       result,
-      source,
+      source!,
     ) as WeaknessTypeModifier | null;
 
     if (weaknessModifier) {
@@ -7376,9 +7403,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     if (recordAttacksReceived) {
       if (source && resolvedMoveId != null && !isIndirectDamage && appliedDamage > 0) {
         this.turnData.attacksReceived.push({
-          turn: globalScene.currentBattle.turn,
           move: resolvedMoveId,
-          result,
+          result: result as unknown as DamageResult,
           damage: appliedDamage,
           critical: isCritical,
           sourceId: source.id,
@@ -7425,7 +7451,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     const formKey = this.getFormKey();
     const fusionFormKey = this.getFusionFormKey();
 
-    return this.isDynamaxed || maxForms.includes(formKey) || (!!fusionFormKey && maxForms.includes(fusionFormKey));
+    return this.isDynamaxed || maxForms.some(form => form === formKey) || (!!fusionFormKey && maxForms.some(form => form === fusionFormKey));
   }
 
   isMega(): boolean {
@@ -7497,13 +7523,17 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
 
     const newTag = getBattlerTag(tagType, turnCount, sourceMove!, sourceId!);
     console.log("[addTag] newTag=", newTag?.constructor?.name, "tagType=", newTag?.tagType);
+    if (!newTag) {
+      console.error("[addTag] Unknown battler tag:", tagType, BattlerTagType[tagType]);
+      return false;
+    }
 
     const cancelled = new BooleanHolder(false);
 
     applyAbAttrs("BattlerTagImmunityAbAttr", { pokemon: this, tag: newTag, cancelled });
     console.log("[addTag] after AbImmunity cancelled=", cancelled.value);
 
-    globalScene.applyModifiers(AromaIncenseItemModifier, this, cancelled, newTag);
+    globalScene.applyModifiers(AromaIncenseItemModifier, this.isPlayer(), this, cancelled, newTag);
     console.log("[addTag] after ItemImmunity cancelled=", cancelled.value);
 
     if (cancelled.value) {
@@ -7870,7 +7900,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
 
   // pokemon.ts (Pokemon class 내부)
 
-  public purgeMoveQueueByMoveIds(moveIds: Moves[]): number {
+  public purgeMoveQueueByMoveIds(moveIds: MoveId[]): number {
     const q = this.summonData.moveQueue;
     let removed = 0;
 
@@ -7920,31 +7950,43 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
   }
 
   cry(soundConfig?: Phaser.Types.Sound.SoundConfig, sceneOverride?: BattleScene): AnySound {
-    const scene = sceneOverride ?? globalScene; // TODO: is `sceneOverride` needed?
+    const scene = sceneOverride ?? globalScene;
     const cry = this.getSpeciesForm(undefined, true).cry(soundConfig);
+    // Some species/assets cannot create a cry sound. Keep the non-null return
+    // contract without attempting to fade a missing sound instance.
+    if (!cry) {
+      return scene.sound.add(this.species.getCryKey(this.formIndex));
+    }
+
     let duration = cry.totalDuration * 1000;
     if (this.fusionSpecies && this.getSpeciesForm(undefined, true) !== this.getFusionSpeciesForm(undefined, true)) {
-      let fusionCry = this.getFusionSpeciesForm(undefined, true).cry(soundConfig, true);
-      duration = Math.min(duration, fusionCry.totalDuration * 1000);
-      fusionCry.destroy();
-      scene.time.delayedCall(fixedInt(Math.ceil(duration * 0.4)), () => {
-        try {
-          SoundFade.fadeOut(scene, cry, fixedInt(Math.ceil(duration * 0.2)));
-          fusionCry = this.getFusionSpeciesForm(undefined, true).cry({
-            seek: Math.max(fusionCry.totalDuration * 0.4, 0),
-            ...soundConfig,
-          });
-          SoundFade.fadeIn(
-            scene,
-            fusionCry,
-            fixedInt(Math.ceil(duration * 0.2)),
-            scene.masterVolume * scene.fieldVolume,
-            0,
-          );
-        } catch (err) {
-          console.error(err);
-        }
-      });
+      const firstFusionCry = this.getFusionSpeciesForm(undefined, true).cry(soundConfig, true);
+      if (firstFusionCry) {
+        // Preserve the length BEFORE destroying this temporary sound.
+        const fusionDuration = firstFusionCry.totalDuration;
+        duration = Math.min(duration, fusionDuration * 1000);
+        firstFusionCry.destroy();
+        scene.time.delayedCall(fixedInt(Math.ceil(duration * 0.4)), () => {
+          try {
+            SoundFade.fadeOut(scene, cry as Phaser.Sound.BaseSound, fixedInt(Math.ceil(duration * 0.2)));
+            const fusionCry = this.getFusionSpeciesForm(undefined, true).cry({
+              seek: Math.max(fusionDuration * 0.4, 0),
+              ...soundConfig,
+            });
+            if (fusionCry) {
+              SoundFade.fadeIn(
+                scene,
+                fusionCry as Phaser.Sound.BaseSound,
+                fixedInt(Math.ceil(duration * 0.2)),
+                scene.masterVolume * scene.fieldVolume,
+                0,
+              );
+            }
+          } catch (err) {
+            console.error(err);
+          }
+        });
+      }
     }
 
     return cry;
@@ -8258,7 +8300,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
           const allFieldPokemons = globalScene.arena.getAllFieldPokemons();
           if (allFieldPokemons.some(p => p.getTag(BattlerTagType.UPROAR))) {
             isImmune = true;
-            reason = "uproar"; // 필요시 커스텀 메시지 구분
+            reason = "other"; // 소란피기 수면 면역은 범용 면역 메시지로 처리
           }
         }
         break;
@@ -8270,7 +8312,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
             && globalScene?.arena?.weather?.weatherType
             && [WeatherType.SUNNY, WeatherType.HARSH_SUN].includes(globalScene.arena.weather.weatherType))
         ) {
-          this.queueStatusImmuneMessage(quiet, effect);
+          this.queueStatusImmuneMessage(quiet, "other");
           return false;
         }
         break;
@@ -9258,8 +9300,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
 export class PlayerPokemon extends Pokemon {
   declare protected battleInfo: PlayerBattleInfo;
   public compatibleTms: MoveId[];
-  public compatibleZMoves: Moves[];
-  public compatibleTrs: Moves[];
+  public compatibleZMoves: MoveId[];
+  public compatibleTrs: MoveId[];
 
   constructor(
     species: PokemonSpecies,
@@ -9274,8 +9316,6 @@ export class PlayerPokemon extends Pokemon {
     dataSource?: Pokemon | PokemonData,
   ) {
     super(106, 148, species, level, abilityIndex, formIndex, gender, shiny, variant, ivs, nature, dataSource);
-
-    this.side = "player";
 
     // 상태 오버라이드
     if (Overrides.STATUS_OVERRIDE) {
@@ -9422,7 +9462,7 @@ export class PlayerPokemon extends Pokemon {
     // 전용 Z기술
     for (const [move, speciesList] of Object.entries(exclusiveZMoveToSpeciesMap)) {
       if (speciesList.includes(this.species.speciesId)) {
-        this.compatibleZMoves.push(Number(move) as Moves);
+        this.compatibleZMoves.push(Number(move) as MoveId);
       }
     }
   }
@@ -9492,7 +9532,7 @@ export class PlayerPokemon extends Pokemon {
     const starterSpeciesId = this.species.getRootSpeciesId();
     const fusionStarterSpeciesId = this.isFusion() && this.fusionSpecies ? this.fusionSpecies.getRootSpeciesId() : 0;
     const starterGameData = globalScene.gameData.starterData;
-    const starterData: [StarterDataEntry, SpeciesId][] = [[starterGameData[starterSpeciesId], starterSpeciesId]];
+    const starterData: [typeof starterGameData[SpeciesId], SpeciesId][] = [[starterGameData[starterSpeciesId], starterSpeciesId]];
     if (fusionStarterSpeciesId) {
       starterData.push([starterGameData[fusionStarterSpeciesId], fusionStarterSpeciesId]);
     }
@@ -9554,7 +9594,7 @@ export class PlayerPokemon extends Pokemon {
     }
     // Add to candy progress for this mon's starter species and its fused species (if it has one)
     // 사탕 획득 진행도 누적 및 초과분 이월
-    starterData.forEach(([sd, id]: [StarterDataEntry, SpeciesId]) => {
+    starterData.forEach(([sd, id]) => {
       const candyCap = getStarterValueFriendshipCap(speciesStarterCosts[id]);
 
       if (candyCap <= 0) {
@@ -9652,7 +9692,7 @@ export class PlayerPokemon extends Pokemon {
         // 다른 이벤트/개체 고유 특성 오버라이드는 건드리지 않는다.
         const oldSlotAbility = this.getSpeciesForm().getAbility(this.abilityIndex);
         if (this.customPokemonData.ability === oldSlotAbility) {
-          delete this.customPokemonData.ability;
+          Reflect.deleteProperty(this.customPokemonData, "ability");
         }
         this.species = getPokemonSpecies(evolution.speciesId);
       } else {
@@ -9986,7 +10026,7 @@ export class EnemyPokemon extends Pokemon {
     ) {
       this.formIndex = Overrides.ENEMY_FORM_OVERRIDES[speciesId];
     } else if (globalScene.gameMode.isDaily && globalScene.gameMode.isWaveFinal(globalScene.currentBattle.waveIndex)) {
-      const eventBoss = getDailyEventSeedBoss(globalScene.seed);
+      const eventBoss = getDailyEventSeedBoss();
       if (eventBoss != null) {
         this.formIndex = eventBoss.formIndex;
       }
@@ -10119,7 +10159,7 @@ export class EnemyPokemon extends Pokemon {
     }
 
     if (bossConfig.moveset != null) {
-      this.tryPopulateMoveset(bossConfig.moveset, true);
+      this.moveset = bossConfig.moveset.map(moveId => new PokemonMove(moveId));
     }
   }
 
@@ -10201,8 +10241,95 @@ export class EnemyPokemon extends Pokemon {
     return true;
   }
 
+  /** 어나더 400층 전용 네크로즈마: 동일 개체의 폼을 갱신하며 파티를 회복하지 않습니다. */
+  public setAnotherNecrozmaPhase(stage: 0 | 1 | 2): boolean {
+    if (globalScene.gameMode.modeId !== GameModes.ANOTHER
+      || globalScene.currentBattle?.waveIndex !== 400
+      || this.species.speciesId !== SpeciesId.NECROZMA) return false;
+
+    // 2페이즈는 한 번만 추첨하고 같은 개체에서 유지합니다.
+    const formKey = stage === 0 ? ""
+      : stage === 2 ? "ultra"
+        : (this.getFormKey() === "dusk-mane" || this.getFormKey() === "dawn-wings")
+          ? this.getFormKey()
+          : (globalScene.randBattleSeedInt(2) === 0 ? "dusk-mane" : "dawn-wings");
+    const formIndex = this.species.forms.findIndex(form => form.formKey === formKey);
+    if (formIndex < 0) {
+      console.error("[ANOTHER_400_FORM_MISSING]", formKey);
+      return false;
+    }
+
+    globalScene.another400Stage = stage;
+    this.formIndex = formIndex;
+    this.shiny = true;
+    this.variant = 2 as Variant;
+    this.ivs = [31, 31, 31, 31, 31, 31];
+    this.generateAndPopulateMoveset();
+    this.generateName();
+    this.calculateStats();
+    this.hp = this.getMaxHp();
+    this.doSetStatus(StatusEffect.NONE);
+    this.bossSegmentIndex = Math.max(0, this.bossSegments - 1);
+    this.battleInfo?.updateBossSegments(this);
+
+    console.log("[ANOTHER_400_STAGE]", { stage, formKey, moves: this.moveset.map(m => MoveId[m.moveId]) });
+    if (stage > 0) {
+      // 전투가 끝나거나 새 조우로 이동하지 않고, 현재 전투의 메시지 큐를 이용합니다.
+      const lines = stage === 1 ? anotherStory.necrozmaPhaseTwo : anotherStory.necrozmaPhaseThree;
+      for (const [speaker, message] of lines) {
+        globalScene.phaseManager.queueMessage(
+          speaker === "시스템" ? message : `${speaker}: ${message}`,
+          null,
+          true,
+        );
+      }
+
+      // 기존 Battle.getBgmOverride()는 폼 키를 보고 일식/월식/울트라 BGM을 선택합니다.
+      // 따라서 별도의 새 음악 키를 만들지 않고 재선택하기만 하면 됩니다.
+      globalScene.playBgm(undefined, true);
+
+      // 일반 플레이어용 FormChangePhase를 호출하지 않습니다.
+      // 해당 Phase는 PlayerPokemon 전용이며 전투 도중의 보스 전환에 적합하지 않습니다.
+      // 짧은 빛 효과와 알파 펄스만 적용하고 실제 폼 스프라이트는 loadAssets에서 갱신합니다.
+      const camera = globalScene.cameras?.main;
+      if (camera) {
+        if (stage === 2) {
+          camera.flash(550, 255, 250, 210);
+        } else {
+          camera.flash(380, 210, 225, 255);
+        }
+      }
+      globalScene.tweens.add({
+        targets: this,
+        alpha: { from: 0.35, to: 1 },
+        duration: 180,
+        repeat: 2,
+        yoyo: true,
+        onComplete: () => this.setAlpha(1),
+      });
+      console.log("[ANOTHER_400_TRANSITION_VISUAL]", { stage, formKey });
+    }
+    void this.loadAssets(false).then(() => { this.playAnim(); return this.updateInfo(true); })
+      .catch(error => console.error("[ANOTHER_400_ASSET_ERROR]", error));
+    return true;
+  }
+
   generateAndPopulateMoveset(formIndex?: number): void {
     switch (true) {
+      case this.species.speciesId === SpeciesId.NECROZMA
+        && globalScene.gameMode.modeId === GameModes.ANOTHER
+        && globalScene.currentBattle?.waveIndex === 400: {
+        const stage = globalScene.another400Stage;
+        const moves = stage === 0
+          ? [MoveId.PHOTON_GEYSER, MoveId.PRISMATIC_LASER, MoveId.POWER_GEM, MoveId.SHADOW_BALL]
+          : stage === 2
+            ? [MoveId.LIGHT_THAT_BURNS_THE_SKY, MoveId.CLANGOROUS_SOULBLAZE, MoveId.MENACING_MOONRAZE_MAELSTROM, MoveId.ALL_OUT_PUMMELING]
+            : this.getFormKey() === "dusk-mane"
+              ? [MoveId.PHOTON_GEYSER, MoveId.SEARING_SUNRAZE_SMASH, MoveId.TECTONIC_RAGE, MoveId.ALL_OUT_PUMMELING]
+              : [MoveId.PHOTON_GEYSER, MoveId.MENACING_MOONRAZE_MAELSTROM, MoveId.ALL_OUT_PUMMELING, MoveId.TWINKLE_TACKLE];
+        this.moveset = moves.map(moveId => new PokemonMove(moveId));
+        break;
+      }
       case this.species.speciesId === SpeciesId.RAYQUAZA
         && globalScene.gameMode.modeId === GameModes.THEOTHER
         && globalScene.currentBattle?.waveIndex === 300:
@@ -10673,7 +10800,25 @@ export class EnemyPokemon extends Pokemon {
       damage = Math.min(damage, Math.max(0, this.hp - finalSegmentHp));
     }
 
+    // 어나더 400층: 보스가 기절하기 직전 단계 전환. 이 구간에서는 BattleEndPhase가 발동하지 않습니다.
+    const anotherNecrozmaTransition =
+      globalScene.gameMode.modeId === GameModes.ANOTHER
+      && globalScene.currentBattle?.waveIndex === 400
+      && globalScene.another400Stage < 2
+      && this.species.speciesId === SpeciesId.NECROZMA
+      && this.isBoss();
+    const anotherThreshold = anotherNecrozmaTransition
+      ? Math.max(1, Math.round(this.getMaxHp() / Math.max(1, this.bossSegments))) : 0;
+    if (anotherNecrozmaTransition) {
+      damage = Math.min(damage, Math.max(0, this.hp - anotherThreshold));
+    }
+
     const ret = super.damage(damage, ignoreSegments, preventEndure, ignoreFaintPhase);
+
+    if (anotherNecrozmaTransition && this.hp <= anotherThreshold) {
+      this.setAnotherNecrozmaPhase((globalScene.another400Stage + 1) as 1 | 2);
+      return ret;
+    }
 
     // 배리어를 전부 회복하는 동안 일반 데미지 처리/기절 분기를 거치지 않습니다.
     if (theOtherRayquazaFirstPhase && this.hp <= finalSegmentHp) {
@@ -11377,7 +11522,7 @@ export class PracticeDummyEnemy extends Phaser.GameObjects.Container {
   }
 
   getMoveEffectiveness(_user: Pokemon, move: Move): number {
-    return getTypeDamageMultiplier(move.type, this.types[0], this.types[1] ?? null);
+    return this.types.reduce((multiplier, type) => multiplier * getTypeDamageMultiplier(move.type, type), 1);
   }
 
   lapseTags(..._args: any[]): void {}

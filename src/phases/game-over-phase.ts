@@ -8,6 +8,7 @@ import { modifierTypes } from "#data/data-lists";
 import { getCharVariantFromDialogue } from "#data/dialogue";
 import type { PokemonSpecies } from "#data/pokemon-species";
 import { theOther300Story } from "#data/theother/theother-300-story";
+import { anotherStory } from "#data/another/another-story";
 import { BattleType } from "#enums/battle-type";
 import { GameDifficulty } from "#enums/game-difficulty";
 import { GameModes } from "#enums/game-modes";
@@ -277,6 +278,14 @@ export class GameOverPhase extends BattlePhase {
 
   handleGameOver(): void {
     const isQuestClear = this.clearType === "QUEST";
+    // 네크로즈마 1·2페이즈에서 승리 처리로 잘못 진입하면 세션 클리어를 막습니다.
+    // 전투 전환 로직 자체는 앞서 제공한 네크로즈마 패치가 담당합니다.
+    if (this.isVictory && !isQuestClear && globalScene.gameMode.modeId === GameModes.ANOTHER
+      && globalScene.currentBattle.waveIndex === 400 && globalScene.another400Stage !== 2) {
+      console.error("[ANOTHER_400_EARLY_GAMEOVER_BLOCKED]", globalScene.another400Stage);
+      globalScene.ui.showText("네크로즈마의 마지막 형태까지 쓰러뜨려야 클리어할 수 있습니다.");
+      return;
+    }
 
     const doGameOver = (newClear: boolean) => {
       globalScene.disableMenu = true;
@@ -369,6 +378,21 @@ export class GameOverPhase extends BattlePhase {
                   console.error("[THEOTHER_CANDY_REWARD_FAILED] Clear finalization postponed", error);
                   // Do not finalize the run until the candy receipt has been saved.
                   globalScene.ui.showText("사탕 보상 저장에 실패했습니다. 저장 상태를 확인해 주세요.");
+                  return;
+                }
+
+                // 레쿠쟈 최종 2차전까지 모두 승리했을 때만 어나더 게이트 해금.
+                // 디 아더 중간 전투나 300층의 앞선 단계에서는 실행되지 않습니다.
+                try {
+                  const unlocked = await globalScene.gameData.unlockAnotherGateOnTheOtherClear();
+                  if (!unlocked) {
+                    console.error("[ANOTHER_GATE_UNLOCK_FAILED] Clear finalization postponed");
+                    globalScene.ui.showText("어나더 게이트 해금 저장에 실패했습니다. 저장 상태를 확인해 주세요.");
+                    return;
+                  }
+                } catch (error) {
+                  console.error("[ANOTHER_GATE_UNLOCK_EXCEPTION] Clear finalization postponed", error);
+                  globalScene.ui.showText("어나더 게이트 해금 저장에 실패했습니다. 저장 상태를 확인해 주세요.");
                   return;
                 }
               }
@@ -536,6 +560,31 @@ export class GameOverPhase extends BattlePhase {
             };
 
             globalScene.ui.fadeIn(500).then(() => showEndingLine(0));
+          } else if (
+            this.isVictory
+            && !isQuestClear
+            && globalScene.gameMode.modeId === GameModes.ANOTHER
+            && globalScene.currentBattle.waveIndex === 400
+            && globalScene.another400Stage === 2
+          ) {
+            const lines = anotherStory.ending;
+            const advance = (index: number): void => {
+              if (index >= lines.length) {
+                // 네크로즈마 최종 페이즈 승리 후 모든 엔딩 대사가 종료되면
+                // 어나더 게이트 전용 엔딩 카드(another_ending)를 보여줍니다.
+                // 실제 이미지 선택은 EndCardPhase가 담당하며,
+                // 보상/저장/런 종료는 기존 clear() 흐름에서 처리합니다.
+                globalScene.ui.fadeOut(500).then(() => {
+                  const endCardPhase = globalScene.phaseManager.create("EndCardPhase");
+                  globalScene.phaseManager.unshiftPhase(endCardPhase);
+                  void clear(endCardPhase);
+                });
+                return;
+              }
+              const [speaker, message] = lines[index];
+              globalScene.ui.showDialogue(message, speaker, null, () => advance(index + 1));
+            };
+            globalScene.ui.fadeIn(500).then(() => advance(0));
           } else if (
             this.isVictory
             && !isQuestClear

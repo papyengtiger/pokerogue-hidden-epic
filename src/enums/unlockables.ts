@@ -18,4 +18,7 @@ export enum Unlockables {
 
   // 회의실 첫 스토리 안내를 확인하면 해제 (2단계에서 연결)
   LOG_CENTER_BRIEFING_SEEN,
+
+  // 디 아더 클리어 후 개방되는 어나더 게이트 (기존 ANOTHER_MODE는 디 아더용)
+  ANOTHER_GATE_MODE,
 }

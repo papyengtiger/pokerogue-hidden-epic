@@ -18,6 +18,7 @@ import {
   PokemonHeldItemModifierType,
 } from "#modifiers/modifier-type";
 import { PokemonMove } from "#moves/pokemon-move";
+import type { Pokemon } from "#field/pokemon";
 import { trainerStrategyManager } from "#system/trainer-strategy-manager";
 import type { Starter } from "#types/save-data";
 import { applyChallenges } from "#utils/challenge-utils";
@@ -82,10 +83,36 @@ export class StartRunPhase extends Phase {
     return null;
   }
 
+  /** Apply a pre-run consumable once. A failed reservation goes back into storage. */
+  private applyReservedStorageConsumable(raw: unknown, pokemon: Pokemon, itemId: string): boolean {
+    const refund = (): boolean => {
+      globalScene.gameData.addToStorage(itemId, 1);
+      void globalScene.gameData.saveSystem();
+      console.warn("[PRERUN_CONSUMABLE_REFUND]", { itemId, pokemon: pokemon.name });
+      return false;
+    };
+    const modifierType = this.resolvePreRunModifierType(itemId);
+    if (!modifierType || typeof modifierType.newModifier !== "function") return refund();
+    let index = -1;
+    if (itemId === "PP_MAX") {
+      const moveId = typeof raw === "object" && raw !== null ? (raw as { moveId?: number }).moveId : undefined;
+      if (moveId == null) return refund();
+      index = pokemon.getMoveset().findIndex(m => m.moveId === moveId);
+      if (index < 0) return refund();
+      const move = pokemon.getMoveset()[index];
+      if (typeof modifierType.moveSelectFilter === "function" && modifierType.moveSelectFilter(move)) return refund();
+    }
+    const modifier = itemId === "PP_MAX"
+      ? modifierType.newModifier(pokemon, index)
+      : modifierType.newModifier(pokemon);
+    if (!modifier || !globalScene.addModifier(modifier, false, false)) return refund();
+    return true;
+  }
+
   // ✅ 여기 1
   // ✅ 여기 2
   private applyPreRunItems(starter: Starter, starterPokemon: Pokemon): void {
-    const preRunItems = (starter.preRunItems ?? []) as ModifierType[];
+    const preRunItems = (starter.preRunItems ?? []) as unknown as ModifierType[];
 
     for (const raw of preRunItems) {
       if (!raw) {
@@ -97,6 +124,11 @@ export class StartRunPhase extends Phase {
 
       if (!itemId) {
         console.warn("[START_RUN] preRun item has no itemId", raw);
+        continue;
+      }
+
+      if (itemId === "RARE_CANDY" || itemId === "PP_MAX") {
+        this.applyReservedStorageConsumable(raw, starterPokemon, itemId);
         continue;
       }
 
@@ -392,9 +424,10 @@ export class StartRunPhase extends Phase {
         passiveName: starterPokemon.getPassiveAbility?.()?.name,
       });
 
-      if (starter.moveset?.length > 0) {
+      const starterMoveset = starter.moveset;
+      if (starterMoveset && starterMoveset.length > 0) {
         if (globalScene.gameMode.modeId === GameModes.PRACTICE) {
-          starterPokemon.moveset = starter.moveset.map(moveId => new PokemonMove(moveId));
+          starterPokemon.moveset = starterMoveset.map(moveId => new PokemonMove(moveId));
 
           console.log("[PRACTICE_FORCE_MOVESET]", {
             speciesId: starter.speciesId,
@@ -404,7 +437,7 @@ export class StartRunPhase extends Phase {
             })),
           });
         } else {
-          starterPokemon.tryPopulateMoveset(starter.moveset);
+          starterPokemon.tryPopulateMoveset(starterMoveset);
         }
       }
 
@@ -475,7 +508,9 @@ export class StartRunPhase extends Phase {
 
       overrideModifiers();
 
-      if (Overrides.HELD_ITEMS_OVERRIDE?.length > 0) {
+      // This override is optional in some Hidden Epic builds.
+      const heldItemsOverride = (Overrides as typeof Overrides & { HELD_ITEMS_OVERRIDE?: unknown[] }).HELD_ITEMS_OVERRIDE;
+      if (heldItemsOverride?.length && party[0]) {
         overrideHeldItems(party[0]);
       }
 

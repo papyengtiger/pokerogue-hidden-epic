@@ -11,6 +11,7 @@ import { speciesStarterCosts } from "#balance/starters";
 import { bypassLogin, isBeta, isDev } from "#constants/app-constants";
 import { EntryHazardTag } from "#data/arena-tag";
 import { allMoves, allSpecies } from "#data/data-lists";
+import { markData } from "#data/mark";
 import type { Egg } from "#data/egg";
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
@@ -31,6 +32,7 @@ import { GameDataType } from "#enums/game-data-type";
 import { GameDifficulty } from "#enums/game-difficulty";
 import { GameModes } from "#enums/game-modes";
 import { MarkId } from "#enums/mark-id";
+import { MarkTier } from "#enums/mark-tier";
 import { MoveId } from "#enums/move-id";
 import type { MysteryEncounterType } from "#enums/mystery-encounter-type";
 import { Nature } from "#enums/nature";
@@ -241,6 +243,7 @@ export class GameData {
       [Unlockables.DAILY_MODE]: false,
       [Unlockables.WEEKLY_MODE]: false,
       [Unlockables.MONTHLY_MODE]: false,
+      [Unlockables.ANOTHER_GATE_MODE]: false,
     };
 
     this.achvUnlocks = {};
@@ -1016,6 +1019,20 @@ export class GameData {
     return this.unlocks[unlockable];
   }
 
+  /** 디 아더(THEOTHER) 최종 클리어가 확정된 뒤에만 호출합니다. */
+  public async unlockAnotherGateOnTheOtherClear(): Promise<boolean> {
+    if (this.isUnlocked(Unlockables.ANOTHER_GATE_MODE)) {
+      return true;
+    }
+    this.unlocks[Unlockables.ANOTHER_GATE_MODE] = true;
+    const saved = await this.saveSystem();
+    if (!saved) {
+      this.unlocks[Unlockables.ANOTHER_GATE_MODE] = false;
+      console.error("[ANOTHER_GATE_UNLOCK_SAVE_FAILED]");
+    }
+    return saved;
+  }
+
   public async unlockTutorialCompletion(): Promise<boolean> {
     const tutorialUnlocks = [
       Unlockables.CLASSIC_MODE,
@@ -1470,7 +1487,7 @@ export class GameData {
         return false;
       }
 
-      const serverSnapshot = GameData.parseSystemData(saveDataOrErr);
+      const serverSnapshot: unknown = GameData.parseSystemData(saveDataOrErr);
       let serverDataForRead = saveDataOrErr;
       let legacyReadOnly = false;
       if (!GameData.isValidSystemSnapshot(serverSnapshot)) {
@@ -1491,9 +1508,9 @@ export class GameData {
         legacyReadOnly = true;
         this.systemLoadBlocked = true;
         this.legacyRecoveryIdentity = {
-          trainerId: serverSnapshot.trainerId,
-          secretId: serverSnapshot.secretId,
-          timestamp: serverSnapshot.timestamp,
+          trainerId: legacySnapshot.trainerId,
+          secretId: legacySnapshot.secretId,
+          timestamp: legacySnapshot.timestamp,
         };
       }
 
@@ -2340,8 +2357,19 @@ export class GameData {
       playTime: globalScene.sessionPlayTime,
       gameMode: globalScene.gameMode.modeId,
       difficulty: globalScene.gameMode.difficulty,
+      extremeRun: globalScene.gameMode.difficulty === GameDifficulty.EXTREME
+        ? structuredClone(globalScene.gameMode.extremeRun ?? { choices: {}, badges: [] })
+        : undefined,
+      extremeRematchCount: globalScene.gameMode.difficulty === GameDifficulty.EXTREME
+        ? globalScene.gameMode.extremeRematchCount
+        : undefined,
       party: globalScene.getPlayerParty().map(p => new PokemonData(p)),
       enemyParty: globalScene.getEnemyParty().map(p => new PokemonData(p)),
+      // 어나더 400층 연속전 전용: 적 포켓몬 데이터와 단계 번호를 함께 저장한다.
+      another400Stage: globalScene.gameMode.modeId === GameModes.ANOTHER
+        && globalScene.currentBattle.waveIndex === 400
+        ? globalScene.another400Stage
+        : undefined,
       modifiers: globalScene.findModifiers(() => true).map(m => new PersistentModifierData(m, true)),
       enemyModifiers: globalScene.findModifiers(() => true, false).map(m => new PersistentModifierData(m, false)),
       arena: new ArenaData(globalScene.arena),
@@ -2602,10 +2630,21 @@ export class GameData {
           fromSession.difficulty === GameDifficulty.EASY
           || fromSession.difficulty === GameDifficulty.NORMAL
           || fromSession.difficulty === GameDifficulty.HARD
+          || fromSession.difficulty === GameDifficulty.EXTREME
             ? fromSession.difficulty
             : GameDifficulty.NORMAL;
 
         globalScene.gameMode.setDifficulty(savedDifficulty);
+        if (globalScene.gameMode.difficulty === GameDifficulty.EXTREME) {
+          const saved = fromSession.extremeRun;
+          globalScene.gameMode.extremeRun = {
+            choices: saved?.choices && typeof saved.choices === "object" ? structuredClone(saved.choices) : {},
+            badges: Array.isArray(saved?.badges) ? [...saved.badges] : [],
+            kecleonMisses: saved?.kecleonMisses,
+            kecleonRollWave: saved?.kecleonRollWave,
+          };
+          globalScene.gameMode.extremeRematchCount = Math.max(0, Math.floor(fromSession.extremeRematchCount ?? 0));
+        }
 
         console.log("[DIFFICULTY_LOADED]", {
           gameMode: globalScene.gameMode.modeId,
@@ -2765,6 +2804,32 @@ export class GameData {
           isDoubleBattle,
           restartTheOther300Zinnia ? undefined : mysteryEncounterType,
         );
+
+        // newBattle()은 어나더 400층 단계를 0으로 초기화한다.
+        // 따라서 생성 직후 복원하여 저장된 폼과 기술배치가 다음 페이즈로 유지되게 한다.
+        // 구버전 저장(단계 필드 누락)은 네크로즈마의 저장된 폼으로 보완한다.
+        if (globalScene.gameMode.modeId === GameModes.ANOTHER && fromSession.waveIndex === 400) {
+          const savedEnemy = fromSession.enemyParty.find(p => p.species === SpeciesId.NECROZMA);
+          const necrozmaForms = getPokemonSpecies(SpeciesId.NECROZMA).forms;
+          const savedFormKey = savedEnemy ? necrozmaForms[savedEnemy.formIndex]?.formKey : undefined;
+          const inferredStage: 0 | 1 | 2 = savedFormKey === "ultra" ? 2
+            : savedFormKey === "dusk-mane" || savedFormKey === "dawn-wings" ? 1 : 0;
+          const storedStage = fromSession.another400Stage;
+          const validStoredStage = storedStage === 0 || storedStage === 1 || storedStage === 2;
+          // 저장된 적의 폼을 우선한다. 단계와 실제 적이 어긋나면 폼에 맞게 복원해야 한다.
+          globalScene.another400Stage = savedEnemy && savedFormKey !== undefined
+            ? inferredStage
+            : validStoredStage ? storedStage : 0;
+          console.log("[ANOTHER_400_STAGE_RESTORED]", {
+            savedStage: storedStage,
+            restoredStage: globalScene.another400Stage,
+            savedFormKey,
+            enemyCount: fromSession.enemyParty.length,
+          });
+        } else {
+          // 기존 모드의 이전 런 단계가 새 런에 남지 않도록 정리한다.
+          globalScene.another400Stage = 0;
+        }
 
         // 레쿠쟈의 레벨 배열([1마리])로 피아나의 파티 레벨 배열을 덮어쓰지 않는다.
         // newBattle()에서 피아나 설정의 getPartyLevels()를 사용해 전원 생성됨.
@@ -3725,10 +3790,40 @@ export class GameData {
         }
 
         if (!hasPrevolution && (!globalScene.gameMode.isDaily || hasNewAttr || fromEgg)) {
-          this.addStarterCandy(
-            species,
-            1 * (pokemon.isShiny() ? 5 * (1 << (pokemon.variant ?? 0)) : 1) * (fromEgg || pokemon.isBoss() ? 2 : 1),
-          );
+          // 기존 이로치(5/10/20개) 및 알/보스(2배) 보상은 유지한다.
+          const baseCandy =
+            (pokemon.isShiny() ? 5 * (1 << (pokemon.variant ?? 0)) : 1)
+            * (fromEgg || pokemon.isBoss() ? 2 : 1);
+          // 증표 포획 알사탕: COMMON 3개부터 등급별 차등 지급.
+          // SPECIAL 및 MYSTERY는 보상 계산에서 ROGUE와 동일하게 취급한다.
+          // 기존 증표 등급(enum)과 증표 정의 자체는 변경하지 않는다.
+          // 부화 보상에는 적용하지 않고, 기존 이로치/보스 배율과 별도로 더한다.
+          const markTier = !fromEgg && pokemon.mark != null && pokemon.mark !== MarkId.NONE
+            ? markData[pokemon.mark]?.tier
+            : undefined;
+          const markBonusCandyByTier: Partial<Record<MarkTier, number>> = {
+            [MarkTier.COMMON]: 3,
+            [MarkTier.RARE]: 5,
+            [MarkTier.ROGUE]: 7,
+            [MarkTier.EPIC]: 10,
+            [MarkTier.LEGENDARY]: 15,
+            [MarkTier.MYSTERY]: 7,
+            [MarkTier.SPECIAL]: 7,
+          };
+          const markBonusCandy = markTier === undefined ? 0 : (markBonusCandyByTier[markTier] ?? 0);
+          this.addStarterCandy(species, baseCandy + markBonusCandy);
+
+          if (markBonusCandy > 0) {
+            console.log("[MARK_CAPTURE_BONUS_CANDY]", {
+              pokemon: pokemon.getName(),
+              mark: pokemon.mark,
+              markTier: MarkTier[markTier!],
+              speciesId: species.speciesId,
+              baseCandy,
+              markBonusCandy,
+              totalCandy: baseCandy + markBonusCandy,
+            });
+          }
         }
       }
 

@@ -1,0 +1,13 @@
+src/game-mode.ts(644,68): error TS2366: Function lacks ending return statement and return type does not include 'undefined'.
+src/game-mode.ts(760,44): error TS2366: Function lacks ending return statement and return type does not include 'undefined'.
+src/game-mode.ts(776,14): error TS2366: Function lacks ending return statement and return type does not include 'undefined'.
+src/game-mode.ts(826,10): error TS2339: Property 'dailyConfig' does not exist on type 'GameMode'.
+src/game-mode.ts(827,17): error TS2339: Property 'dailyConfig' does not exist on type 'GameMode'.
+src/game-mode.ts(830,42): error TS2366: Function lacks ending return statement and return type does not include 'undefined'.
+src/phases/title-phase.ts(425,46): error TS2554: Expected 0 arguments, but got 1.
+src/phases/title-phase.ts(450,64): error TS2554: Expected 1 arguments, but got 2.
+src/phases/title-phase.ts(610,64): error TS2554: Expected 1 arguments, but got 2.
+src/phases/title-phase.ts(782,64): error TS2554: Expected 1 arguments, but got 2.
+src/system/game-data.ts(1494,37): error TS2339: Property 'trainerId' does not exist on type 'never'.
+src/system/game-data.ts(1495,36): error TS2339: Property 'secretId' does not exist on type 'never'.
+src/system/game-data.ts(1496,37): error TS2339: Property 'timestamp' does not exist on type 'never'.

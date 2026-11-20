@@ -377,11 +377,12 @@ export class CommandPhase extends FieldPhase {
     const isCatchQuestTarget = this.isQuestCatchTargetBattle();
 
     const ignorePP = isIgnorePP(useMode);
-    const [canUse, reason] = cursor === -1 ? [true, ""] : playerPokemon.trySelectMove(cursor, ignorePP);
+    const canUse = cursor === -1 || playerPokemon.trySelectMove(cursor, ignorePP);
+    const reason = "이 기술은 현재 사용할 수 없습니다.";
 
     const useStruggle = canUse
       ? false
-      : cursor > -1 && !playerPokemon.getMoveset().some(m => m.isUsable(playerPokemon, ignorePP, true)[0]);
+      : cursor > -1 && !playerPokemon.getMoveset().some(m => m.isUsable(playerPokemon, ignorePP, true));
 
     if (!canUse && !useStruggle) {
       console.error("Cannot use move:", reason);

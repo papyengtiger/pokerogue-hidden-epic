@@ -503,9 +503,9 @@ function initWildModifierPool() {
 /**
  * Initialize the common modifier pool
  */
-/** 클래식·디 아더: 스토리에서 지급하는 해금 아이템은 일반 보상 풀에서 제외. */
+/** 클래식·디 아더·어나더: 스토리에서 지급하는 해금 아이템은 일반 보상 풀에서 제외. */
 function isStoryRewardRestrictedMode(): boolean {
-  return globalScene.gameMode.isClassic || globalScene.gameMode.modeId === GameModes.THEOTHER;
+  return globalScene.gameMode.isClassic || globalScene.gameMode.modeId === GameModes.THEOTHER || globalScene.gameMode.modeId === GameModes.ANOTHER;
 }
 
 const allZMoveIds: Set<Moves> = new Set(Object.keys(zmovesSpecies).map(Number));
@@ -2773,7 +2773,7 @@ function initRogueModifierPool() {
         const owned = globalScene.findModifier(m => m instanceof ExtraTrainerCardModifier) as
           | ExtraTrainerCardModifier
           | undefined;
-        return owned && owned.getStackCount() >= 3 ? 0 : 4;
+        return globalScene.gameMode.modeId === GameModes.ANOTHER || (owned && owned.getStackCount() >= 3) ? 0 : 4;
       },
       4,
     ),
@@ -2841,7 +2841,7 @@ function initRogueModifierPool() {
     // 카드 기록: 카드 등급 고정 리롤 허용, 로그볼 등급. 1개 보유하면 추가 등장하지 않음.
     new WeightedModifierType(
       modifierTypes.CARD_RECORD,
-      () => globalScene.findModifier(m => m instanceof LockTrainerCardTiersModifier) ? 0 : 3,
+      () => isStoryRewardRestrictedMode() || globalScene.findModifier(m => m instanceof LockTrainerCardTiersModifier) ? 0 : 3,
       3,
     ),
     new WeightedModifierType(modifierTypes.SUPER_EXP_CHARM, skipInLastClassicWaveOrDefault(8)),

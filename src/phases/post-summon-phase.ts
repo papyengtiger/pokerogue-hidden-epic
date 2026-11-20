@@ -19,7 +19,7 @@ import { TerrainType } from "#data/terrain";
 import { trapManager } from "#data/trap/trap-manager";
 import { BattlerTagType } from "#enums/battler-tag-type";
 import { SpeciesId } from "#enums/species-id";
-import { type BattleStat, EFFECTIVE_STATS, Stat, Stat } from "#enums/stat";
+import { type BattleStat, EFFECTIVE_STATS, Stat } from "#enums/stat";
 import { StatusEffect } from "#enums/status-effect";
 import type { Pokemon } from "#field/pokemon";
 import { recordRecycleSnapshot } from "#moves/recycle-snapshot";
@@ -34,11 +34,18 @@ export class PostSummonPhase extends PokemonPhase {
     super.start();
 
     const pokemon = this.getPokemon();
+    // 디 아더 284층 저장 복구 등에서 비어 있는 적 슬롯이 소환 후 단계로 넘어올 수 있습니다.
+    // 실제 포켓몬이 없을 때는 특성, 도구, 필드 효과를 적용하지 않습니다.
+    if (!pokemon) {
+      console.warn("[POST_SUMMON_NO_POKEMON]", { battlerIndex: this.battlerIndex });
+      this.end();
+      return;
+    }
     console.debug(`[PostSummonPhase] Start for ${pokemon.name}`);
     console.log("[POST_SUMMON_START]", {
     name: pokemon.name,
     ability: pokemon.getAbility?.()?.name,
-    abilityId: pokemon.abilityId,
+    abilityId: pokemon.getAbility?.()?.id,
     isPlayer: pokemon.isPlayer(),
   });
     // 맹독 카운트 초기화
@@ -72,7 +79,7 @@ this.applyUltraEnergyStartBoost(pokemon);
 
 // ✅ BoostEnergyTagAttr 강제 실행(기존 유지)
 console.debug("[PostSummonPhase] BoostEnergyTagAttr 실행 시도");
-applyAbAttrs("BoostEnergyTagAttr", pokemon);
+applyAbAttrs("BoostEnergyTagAttr", { pokemon });
 
 // ✅ Commander 처리(기존 유지)
 const field = pokemon.isPlayer() ? globalScene.getPlayerField() : globalScene.getEnemyField();
@@ -81,13 +88,16 @@ for (const p of field) {
 }
 
     // ✅ Wishing Star Dynamax 처리(기존 유지)
-    const modifiers = globalScene.getModifiers(WishingStarModifier);
+    const modifiers = globalScene.getModifiers(WishingStarModifier)
+      .filter((mod): mod is WishingStarModifier => mod instanceof WishingStarModifier);
     const forbiddenSpecies = new Set([SpeciesId.ZACIAN, SpeciesId.ZAMAZENTA]);
 
     for (const mod of modifiers) {
       const modPokemon = mod.getPokemon?.();
       if (!modPokemon) { continue; }
-      if (forbiddenSpecies.has(modPokemon.speciesId)) { continue; }
+      if (forbiddenSpecies.has(modPokemon.species.speciesId)) {
+  continue;
+}
       if (!modPokemon.isOnField?.()) { continue; }
 
       if (!modPokemon.isDynamaxed && !modPokemon.isMax?.()) {
@@ -174,7 +184,7 @@ for (const p of field) {
   protected applyBoostEnergyTag(pokemon: Pokemon) {
   const normalBoostEnergyItem = globalScene
   .getModifiers(BoostEnergyModifier, pokemon.isPlayer())
-  .find(mod => mod.pokemonId === pokemon.id) as BoostEnergyModifier | undefined;
+  .find((mod): mod is BoostEnergyModifier => mod instanceof BoostEnergyModifier && mod.pokemonId === pokemon.id);
 
 const practiceBoostEnergyItem = ((globalScene as any).practiceRentalModifiers ?? [])
   .find((mod: any) =>

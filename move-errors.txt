@@ -1,0 +1,26 @@
+src/data/moves/move.ts(749,28): error TS2339: Property 'REDIRECT_COUNTER' does not exist on type 'typeof MoveFlags'.
+src/data/moves/move.ts(1472,65): error TS2367: This comparison appears to be unintentional because the types 'HitResult.EFFECTIVE | HitResult.NOT_VERY_EFFECTIVE | HitResult.ONE_HIT_KO | HitResult.INDIRECT | HitResult.CONFUSION | HitResult.INDIRECT_KO' and 'HitResult.EXTREMELY_EFFECTIVE' have no overlap.
+src/data/moves/move.ts(1499,15): error TS2353: Object literal may only specify known properties, and 'opponent' does not exist in type 'DoubleBerryEffectAbAttrParams'.
+src/data/moves/move.ts(1652,37): error TS2353: Object literal may only specify known properties, and 'auraOwner' does not exist in type 'PreAttackModifyPowerAbAttrParams'.
+src/data/moves/move.ts(1818,17): error TS2663: Cannot find name 'target'. Did you mean the instance member 'this.target'?
+src/data/moves/move.ts(2462,40): error TS2339: Property 'getEffectChanceMult' does not exist on type 'PersistentModifier'.
+src/data/moves/move.ts(3014,22): error TS2339: Property 'releasing' does not exist on type 'BattlerTag'.
+src/data/moves/move.ts(3018,31): error TS2339: Property 'lastAttackerIndex' does not exist on type 'BattlerTag'.
+src/data/moves/move.ts(3922,29): error TS2339: Property 'isSwitching' does not exist on type 'PokemonTurnData'.
+src/data/moves/move.ts(3926,25): error TS2339: Property 'getMoveById' does not exist on type 'Pokemon'.
+src/data/moves/move.ts(3940,19): error TS2339: Property 'executeMove' does not exist on type 'BattleScene'.
+src/data/moves/move.ts(4446,23): error TS2339: Property 'refreshModifierIcons' does not exist on type 'UI'.
+src/data/moves/move.ts(4473,21): error TS2339: Property 'refreshModifierIcons' does not exist on type 'UI'.
+src/data/moves/move.ts(4548,19): error TS2339: Property 'bestowItemSelectedThisTurn' does not exist on type 'PokemonTurnData'.
+src/data/moves/move.ts(5576,34): error TS2339: Property 'POST_HIT' does not exist on type 'typeof MoveEffectTrigger'.
+src/data/moves/move.ts(5582,32): error TS2339: Property 'moveTarget' does not exist on type 'StatStageChangeAttrOptions'.
+src/data/moves/move.ts(6044,26): error TS2339: Property 'tatsugiriFormKey' does not exist on type 'BattlerTag'.
+src/data/moves/move.ts(11951,35): error TS2339: Property 'battle' does not exist on type 'BattleScene'.
+src/data/moves/move.ts(11966,7): error TS2304: Cannot find name 'dealDamage'.
+src/data/moves/move.ts(12039,16): error TS2339: Property 'isForcedLast' does not exist on type 'MovePhase'.
+src/data/moves/move.ts(12208,90): error TS2339: Property 'failed' does not exist on type 'TurnMove'.
+src/data/moves/move.ts(12263,80): error TS2339: Property 'failed' does not exist on type 'TurnMove'.
+src/data/moves/move.ts(15780,69): error TS2339: Property 'activated' does not exist on type 'BattlerTag'.
+src/data/moves/move.ts(16688,50): error TS2339: Property 'G_MAX_STEELSURGE' does not exist on type 'typeof ArenaTagType'.
+src/data/moves/move.ts(18891,42): error TS2339: Property 'isEffectSuppressed' does not exist on type 'Terrain'.
+src/data/moves/move.ts(19001,22): error TS2339: Property 'GRASS_BIND' does not exist on type 'typeof BattlerTagType'.

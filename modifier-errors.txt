@@ -1,0 +1,271 @@
+src/modifier/modifier.ts(688,14): error TS2515: Non-abstract class 'WeatherRockTrainerModifier' does not implement inherited abstract member apply from class 'LapsingPersistentModifier'.
+src/modifier/modifier.ts(825,14): error TS2515: Non-abstract class 'TerrainSeedTrainerModifier' does not implement inherited abstract member apply from class 'LapsingPersistentModifier'.
+src/modifier/modifier.ts(890,59): error TS2345: Argument of type 'PlayerPokemon' is not assignable to parameter of type 'boolean | undefined'.
+src/modifier/modifier.ts(1154,8): error TS2339: Property 'GenericZMoveAccessModifier' does not exist on type 'Window & typeof globalThis'.
+src/modifier/modifier.ts(1176,8): error TS2339: Property 'ExclusiveZMoveAccessModifier' does not exist on type 'Window & typeof globalThis'.
+src/modifier/modifier.ts(1415,7): error TS18047: 'container' is possibly 'null'.
+src/modifier/modifier.ts(1420,9): error TS18047: 'container' is possibly 'null'.
+src/modifier/modifier.ts(1421,9): error TS18047: 'container' is possibly 'null'.
+src/modifier/modifier.ts(1428,7): error TS18047: 'container' is possibly 'null'.
+src/modifier/modifier.ts(1432,9): error TS18047: 'container' is possibly 'null'.
+src/modifier/modifier.ts(1437,9): error TS18047: 'container' is possibly 'null'.
+src/modifier/modifier.ts(1441,5): error TS2322: Type 'Container | null' is not assignable to type 'Container'.
+src/modifier/modifier.ts(1547,3): error TS2416: Property 'clone' in type 'BaseStatModifier' is not assignable to the same property in base type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(1602,3): error TS2416: Property 'clone' in type 'EvoTrackerModifier' is not assignable to the same property in base type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(1659,12): error TS2416: Property 'clone' in type 'PokemonBaseStatTotalModifier' is not assignable to the same property in base type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(1713,12): error TS2416: Property 'clone' in type 'PokemonBaseStatFlatModifier' is not assignable to the same property in base type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(2073,7): error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type '"LIGHT_BALL" | "THICK_CLUB" | "RARE_BONE" | "METAL_POWDER" | "QUICK_POWDER" | "DEEP_SEA_SCALE" | "DEEP_SEA_TOOTH" | "ADAMANT_ORB" | "LUSTROUS_ORB" | "GRISEOUS_ORB" | "HELIX_FOSSIL" | ... 95 more ... | undefined'.
+src/modifier/modifier.ts(2123,7): error TS2322: Type 'string' is not assignable to type '"LIGHT_BALL" | "THICK_CLUB" | "RARE_BONE" | "METAL_POWDER" | "QUICK_POWDER" | "DEEP_SEA_SCALE" | "DEEP_SEA_TOOTH" | "ADAMANT_ORB" | "LUSTROUS_ORB" | "GRISEOUS_ORB" | "HELIX_FOSSIL" | ... 95 more ... | undefined'.
+src/modifier/modifier.ts(2594,14): error TS2339: Property 'stats' does not exist on type '{ stats: Stat[]; stages: number; } | { mode: "HIGHEST"; stages: number; }'.
+src/modifier/modifier.ts(2597,25): error TS2339: Property 'stats' does not exist on type '{ stats: Stat[]; stages: number; } | { mode: "HIGHEST"; stages: number; }'.
+src/modifier/modifier.ts(2604,7): error TS2345: Argument of type 'Stat[]' is not assignable to parameter of type '(Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD | Stat.ACC | Stat.EVA)[]'.
+src/modifier/modifier.ts(2621,14): error TS2515: Non-abstract class 'SuperEffectiveBoosterModifier' does not implement inherited abstract member apply from class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(2656,20): error TS2304: Cannot find name 'BattleContext'.
+src/modifier/modifier.ts(2678,42): error TS18048: 'typeMultiplier' is possibly 'undefined'.
+src/modifier/modifier.ts(2682,14): error TS2515: Non-abstract class 'StackingRiskyPowerBoosterModifier' does not implement inherited abstract member apply from class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(2713,24): error TS2339: Property 'pokemonId' does not exist on type 'PersistentModifier'.
+src/modifier/modifier.ts(2764,14): error TS2515: Non-abstract class 'StackingPowerBoosterModifier' does not implement inherited abstract member apply from class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(2791,20): error TS2304: Cannot find name 'BattleContext'.
+src/modifier/modifier.ts(2809,58): error TS2554: Expected 1 arguments, but got 0.
+src/modifier/modifier.ts(2822,34): error TS2554: Expected 1 arguments, but got 0.
+src/modifier/modifier.ts(2887,18): error TS2339: Property 'arena' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(2888,26): error TS2339: Property 'escapeChance' does not exist on type 'PokemonBattleData'.
+src/modifier/modifier.ts(2951,24): error TS2339: Property 'setAccuracyDebuffToEnemiesFromItem' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(2952,15): error TS2339: Property 'setAccuracyDebuffToEnemiesFromItem' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(2961,12): error TS4117: This member cannot have an 'override' modifier because it is not declared in the base class 'PokemonHeldItemModifier'. Did you mean 'apply'?
+src/modifier/modifier.ts(3029,18): error TS2339: Property 'legendPlateTargetPokemonId' does not exist on type 'PokemonTurnData'.
+src/modifier/modifier.ts(3035,13): error TS2339: Property 'legendPlateTargetPokemonId' does not exist on type 'PokemonTurnData'.
+src/modifier/modifier.ts(3042,10): error TS2339: Property 'legendPlateTargetPokemonId' does not exist on type 'PokemonTurnData'.
+src/modifier/modifier.ts(3183,46): error TS2304: Cannot find name 'Type'.
+src/modifier/modifier.ts(3184,26): error TS2339: Property 'currentMove' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(3213,23): error TS2339: Property 'currentMove' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(3286,35): error TS2345: Argument of type 'PlayerPokemon' is not assignable to parameter of type 'boolean | undefined'.
+src/modifier/modifier.ts(3329,16): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(3336,28): error TS2339: Property 'checkFlag' does not exist on type 'Move'.
+src/modifier/modifier.ts(3341,39): error TS2559: Type 'HitResult.INDIRECT' has no properties in common with type '{ result?: HitResult | undefined; isCritical?: boolean | undefined; ignoreSegments?: boolean | undefined; ignoreFaintPhase?: boolean | undefined; source?: Pokemon | undefined; ... 8 more ...; roguePointGain?: number | undefined; }'.
+src/modifier/modifier.ts(3391,7): error TS2304: Cannot find name 'TauntTag'.
+src/modifier/modifier.ts(3392,7): error TS2304: Cannot find name 'TormentTag'.
+src/modifier/modifier.ts(3393,7): error TS2304: Cannot find name 'HealBlockTag'.
+src/modifier/modifier.ts(3394,7): error TS2304: Cannot find name 'EncoreTag'.
+src/modifier/modifier.ts(3395,7): error TS2304: Cannot find name 'DisabledTag'.
+src/modifier/modifier.ts(3396,7): error TS2304: Cannot find name 'InfatuatedTag'.
+src/modifier/modifier.ts(3397,7): error TS2304: Cannot find name 'PerishSongTag'.
+src/modifier/modifier.ts(3401,33): error TS2339: Property 'battlerTags' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(3467,25): error TS2551: Property 'isPlayerPokemon' does not exist on type 'BattleScene'. Did you mean 'getPlayerPokemon'?
+src/modifier/modifier.ts(3517,46): error TS2304: Cannot find name 'Type'.
+src/modifier/modifier.ts(3873,23): error TS2339: Property 'currentMove' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(4931,36): error TS2551: Property 'ARROW_MOVE' does not exist on type 'typeof MoveFlags2'. Did you mean 'THROW_MOVE'?
+src/modifier/modifier.ts(5308,12): error TS4113: This member cannot have an 'override' modifier because it is not declared in the base class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(5308,42): error TS2304: Cannot find name 'PreDefendModifyDamageItemModifierParams'.
+src/modifier/modifier.ts(5377,12): error TS4113: This member cannot have an 'override' modifier because it is not declared in the base class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(5377,42): error TS2304: Cannot find name 'PreDefendModifyDamageItemModifierParams'.
+src/modifier/modifier.ts(5447,12): error TS4113: This member cannot have an 'override' modifier because it is not declared in the base class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(5447,65): error TS2304: Cannot find name 'PostMoveUsedModifierParams'.
+src/modifier/modifier.ts(5482,21): error TS2339: Property 'extraTurns' does not exist on type 'PokemonTurnData'.
+src/modifier/modifier.ts(5519,64): error TS2304: Cannot find name 'BattlerIndex'.
+src/modifier/modifier.ts(5519,81): error TS2304: Cannot find name 'BattlerIndex'.
+src/modifier/modifier.ts(5568,25): error TS2304: Cannot find name 'HitHealAttr'.
+src/modifier/modifier.ts(5575,12): error TS4113: This member cannot have an 'override' modifier because it is not declared in the base class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(5575,56): error TS2304: Cannot find name 'PostMoveUsedModifierParams'.
+src/modifier/modifier.ts(5599,55): error TS2304: Cannot find name 'ModifierParams'.
+src/modifier/modifier.ts(5606,53): error TS2304: Cannot find name 'ModifierParams'.
+src/modifier/modifier.ts(5613,14): error TS2515: Non-abstract class 'SpeciesHealingBellModifier' does not implement inherited abstract member apply from class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(5660,25): error TS2304: Cannot find name 'HitHealAttr'.
+src/modifier/modifier.ts(5708,12): error TS4113: This member cannot have an 'override' modifier because it is not declared in the base class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(5708,56): error TS2304: Cannot find name 'PostMoveUsedModifierParams'.
+src/modifier/modifier.ts(5739,14): error TS2515: Non-abstract class 'IgnoreMoveEffectsItemModifier' does not implement inherited abstract member apply from class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(5771,54): error TS2304: Cannot find name 'Type'.
+src/modifier/modifier.ts(5808,40): error TS2345: Argument of type 'typeof MultiHitAttr' is not assignable to parameter of type '"DelayedAttackAttr" | "MoveEffectAttr" | "MoveHeaderAttr" | "MessageHeaderAttr" | "AddBattlerTagAttr" | "AddBattlerTagHeaderAttr" | "FlingPrepareAttr" | "FlingConsumeAttr" | ... 242 more ... | "GiftPassApplyAttr"'.
+src/modifier/modifier.ts(5810,27): error TS2339: Property 'getMaxHitCount' does not exist on type 'MoveEffectAttr | MoveHeaderAttr | MessageHeaderAttr | AddBattlerTagAttr | AddBattlerTagHeaderAttr | ... 245 more ... | GiftPassApplyAttr'.
+src/modifier/modifier.ts(5865,18): error TS2339: Property 'currentMove' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(5869,18): error TS2339: Property 'currentMove' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(5875,54): error TS2554: Expected 0 arguments, but got 1.
+src/modifier/modifier.ts(5877,5): error TS2322: Type 'PokemonHeldItemModifier[]' is not assignable to type 'boolean'.
+src/modifier/modifier.ts(5888,46): error TS2304: Cannot find name 'Type'.
+src/modifier/modifier.ts(5973,14): error TS2515: Non-abstract class 'IgnoreWeatherEffectsItemModifier' does not implement inherited abstract member apply from class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(5996,49): error TS2304: Cannot find name 'Weather'.
+src/modifier/modifier.ts(5996,69): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(6006,52): error TS2304: Cannot find name 'Weather'.
+src/modifier/modifier.ts(6017,53): error TS2304: Cannot find name 'Weather'.
+src/modifier/modifier.ts(6078,11): error TS2345: Argument of type 'string' is not assignable to parameter of type 'ModifierType'.
+src/modifier/modifier.ts(6091,29): error TS2551: Property 'abilityId' does not exist on type 'Pokemon'. Did you mean 'abilityIndex'?
+src/modifier/modifier.ts(6126,29): error TS2551: Property 'abilityId' does not exist on type 'Pokemon'. Did you mean 'abilityIndex'?
+src/modifier/modifier.ts(6197,25): error TS18048: 'statList.length' is possibly 'undefined'.
+src/modifier/modifier.ts(6205,36): error TS2345: Argument of type 'ModifierType' is not assignable to parameter of type 'string'.
+src/modifier/modifier.ts(6215,11): error TS2345: Argument of type 'string' is not assignable to parameter of type 'ModifierType'.
+src/modifier/modifier.ts(6230,29): error TS2551: Property 'abilityId' does not exist on type 'Pokemon'. Did you mean 'abilityIndex'?
+src/modifier/modifier.ts(6267,36): error TS2345: Argument of type 'ModifierType' is not assignable to parameter of type 'string'.
+src/modifier/modifier.ts(6277,11): error TS2345: Argument of type 'string' is not assignable to parameter of type 'ModifierType'.
+src/modifier/modifier.ts(6298,37): error TS2345: Argument of type 'ModifierType' is not assignable to parameter of type 'string'.
+src/modifier/modifier.ts(6332,26): error TS2551: Property 'abilityId' does not exist on type 'Pokemon'. Did you mean 'abilityIndex'?
+src/modifier/modifier.ts(6419,14): error TS2515: Non-abstract class 'CalyrexReinsUnifiedModifier' does not implement inherited abstract member apply from class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(6525,30): error TS2345: Argument of type 'Stat' is not assignable to parameter of type 'Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD | Stat.ACC | Stat.EVA'.
+src/modifier/modifier.ts(6529,99): error TS2322: Type 'Stat' is not assignable to type 'Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD | Stat.ACC | Stat.EVA'.
+src/modifier/modifier.ts(6568,36): error TS2304: Cannot find name 'AbAttr'.
+src/modifier/modifier.ts(6611,24): error TS2339: Property 'getHeldItemModifiers' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(6614,30): error TS1361: 'ModifierType' cannot be used as a value because it was imported using 'import type'.
+src/modifier/modifier.ts(6614,43): error TS2339: Property 'ANGE_ORBE' does not exist on type 'typeof ModifierType'.
+src/modifier/modifier.ts(6615,35): error TS1361: 'ModifierType' cannot be used as a value because it was imported using 'import type'.
+src/modifier/modifier.ts(6615,48): error TS2339: Property 'ANGE_ORBE' does not exist on type 'typeof ModifierType'.
+src/modifier/modifier.ts(6616,41): error TS1361: 'ModifierType' cannot be used as a value because it was imported using 'import type'.
+src/modifier/modifier.ts(6616,54): error TS2339: Property 'ANGE_ORBE' does not exist on type 'typeof ModifierType'.
+src/modifier/modifier.ts(6628,62): error TS2339: Property 'getPokemonId' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(6643,22): error TS2339: Property 'getHeldItemModifiers' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(6650,23): error TS2339: Property 'multFn' does not exist on type 'AngeOrbeModifier'.
+src/modifier/modifier.ts(6665,22): error TS2339: Property 'getHeldItemModifiers' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(6672,14): error TS2515: Non-abstract class 'CursedRuinModifier' does not implement inherited abstract member apply from class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(6700,24): error TS2339: Property 'getHeldItemModifiers' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(6703,30): error TS1361: 'ModifierType' cannot be used as a value because it was imported using 'import type'.
+src/modifier/modifier.ts(6703,43): error TS2339: Property 'CURSED_RUIN' does not exist on type 'typeof ModifierType'.
+src/modifier/modifier.ts(6704,35): error TS1361: 'ModifierType' cannot be used as a value because it was imported using 'import type'.
+src/modifier/modifier.ts(6704,48): error TS2339: Property 'CURSED_RUIN' does not exist on type 'typeof ModifierType'.
+src/modifier/modifier.ts(6705,41): error TS1361: 'ModifierType' cannot be used as a value because it was imported using 'import type'.
+src/modifier/modifier.ts(6705,54): error TS2339: Property 'CURSED_RUIN' does not exist on type 'typeof ModifierType'.
+src/modifier/modifier.ts(6715,62): error TS2339: Property 'getPokemonId' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(6741,22): error TS2339: Property 'getHeldItemModifiers' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(6895,25): error TS18048: 'statList.length' is possibly 'undefined'.
+src/modifier/modifier.ts(6911,14): error TS2515: Non-abstract class 'PostBattleLootItemModifier' does not implement inherited abstract member apply from class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(6933,12): error TS4113: This member cannot have an 'override' modifier because it is not declared in the base class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(6954,12): error TS4113: This member cannot have an 'override' modifier because it is not declared in the base class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(7001,36): error TS2551: Property 'getHeldItem' does not exist on type 'PlayerPokemon'. Did you mean 'getHeldItems'?
+src/modifier/modifier.ts(7022,16): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(7025,36): error TS2551: Property 'getHeldItem' does not exist on type 'PlayerPokemon'. Did you mean 'getHeldItems'?
+src/modifier/modifier.ts(7054,14): error TS2339: Property 'loseHeldItem' does not exist on type 'TypeImmunityModifier'.
+src/modifier/modifier.ts(7055,37): error TS2345: Argument of type 'PlayerPokemon' is not assignable to parameter of type 'boolean | undefined'.
+src/modifier/modifier.ts(7167,26): error TS2339: Property 'currentMove' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(7169,36): error TS2304: Cannot find name 'ChargingMove'.
+src/modifier/modifier.ts(7213,26): error TS2339: Property 'currentMove' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(7222,28): error TS2304: Cannot find name 'ChargingMove'.
+src/modifier/modifier.ts(7313,42): error TS18048: 'typeMultiplier' is possibly 'undefined'.
+src/modifier/modifier.ts(7319,46): error TS2304: Cannot find name 'PreAttackAbAttr'.
+src/modifier/modifier.ts(7322,11): error TS2304: Cannot find name 'DamageBoostAbAttr'.
+src/modifier/modifier.ts(7438,31): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(7461,70): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(7585,14): error TS2515: Non-abstract class 'CategoryPowerBoostModifier' does not implement inherited abstract member apply from class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(7661,32): error TS2345: Argument of type 'Stat.HP | Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD' is not assignable to parameter of type 'Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD'.
+src/modifier/modifier.ts(7676,83): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(7677,17): error TS2339: Property 'modifiers' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(7677,52): error TS2339: Property 'modifiers' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(7680,17): error TS2339: Property 'modifiers' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(7686,87): error TS2538: Type 'Status' cannot be used as an index type.
+src/modifier/modifier.ts(7686,87): error TS2538: Type 'null' cannot be used as an index type.
+src/modifier/modifier.ts(7688,68): error TS2538: Type 'Status' cannot be used as an index type.
+src/modifier/modifier.ts(7688,68): error TS2538: Type 'null' cannot be used as an index type.
+src/modifier/modifier.ts(7690,9): error TS2367: This comparison appears to be unintentional because the types 'Status | null' and 'StatusEffect' have no overlap.
+src/modifier/modifier.ts(7696,68): error TS2538: Type 'Status' cannot be used as an index type.
+src/modifier/modifier.ts(7696,68): error TS2538: Type 'null' cannot be used as an index type.
+src/modifier/modifier.ts(7715,73): error TS2538: Type 'Status' cannot be used as an index type.
+src/modifier/modifier.ts(7715,73): error TS2538: Type 'null' cannot be used as an index type.
+src/modifier/modifier.ts(7737,53): error TS2345: Argument of type 'readonly (Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD | Stat.ACC | Stat.EVA)[]' is not assignable to parameter of type '(Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD | Stat.ACC | Stat.EVA)[]'.
+src/modifier/modifier.ts(7738,10): error TS2339: Property 'attributes' does not exist on type 'UnawareItemModifier'.
+src/modifier/modifier.ts(7739,10): error TS2339: Property 'attributes' does not exist on type 'UnawareItemModifier'.
+src/modifier/modifier.ts(7756,62): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(7788,14): error TS2515: Non-abstract class 'StatStageChangeBoostModifier' does not implement inherited abstract member apply from class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(7808,57): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(7811,8): error TS2304: Cannot find name 'args'.
+src/modifier/modifier.ts(7811,19): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(7825,14): error TS2515: Non-abstract class 'StatStageChangeReverseModifier' does not implement inherited abstract member apply from class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(7845,57): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(7848,19): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(7857,14): error TS2515: Non-abstract class 'PreventBerryUseItemModifier' does not implement inherited abstract member apply from class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(7877,57): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(7893,14): error TS2515: Non-abstract class 'PreventExplosionItemModifier' does not implement inherited abstract member apply from class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(7913,57): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(7934,3): error TS2416: Property 'clone' in type 'PreventPriorityMoveItemModifier' is not assignable to the same property in base type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(7956,12): error TS2416: Property 'apply' in type 'PreventPriorityMoveItemModifier' is not assignable to the same property in base type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(7974,56): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(7996,14): error TS2515: Non-abstract class 'MoveEffectChanceMultiplierItemModifier' does not implement inherited abstract member apply from class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(8022,35): error TS2304: Cannot find name 'ModifyMoveEffectChanceAbAttrParams'.
+src/modifier/modifier.ts(8036,24): error TS2345: Argument of type '{ chance: any; move: any; }' is not assignable to parameter of type 'ModifyMoveEffectChanceAbAttrParams'.
+src/modifier/modifier.ts(8044,16): error TS2345: Argument of type '{ chance: any; move: any; }' is not assignable to parameter of type 'ModifyMoveEffectChanceAbAttrParams'.
+src/modifier/modifier.ts(8095,14): error TS2515: Non-abstract class 'IgnoreTypeImmunityModifier' does not implement inherited abstract member apply from class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(8104,58): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(8120,14): error TS2515: Non-abstract class 'SheerForceItemModifier' does not implement inherited abstract member apply from class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(8201,67): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(8206,60): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(8225,43): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(8231,54): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(8250,12): error TS4113: This member cannot have an 'override' modifier because it is not declared in the base class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(8262,56): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(8272,84): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(8315,22): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(8346,49): error TS2556: A spread argument must either have a tuple type or be passed to a rest parameter.
+src/modifier/modifier.ts(8350,56): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(8364,15): error TS2339: Property 'addBattleAttribute' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(8410,12): error TS4117: This member cannot have an 'override' modifier because it is not declared in the base class 'PokemonHeldItemModifier'. Did you mean 'apply'?
+src/modifier/modifier.ts(8411,11): error TS2339: Property 'onApply' does not exist on type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(8413,32): error TS2339: Property 'battleAttributes' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(8426,13): error TS2339: Property 'addBattleAttribute' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(8442,14): error TS2304: Cannot find name 'BattlerTag'.
+src/modifier/modifier.ts(8480,12): error TS4113: This member cannot have an 'override' modifier because it is not declared in the base class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(8481,11): error TS2339: Property 'onRemove' does not exist on type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(8483,15): error TS2339: Property 'removeBattleAttribute' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(8498,14): error TS2515: Non-abstract class 'SturdystoneItemModifier' does not implement inherited abstract member apply from class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(8518,56): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(8520,24): error TS2304: Cannot find name 'PokemonDefendCondition'.
+src/modifier/modifier.ts(8526,15): error TS2339: Property 'addBattleAttribute' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(8581,56): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(8591,22): error TS2304: Cannot find name 'PokemonDefendCondition'.
+src/modifier/modifier.ts(8597,13): error TS2339: Property 'addBattleAttribute' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(8930,58): error TS2304: Cannot find name 'PreAttackAbAttr'.
+src/modifier/modifier.ts(8936,11): error TS2304: Cannot find name 'DamageBoostAbAttr'.
+src/modifier/modifier.ts(8990,12): error TS4113: This member cannot have an 'override' modifier because it is not declared in the base class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(9047,14): error TS2515: Non-abstract class 'TelepathyItemModifier' does not implement inherited abstract member apply from class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(9068,18): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(9070,23): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(9216,3): error TS2416: Property 'clone' in type 'RoomServiceModifier' is not assignable to the same property in base type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(9243,30): error TS2345: Argument of type 'this' is not assignable to parameter of type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(9326,32): error TS2339: Property 'isAbilitySuppressed' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(9327,30): error TS2339: Property 'isAbilityReplaced' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(9341,13): error TS2339: Property 'restoreOriginalAbility' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(9384,3): error TS2416: Property 'clone' in type 'MissEffectModifier' is not assignable to the same property in base type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(9398,47): error TS2345: Argument of type '(user: Pokemon, move: Move) => void' is not assignable to parameter of type 'UserMoveConditionFunc'.
+src/modifier/modifier.ts(9403,35): error TS2345: Argument of type 'null' is not assignable to parameter of type 'Pokemon'.
+src/modifier/modifier.ts(9415,30): error TS2345: Argument of type 'this' is not assignable to parameter of type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(9564,14): error TS2654: Non-abstract class 'SpeciesFormHeldItemModifier' is missing implementations for the following members of 'PokemonHeldItemModifier': 'apply', 'getMaxHeldItemCount'.
+src/modifier/modifier.ts(9672,70): error TS2503: Cannot find namespace 'Utils'.
+src/modifier/modifier.ts(9684,20): error TS2304: Cannot find name 'Type'.
+src/modifier/modifier.ts(9690,64): error TS2304: Cannot find name 'Type'.
+src/modifier/modifier.ts(9720,54): error TS2304: Cannot find name 'Type'.
+src/modifier/modifier.ts(9736,46): error TS2304: Cannot find name 'Type'.
+src/modifier/modifier.ts(9749,17): error TS2339: Property 'getMetadata' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(9749,41): error TS2339: Property 'getMetadata' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(9750,15): error TS2339: Property 'setMetadata' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(9750,60): error TS2551: Property 'getHeldItemCount' does not exist on type 'Pokemon'. Did you mean 'getHeldItems'?
+src/modifier/modifier.ts(9761,12): error TS4113: This member cannot have an 'override' modifier because it is not declared in the base class 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(9762,35): error TS2339: Property 'getMetadata' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(9765,15): error TS2339: Property 'setHeldItemCount' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(9766,15): error TS2339: Property 'removeMetadata' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(9768,5): error TS2322: Type 'boolean' is not assignable to type 'void'.
+src/modifier/modifier.ts(10409,67): error TS2339: Property 'lastConsumedHeldItem' does not exist on type 'PokemonSummonData'.
+src/modifier/modifier.ts(10547,3): error TS2416: Property 'clone' in type 'WishingStarModifier' is not assignable to the same property in base type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(10612,17): error TS2339: Property 'maxHp' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(10613,51): error TS2339: Property 'maxHp' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(10614,17): error TS2339: Property 'updateHpBar' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(10623,12): error TS2416: Property 'getIcon' in type 'WishingStarModifier' is not assignable to the same property in base type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(10655,21): error TS2551: Property 'speciesId' does not exist on type 'Pokemon'. Did you mean 'species'?
+src/modifier/modifier.ts(10657,24): error TS2339: Property 'speciesData' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(10658,24): error TS2339: Property 'speciesData' does not exist on type 'Pokemon'.
+src/modifier/modifier.ts(10673,15): error TS2551: Property 'speciesId' does not exist on type 'Pokemon'. Did you mean 'species'?
+src/modifier/modifier.ts(10673,57): error TS2551: Property 'speciesId' does not exist on type 'Pokemon'. Did you mean 'species'?
+src/modifier/modifier.ts(10674,17): error TS2339: Property 'showMessage' does not exist on type 'BattleScene'.
+src/modifier/modifier.ts(10683,17): error TS2339: Property 'showMessage' does not exist on type 'BattleScene'.
+src/modifier/modifier.ts(10688,15): error TS2339: Property 'showMessage' does not exist on type 'BattleScene'.
+src/modifier/modifier.ts(10694,27): error TS2304: Cannot find name 'PokemonModifierType'.
+src/modifier/modifier.ts(10718,24): error TS2304: Cannot find name 'ZGenericCrystalMoveModifierType'.
+src/modifier/modifier.ts(10738,24): error TS2304: Cannot find name 'ZExclusiveCrystalMoveModifierType'.
+src/modifier/modifier.ts(10840,24): error TS2304: Cannot find name 'Moves'.
+src/modifier/modifier.ts(10841,26): error TS2304: Cannot find name 'Moves'.
+src/modifier/modifier.ts(10851,12): error TS4113: This member cannot have an 'override' modifier because it is not declared in the base class 'ConsumablePokemonMoveModifier'.
+src/modifier/modifier.ts(11062,24): error TS2304: Cannot find name 'TrModifierType'.
+src/modifier/modifier.ts(11126,18): error TS2416: Property 'apply' in type 'MaxIvModifier' is not assignable to the same property in base type 'ConsumablePokemonModifier'.
+src/modifier/modifier.ts(11158,17): error TS2339: Property 'isStarter' does not exist on type 'PlayerPokemon'.
+src/modifier/modifier.ts(11176,18): error TS2416: Property 'apply' in type 'MaxAllIvModifier' is not assignable to the same property in base type 'ConsumablePokemonModifier'.
+src/modifier/modifier.ts(11202,17): error TS2339: Property 'isStarter' does not exist on type 'PlayerPokemon'.
+src/modifier/modifier.ts(11444,3): error TS2416: Property 'clone' in type 'PokemonExpBoosterModifier' is not assignable to the same property in base type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(11530,3): error TS2416: Property 'clone' in type 'PokemonFriendshipBoosterModifier' is not assignable to the same property in base type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(11556,3): error TS2416: Property 'clone' in type 'PokemonNatureWeightModifier' is not assignable to the same property in base type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(11597,3): error TS2416: Property 'clone' in type 'PokemonMoveAccuracyBoosterModifier' is not assignable to the same property in base type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(11639,3): error TS2416: Property 'clone' in type 'PokemonMultiHitModifier' is not assignable to the same property in base type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(11779,3): error TS2416: Property 'clone' in type 'PokemonFormChangeItemModifier' is not assignable to the same property in base type 'PokemonHeldItemModifier'.
+src/modifier/modifier.ts(11860,99): error TS2322: Type 'Stat' is not assignable to type 'Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD | Stat.ACC | Stat.EVA'.

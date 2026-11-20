@@ -34,6 +34,7 @@ export type StatStageChangeCallback = (
 ) => void;
 
 export class StatStageChangePhase extends PokemonPhase {
+  public readonly phaseName = "StatStageChangePhase";
   private stats: BattleStat[];
   private selfTarget: boolean;
   private stages: number;
@@ -44,6 +45,8 @@ export class StatStageChangePhase extends PokemonPhase {
   private comingFromMirrorArmorUser: boolean;
   private comingFromStickyWeb: boolean;
   private expectedPokemonId?: number;
+  /** 적 등장 시 다중 능력치 강화 연출을 하나로 묶습니다. */
+  private groupEntryBoost: boolean;
   private statList?: BattleStat[];
   private stage?: number;
 
@@ -59,6 +62,7 @@ export class StatStageChangePhase extends PokemonPhase {
     comingFromMirrorArmorUser = false,
     comingFromStickyWeb = false,
     expectedPokemonId?: number,
+    groupEntryBoost = false,
   ) {
     if (typeof optionsOrBattlerIndex === "object") {
       const options = optionsOrBattlerIndex;
@@ -84,6 +88,7 @@ export class StatStageChangePhase extends PokemonPhase {
       this.comingFromMirrorArmorUser = options.sourceEffectType === StatChangeSource.MIRROR_ARMOR;
       this.comingFromStickyWeb = false;
       this.expectedPokemonId = undefined;
+      this.groupEntryBoost = false;
 
       this.statList = this.stats;
       this.stage = this.stages;
@@ -102,6 +107,7 @@ export class StatStageChangePhase extends PokemonPhase {
     this.comingFromMirrorArmorUser = comingFromMirrorArmorUser;
     this.comingFromStickyWeb = comingFromStickyWeb;
     this.expectedPokemonId = expectedPokemonId;
+    this.groupEntryBoost = groupEntryBoost;
 
     this.statList = stats;
     this.stage = stages;
@@ -120,7 +126,7 @@ export class StatStageChangePhase extends PokemonPhase {
       return this.end();
     }
 
-    if (this.stats.length > 1) {
+    if (this.stats.length > 1 && !this.groupEntryBoost) {
       for (let i = 0; i < this.stats.length; i++) {
         const stat = [this.stats[i]];
         console.log("Unshifting phase for stat:", stat);
@@ -222,27 +228,6 @@ export class StatStageChangePhase extends PokemonPhase {
     if (stages && stages.value !== undefined) {
       // If holder needs to be used in another part of the code, make sure it's initialized
       const holder = stages; // This ensures you're working with the correct value
-    }
-
-    // stats 배열이 비어있거나 undefined가 아닌지 확인
-    if (this.stats && this.stats.length > 0) {
-      for (let i = 0; i < this.stats.length; i++) {
-        const stat = this.stats[i];
-
-        // stat이 유효한지 확인
-        if (!stat) {
-          continue; // stat이 없으면 건너뜀
-        }
-
-        // holder가 제대로 정의되었는지 확인
-        const holder = stat.holder;
-        if (!holder) {
-          continue; // holder가 없으면 건너뜀
-        }
-
-        // 예시: stat을 2배 증가시키는 작업
-        holder.value *= 2;
-      }
     }
 
     // 클리어참(ProtectStatModifier)이 적용된 경우 능력치 감소 차단
@@ -361,9 +346,24 @@ export class StatStageChangePhase extends PokemonPhase {
 
     const end = () => {
       if (this.showMessage) {
-        const messages = this.getStatStageChangeMessages(filteredStats, stages.value, relLevels);
-        for (const message of messages) {
-          globalScene.phaseManager.queueMessage(message);
+        if (this.groupEntryBoost && filteredStats.length > 1) {
+          const changedStats = filteredStats.filter((_, index) => relLevels[index] !== 0);
+          const changedLevels = relLevels.filter(delta => delta !== 0);
+          if (changedStats.length > 0) {
+            const messages = this.getStatStageChangeMessages(changedStats, stages.value, changedLevels);
+            if (messages.length === 1) {
+              globalScene.phaseManager.queueMessage(messages[0]);
+            } else if (messages.length > 1) {
+              globalScene.phaseManager.queueMessage(
+                `${getPokemonNameWithAffix(pokemon)}의 일부 능력치가 ${stages.value > 0 ? "올랐다" : "내려갔다"}!`,
+              );
+            }
+          }
+        } else {
+          const messages = this.getStatStageChangeMessages(filteredStats, stages.value, relLevels);
+          for (const message of messages) {
+            globalScene.phaseManager.queueMessage(message);
+          }
         }
       }
 
@@ -387,7 +387,9 @@ export class StatStageChangePhase extends PokemonPhase {
 
       const copiedSet = new Set<number>(); // 중복 방지용
 
-      if (this.statList?.length > 0 && this.stage > 0 && this.canBeCopied) {
+      const copyStats = this.statList;
+      const copyStage = this.stage;
+      if (copyStats && copyStats.length > 0 && copyStage != null && copyStage > 0 && this.canBeCopied) {
         for (const opponent of pokemon.getOpponents()) {
           if (copiedSet.has(opponent.id)) {
             continue;
@@ -395,7 +397,8 @@ export class StatStageChangePhase extends PokemonPhase {
 
           // ✅ 이미 같은 battlerIndex 대상으로 복사 큐에 있으면 생략
           const existingPhase = globalScene.phaseManager.hasPhaseOfType(
-            p => p.is("StatStageChangePhase") && p.battlerIndex === this.battlerIndex,
+            "StatStageChangePhase",
+            p => p.battlerIndex === this.battlerIndex,
           );
           if (existingPhase) {
             continue;
@@ -411,7 +414,7 @@ export class StatStageChangePhase extends PokemonPhase {
             continue;
           }
 
-          const copied = mirrorHerb.apply(opponent, this.statList, this.stage);
+          const copied = mirrorHerb.apply(opponent, copyStats, copyStage);
 
           if (copied) {
             copiedSet.add(opponent.id);
@@ -526,12 +529,18 @@ export class StatStageChangePhase extends PokemonPhase {
   }
 
   aggregateStatStageChanges(): void {
+    // The project runtime supports predicate searches/removals. Its public TS signatures
+    // currently expose a narrower overload, so keep this local compatibility adapter.
+    const phaseQueue = globalScene.phaseManager as unknown as {
+      hasPhaseOfType: (predicate: (phase: StatStageChangePhase) => boolean) => StatStageChangePhase | false;
+      tryRemovePhase: (predicate: (phase: StatStageChangePhase) => boolean) => boolean;
+    };
     const accEva: BattleStat[] = [Stat.ACC, Stat.EVA];
     const isAccEva = accEva.some(s => this.stats.includes(s));
     let existingPhase: StatStageChangePhase;
     if (this.stats.length === 1) {
       while (
-        (existingPhase = globalScene.phaseManager.hasPhaseOfType(
+        (existingPhase = phaseQueue.hasPhaseOfType(
           p =>
             p.is("StatStageChangePhase")
             && p.battlerIndex === this.battlerIndex
@@ -544,13 +553,13 @@ export class StatStageChangePhase extends PokemonPhase {
       ) {
         this.stages += existingPhase.stages;
 
-        if (!globalScene.phaseManager.tryRemovePhase(p => p === existingPhase)) {
+        if (!phaseQueue.tryRemovePhase(p => p === existingPhase)) {
           break;
         }
       }
     }
     while (
-      (existingPhase = globalScene.phaseManager.hasPhaseOfType(
+      (existingPhase = phaseQueue.hasPhaseOfType(
         p =>
           p.is("StatStageChangePhase")
           && p.battlerIndex === this.battlerIndex
@@ -562,7 +571,7 @@ export class StatStageChangePhase extends PokemonPhase {
       ) as StatStageChangePhase)
     ) {
       this.stats.push(...existingPhase.stats);
-      if (!globalScene.phaseManager.tryRemovePhase(p => p === existingPhase)) {
+      if (!phaseQueue.tryRemovePhase(p => p === existingPhase)) {
         break;
       }
     }
