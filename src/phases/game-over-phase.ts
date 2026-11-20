@@ -754,18 +754,6 @@ export class GameOverPhase extends BattlePhase {
       if (!globalScene.gameData.unlocks[Unlockables.ENDLESS_MODE]) {
         globalScene.phaseManager.unshiftNew("UnlockPhase", Unlockables.ENDLESS_MODE);
       }
-      if (
-        globalScene.gameMode.modeId === GameModes.CLASSIC
-        && !globalScene.gameData.isUnlocked(Unlockables.ANOTHER_MODE)
-      ) {
-        // 어나더 모드 해금 연출
-        globalScene.phaseManager.unshiftNew("UnlockPhase", Unlockables.ANOTHER_MODE);
-
-        // 시스템 저장 전에 해금 상태 반영
-        globalScene.gameData.unlocks[Unlockables.ANOTHER_MODE] = true;
-
-        console.log("[ANOTHER_MODE_UNLOCKED]");
-      }
       // 로그센터는 클래식 클리어 시 함께 해금하며, 기존 해금 값은 유지합니다.
       if (!globalScene.gameData.isUnlocked(Unlockables.LOG_CENTER)) {
         globalScene.gameData.unlocks[Unlockables.LOG_CENTER] = true;
