@@ -3,6 +3,7 @@ import { DynamicQueueManager } from "#app/dynamic-queue-manager";
 import { globalScene } from "#app/global-scene";
 import type { Phase } from "#app/phase";
 import { PhaseTree } from "#app/phase-tree";
+import { BattlerIndex } from "#enums/battler-index";
 import type { Pokemon } from "#field/pokemon";
 import { ActivatePriorityQueuePhase } from "#phases/activate-priority-queue-phase";
 import { AddEnemyBuffModifierPhase } from "#phases/add-enemy-buff-modifier-phase";
@@ -106,9 +107,9 @@ import { SelectBiomePhase } from "#phases/select-biome-phase";
 import { SelectChallengePhase } from "#phases/select-challenge-phase";
 import { SelectGenderPhase } from "#phases/select-gender-phase";
 import { SelectModifierPhase } from "#phases/select-modifier-phase";
-import { SelectTrainerCardPhase } from "#phases/select-trainer-card-phase";
 import { SelectStarterPhase } from "#phases/select-starter-phase";
 import { SelectTargetPhase } from "#phases/select-target-phase";
+import { SelectTrainerCardPhase } from "#phases/select-trainer-card-phase";
 import { ShinySparklePhase } from "#phases/shiny-sparkle-phase";
 import { ShowAbilityPhase } from "#phases/show-ability-phase";
 import { ShowPartyExpBarPhase } from "#phases/show-party-exp-bar-phase";
@@ -134,6 +135,9 @@ import { UnavailablePhase } from "#phases/unavailable-phase";
 import { UnlockPhase } from "#phases/unlock-phase";
 import { VictoryPhase } from "#phases/victory-phase";
 import { WeatherEffectPhase } from "#phases/weather-effect-phase";
+import { trainerCardManager } from "#system/trainer-card-manager";
+import { trainerStrategyManager } from "#system/trainer-strategy-manager";
+import { allTrainerCards } from "#trainers/trainer-card/trainer-card";
 import type { PhaseMap, PhaseString } from "#types/phase-types";
 
 /*
@@ -554,7 +558,18 @@ export class PhaseManager {
    */
   private turnStart(): void {
     this.dynamicQueueManager.clearQueues();
-    this.currentPhase = new TurnInitPhase();
+    // Only dispatch here; no progression is credited by turns.
+    if (
+      trainerStrategyManager.isEnabled()
+      && trainerStrategyManager.hasPendingDevelopment(
+        trainerCardManager.exportSaveData().owned.length,
+        allTrainerCards.length,
+      )
+    ) {
+      this.currentPhase = new SelectTrainerCardPhase();
+    } else {
+      this.currentPhase = new TurnInitPhase();
+    }
   }
 
   /**
@@ -586,6 +601,17 @@ export class PhaseManager {
     this.pushPhase(this.create(phase, ...args));
   }
 
+  /** Continue this turn after queued action effects, but before its residual effects. */
+  public pushBeforeTurnEnd<
+    T extends "TurnCommandExecutionPhase" | "MonsterHouseVirtualActionPhase" | "CheckInterludePhase",
+  >(phase: T, ...args: ConstructorParameters<PhaseConstructorMap[T]>): void {
+    this.phaseQueue.pushBefore(this.checkDynamic(this.create(phase, ...args)), [
+      "CheckInterludePhase",
+      ...turnEndPhases,
+      "PostTurnStatusEffectPhase",
+    ]);
+  }
+
   /**
    * Create a new phase and immediately unshift it to the phase queue. Equivalent to calling {@linkcode create} followed by {@linkcode unshiftPhase}.
    * @param phase - The name of the phase to create
@@ -606,6 +632,20 @@ export class PhaseManager {
    */
   public queueFaintPhase(...args: ConstructorParameters<PhaseConstructorMap["FaintPhase"]>): void {
     this.phaseQueue.addPhase(this.create("FaintPhase", ...args), true);
+  }
+
+  /** Off-field monster-house KOs must not use a battler slot. */
+  public queueMonsterHouseVirtualFaint(pokemonId: number): void {
+    if (!this.hasPhaseOfType("MonsterHouseVirtualFaintPhase", phase => phase.pokemonId === pokemonId)) {
+      this.phaseQueue.addPhase(this.create("MonsterHouseVirtualFaintPhase", pokemonId), true);
+    }
+  }
+
+  /** Same deferred ordering as faint phases: run after damage effects, before later turns. */
+  public queueMonsterHouseSpreadEnd(recoveryPass = 0): void {
+    if (!this.hasPhaseOfType("MonsterHouseSpreadEndPhase")) {
+      this.phaseQueue.addPhase(this.create("MonsterHouseSpreadEndPhase", recoveryPass), true);
+    }
   }
 
   /**
@@ -671,6 +711,47 @@ export class PhaseManager {
    */
   public redirectMoves(removedPokemon: Pokemon, allyPokemon: Pokemon): void {
     this.dynamicQueueManager.redirectMoves(removedPokemon, allyPokemon);
+  }
+
+  /** Discard unfinished combat actions after a monster house is cleared by capture.
+   * Keep EXP, level-up, form-change, quest and reward phases intact. */
+  public cancelMonsterHouseCombatAfterCapture(): void {
+    this.dynamicQueueManager.clearQueues();
+    const combatPhases: readonly PhaseString[] = [
+      "DynamicPhaseMarker",
+      "MovePhase",
+      "MoveHeaderPhase",
+      "MoveChargePhase",
+      "MoveEffectPhase",
+      "MoveEndPhase",
+      "MoveAnimPhase",
+      "EnemyCommandPhase",
+      "TurnCommandExecutionPhase",
+      "MonsterHouseVirtualActionPhase",
+      "MonsterHouseCaptureSelectPhase",
+      "MonsterHouseCaptureTargetPhase",
+      "AttemptCapturePhase",
+      "MonsterHouseVirtualFaintPhase",
+      "MonsterHouseSpreadEndPhase",
+      ...turnEndPhases,
+      "PostTurnStatusEffectPhase",
+      "TurnStartPhase",
+      "TurnInitPhase",
+    ];
+    for (const type of combatPhases) {
+      this.removeAllPhasesOfType(type);
+    }
+    while (
+      this.tryRemovePhase("FaintPhase", phase => {
+        const index = (phase as unknown as { battlerIndex?: number }).battlerIndex;
+        return typeof index === "number" && index >= BattlerIndex.ENEMY;
+      })
+    ) {
+      // Enemy KOs and dispersed members were already settled by the capture flow.
+    }
+    while (this.tryRemovePhase("SwitchSummonPhase", phase => !(phase as { player?: boolean }).player)) {
+      // Remove only enemy summons, never player replacement phases.
+    }
   }
 
   /** Queues phases which run at the end of each turn */

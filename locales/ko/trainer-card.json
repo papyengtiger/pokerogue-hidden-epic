@@ -57,9 +57,9 @@
   },
   "markOfGrowth": {
     "name": "성장의 증표",
-    "description": "자신의 증표 등급에 따라 획득 경험치가 증가한다."
+    "description": "포켓몬 자신의 증표 등급에 따라 획득 경험치가 5~25% 증가한다. 미스터리 증표는 제외된다."
   },
-   "bettorsInstinct": {
+  "bettorsInstinct": {
     "name": "승부사의 직감",
     "description": "아군 공격 기술의 급소율이 1랭크 상승한다."
   },
@@ -78,5 +78,43 @@
   "fatefulChoice": {
     "name": "운명의 선택",
     "description": "일반 아이템 보상의 등급 상승 성공 확률이 1.25배가 된다."
+  },
+  "ui": {
+    "categoryBattle": "배틀",
+    "categoryGrowth": "육성",
+    "categoryFriend": "프렌드",
+    "categoryEpic": "에픽",
+    "chooseCard": "트레이너 카드 선택",
+    "cardDescription": "카드 설명",
+    "researchComplete": "카드 연구 완료! 한 장을 선택하세요",
+    "effects": "효과",
+    "emptySlot": "{{index}}. 비어 있음({{category}} 슬롯)",
+    "unequip": "장착 해제",
+    "back": "뒤로",
+    "loadoutTitle": "트레이닝 카드 / 장착 슬롯",
+    "slotTitle": "슬롯 {{index}} / {{category}}",
+    "allCardsCollected": "카드 연구 완료",
+    "researchRemaining": "카드 연구 {{floors}}층",
+    "strategyReselectRemaining": "전략 재선택 {{floors}}층",
+    "strategyRemaining": "{{slots}}슬롯 해금 {{floors}}층",
+    "noCards": "장착할 카드가 없습니다.",
+    "loadoutControls": "↑↓ 선택   Z/Enter 확인   X/Esc 뒤로",
+    "luck": "행운 {{grade}}",
+    "markLuck": "증표 {{grade}}",
+    "rerollControls": "▶ 카드 섞기  ↓ 카드로 돌아가기",
+    "rewardControls": "←→ 카드 선택  ↑ 카드 섞기  Z 확인",
+    "rewardControlsNoReroll": "←→ 카드 선택  Z 확인",
+    "revealing": "등급 확인 중 · 카드 공개를 기다리세요",
+    "cardCount": "{{count}}장",
+    "revealingDetail": "등급 상승 및 카드 공개 중...",
+    "rerollSelected": "▶ 카드 섞기  {{cost}}",
+    "reroll": "↑ 카드 섞기  {{cost}}",
+    "lockTiers": "←→ 등급 고정: {{state}} (카드 기록)",
+    "lockOn": "ON",
+    "lockOff": "OFF",
+    "rerollHint": "현재 카드 후보를 버리고 다시 추첨합니다.",
+    "lockedRerollHint": "각 위치의 등급은 유지하고 카드만 다시 섞습니다.",
+    "unlockedRerollHint": "등급 및 상승 판정도 새로 진행됩니다.",
+    "retainStrategy": " (유지 +{{rp}}RP)"
   }
 }

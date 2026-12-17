@@ -5,7 +5,7 @@ import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
 export class MonsterHouseVirtualFaintPhase extends Phase {
   public readonly phaseName = "MonsterHouseVirtualFaintPhase";
 
-  private pokemonId: number;
+  public readonly pokemonId: number;
 
   constructor(pokemonId: number) {
     super();
@@ -45,7 +45,7 @@ export class MonsterHouseVirtualFaintPhase extends Phase {
      * 혹시 실제 필드 포켓몬이 잘못 들어왔다면
      * 여기서 중복 Faint 처리를 하지 않습니다.
      */
-    if (pokemon.isActive(true)) {
+    if (pokemon.isOnField()) {
       console.warn("[MONSTER_HOUSE_VIRTUAL_FAINT_ACTIVE_TARGET]", {
         pokemonId: pokemon.id,
         pokemon: pokemon.name,
@@ -70,8 +70,11 @@ export class MonsterHouseVirtualFaintPhase extends Phase {
      * leaveField(), sprite tween 등은 하지 않습니다.
      */
 
-    // 몬스터소굴 격파 수 등록
-    monsterHouseManager.registerEnemyDefeated();
+    // Never grant EXP or statistics twice for the same member.
+    if (!monsterHouseManager.registerEnemyDefeated(pokemon.id)) {
+      this.end();
+      return;
+    }
 
     /*
      * 일반 VictoryPhase의 EXP 처리와 동일한 부분.

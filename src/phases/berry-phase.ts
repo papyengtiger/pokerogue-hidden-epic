@@ -1,14 +1,13 @@
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
-import { TYPE_PRIORITY_BERRIES } from "#data/berry";
+import { isBerryUseBlocked, TYPE_PRIORITY_BERRIES } from "#data/berry";
 import { BerryType } from "#enums/berry-type";
 import { CommonAnim } from "#enums/move-anims-common";
 import { BerryUsedEvent } from "#events/battle-scene";
 import type { Pokemon } from "#field/pokemon";
-import { BerryModifier, PreventBerryUseItemModifier } from "#modifiers/modifier";
+import { BerryModifier, PokemonHeldItemModifier } from "#modifiers/modifier";
 import { FieldPhase } from "#phases/field-phase";
-import { BooleanHolder } from "#utils/common";
 import i18next from "i18next";
 
 export class BerryPhase extends FieldPhase {
@@ -37,8 +36,10 @@ export class BerryPhase extends FieldPhase {
       .filter(
         (m: any) =>
           m instanceof BerryModifier
+          && m.stackCount > 0
           && !TYPE_PRIORITY_BERRIES.has(m.berryType)
           && m.berryType !== BerryType.CUSTAP
+          && PokemonHeldItemModifier.prototype.shouldApply.call(m, pokemon)
           && m.shouldApply(pokemon),
       ) as BerryModifier[];
 
@@ -51,29 +52,7 @@ export class BerryPhase extends FieldPhase {
 
     // ---- (B) 열매 사용 방해 체크들 (원본 BerryPhase 로직 유지) ----
 
-    // 상대가 PreventBerryUseItemModifier를 들고 있으면 방해
-    const opponents = pokemon.getOpponents();
-    const hasPreventBerryUseItem = opponents.some(opp =>
-      globalScene.getModifiers(PreventBerryUseItemModifier).some(mod => mod.pokemonId === opp.id),
-    );
-
-    if (hasPreventBerryUseItem) {
-      globalScene.phaseManager.queueMessage(
-        i18next.t("abilityTriggers:preventBerryUse", {
-          pokemonNameWithAffix: getPokemonNameWithAffix(pokemon),
-        }),
-      );
-      // 즉발 모드 플래그 정리
-      delete td.battleStartImmediateBerryMode;
-      delete td.battleStartImmediateBerryType;
-      return;
-    }
-
-    // 긴장감/긴장감류(PreventBerryUseAbAttr) 체크
-    const cancelled = new BooleanHolder(false);
-    opponents.forEach(opp => applyAbAttrs("PreventBerryUseAbAttr", { pokemon: opp, cancelled }));
-
-    if (cancelled.value) {
+    if (isBerryUseBlocked(pokemon, false)) {
       globalScene.phaseManager.queueMessage(
         i18next.t("abilityTriggers:preventBerryUse", {
           pokemonNameWithAffix: getPokemonNameWithAffix(pokemon),
@@ -151,7 +130,18 @@ export class BerryPhase extends FieldPhase {
       CommonAnim.USE_ITEM,
     );
 
-    for (const berryModifier of globalScene.applyModifiers(BerryModifier, pokemon.isPlayer(), pokemon)) {
+    for (const berryModifier of mods) {
+      // Do NOT apply all BerryModifiers again: that used to consume reserved priority berries.
+      if (
+        berryModifier.stackCount <= 0
+        || !PokemonHeldItemModifier.prototype.shouldApply.call(berryModifier, pokemon)
+        || !berryModifier.shouldApply(pokemon)
+      ) {
+        continue;
+      }
+      if (!berryModifier.apply(pokemon)) {
+        continue;
+      }
       if (berryModifier.consumed) {
         berryModifier.consumed = false;
         pokemon.loseHeldItem(berryModifier);

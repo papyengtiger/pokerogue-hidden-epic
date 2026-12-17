@@ -1,6 +1,7 @@
 import type { BattleScene } from "#app/battle-scene";
 import { globalScene } from "#app/global-scene";
 import Overrides from "#app/overrides";
+import { speciesEggMoves } from "#balance/egg-moves";
 import { pokemonPrevolutions } from "#balance/pokemon-evolutions";
 import {
   EGG_PITY_EPIC_THRESHOLD,
@@ -8,10 +9,12 @@ import {
   EGG_PITY_RARE_THRESHOLD,
   GACHA_DEFAULT_COMMON_EGG_THRESHOLD,
   GACHA_DEFAULT_EPIC_EGG_THRESHOLD,
+  GACHA_DEFAULT_MARK_RATE,
   GACHA_DEFAULT_RARE_EGG_THRESHOLD,
   GACHA_DEFAULT_SHINY_RATE,
   GACHA_EGG_HA_RATE,
   GACHA_LEGENDARY_UP_THRESHOLD_OFFSET,
+  GACHA_MARK_UP_MARK_RATE,
   GACHA_SHINY_UP_SHINY_RATE,
   HATCH_WAVES_COMMON_EGG,
   HATCH_WAVES_EPIC_EGG,
@@ -20,19 +23,19 @@ import {
   HATCH_WAVES_RARE_EGG,
   MANAPHY_EGG_MANAPHY_RATE,
   SAME_SPECIES_EGG_HA_RATE,
+  SAME_SPECIES_EGG_MARK_RATE,
   SAME_SPECIES_EGG_SHINY_RATE,
   SHINY_EPIC_CHANCE,
   SHINY_VARIANT_CHANCE,
 } from "#balance/rates";
 import { speciesEggTiers } from "#balance/species-egg-tiers";
 import { speciesStarterCosts } from "#balance/starters";
-import { speciesEggMoves } from "#balance/egg-moves";
 import { markData } from "#data/mark";
-import { MarkTier } from "#enums/mark-tier";
 import type { PokemonSpecies } from "#data/pokemon-species";
 import { EggSourceType } from "#enums/egg-source-types";
 import { EggTier } from "#enums/egg-type";
 import { MarkId } from "#enums/mark-id";
+import { MarkTier } from "#enums/mark-tier";
 import { SpeciesId } from "#enums/species-id";
 import { VariantTier } from "#enums/variant-tier";
 import type { PlayerPokemon } from "#field/pokemon";
@@ -46,15 +49,29 @@ export const EGG_SEED = 1073741824;
 // ITEMFINDER and PARTNER remain eligible for the egg-only RARE pool.
 const EGG_EXCLUDED_MARKS = new Set<MarkId>([
   MarkId.NONE,
-  MarkId.SLEEPY, MarkId.LUNCHTIME, MarkId.DUSK, MarkId.DAWN,
-  MarkId.CLOUDY, MarkId.RAINY, MarkId.STORMY, MarkId.SNOWY,
-  MarkId.BLIZZARD, MarkId.DRY, MarkId.SANDSTORM, MarkId.MISTY,
-  MarkId.FISHING, MarkId.CURRY, MarkId.DESTINY,
-  MarkId.JUMBO, MarkId.MINI,
-  MarkId.MYSTERY, MarkId.CLASSIC_CHAMPION,
-  MarkId.ALPHA, MarkId.MIGHTIEST, MarkId.TITAN,
+  MarkId.SLEEPY,
+  MarkId.LUNCHTIME,
+  MarkId.DUSK,
+  MarkId.DAWN,
+  MarkId.CLOUDY,
+  MarkId.RAINY,
+  MarkId.STORMY,
+  MarkId.SNOWY,
+  MarkId.BLIZZARD,
+  MarkId.DRY,
+  MarkId.SANDSTORM,
+  MarkId.MISTY,
+  MarkId.FISHING,
+  MarkId.CURRY,
+  MarkId.DESTINY,
+  MarkId.JUMBO,
+  MarkId.MINI,
+  MarkId.MYSTERY,
+  MarkId.CLASSIC_CHAMPION,
+  MarkId.ALPHA,
+  MarkId.MIGHTIEST,
+  MarkId.TITAN,
 ]);
-
 
 /** Egg options to override egg properties */
 export interface IEggOptions {
@@ -198,30 +215,26 @@ export class Egg {
       this._hatchWaves = eggOptions?.hatchWaves ?? this.getEggTierDefaultHatchWaves();
       this._timestamp = eggOptions?.timestamp ?? Date.now();
 
-      // First roll shiny and variant so we can filter if species with an variant exist
+      // Roll shiny and rarity independently of the species' installed skins.
       this._isShiny = eggOptions?.isShiny ?? (Overrides.EGG_SHINY_OVERRIDE || this.rollShiny());
       this._variantTier = eggOptions?.variantTier ?? Overrides.EGG_VARIANT_OVERRIDE ?? this.rollVariant();
       this._species = eggOptions?.species ?? this.rollSpecies()!; // TODO: Is this bang correct?
 
       this._overrideHiddenAbility = eggOptions?.overrideHiddenAbility ?? false;
 
-      // Mark Up eggs have a 1/3 mark chance; other eggs have a 1/4 chance.
       // Explicit marks (including NONE) always take precedence.
-      this._mark = eggOptions?.mark ?? (
-        !randSeedInt(this._sourceType === EggSourceType.GACHA_MARK ? 3 : 4)
-          ? this.rollGachaMark()
-          : MarkId.NONE
-      );
+      // Same-species eggs have their own configurable mark rate.
+      const markRate =
+        this._sourceType === EggSourceType.SAME_SPECIES_EGG
+          ? SAME_SPECIES_EGG_MARK_RATE
+          : this._sourceType === EggSourceType.GACHA_MARK
+            ? GACHA_MARK_UP_MARK_RATE
+            : GACHA_DEFAULT_MARK_RATE;
+      this._mark = eggOptions?.mark ?? (!randSeedInt(markRate) ? this.rollGachaMark() : MarkId.NONE);
       // Override egg tier and hatchwaves if species was given
       if (eggOptions?.species) {
         this._tier = this.getEggTier();
         this._hatchWaves = eggOptions.hatchWaves ?? this.getEggTierDefaultHatchWaves();
-      }
-      // If species has no variant, set variantTier to common. This needs to
-      // be done because species with no variants get filtered at rollSpecies but if the
-      // species is set via options or the legendary gacha pokemon gets choosen the check never happens
-      if (this._species && !getPokemonSpecies(this._species).hasVariants()) {
-        this._variantTier = VariantTier.STANDARD;
       }
       // Needs this._tier so it needs to be generated afer the tier override if bought from same species
       this._eggMoveIndex = eggOptions?.eggMoveIndex ?? this.rollEggMoveIndex();
@@ -294,7 +307,8 @@ export class Egg {
       // This function has way to many optional parameters
       ret = globalScene.addPlayerPokemon(pokemonSpecies, 1, abilityIndex, undefined, undefined, false);
       ret.shiny = this._isShiny;
-      ret.variant = this._variantTier;
+      ret.variant = this._isShiny ? this._variantTier : VariantTier.STANDARD;
+      ret.luck = ret.shiny ? ret.variant + 1 : 0;
       ret.mark = this._mark;
 
       const secondaryIvs = getIvsFromId(randSeedInt(4294967295));
@@ -387,15 +401,20 @@ export class Egg {
   ////
 
   private rollGachaMark(): MarkId {
-    // The 1/4 (normal) or 1/3 (Mark Up) chance is rolled by the constructor.
+    // The source-specific mark chance is rolled by the constructor.
     // Once a mark is awarded, select its rarity independently. Never replace
     // a failed wild-encounter roll with SLEEPY (which biases COMMON heavily).
     const tierRoll = randSeedInt(1000);
-    const tier = tierRoll < 700 ? MarkTier.COMMON
-      : tierRoll < 900 ? MarkTier.RARE
-      : tierRoll < 980 ? MarkTier.ROGUE
-      : tierRoll < 995 ? MarkTier.EPIC
-      : MarkTier.LEGENDARY;
+    const tier =
+      tierRoll < 700
+        ? MarkTier.COMMON
+        : tierRoll < 900
+          ? MarkTier.RARE
+          : tierRoll < 980
+            ? MarkTier.ROGUE
+            : tierRoll < 995
+              ? MarkTier.EPIC
+              : MarkTier.LEGENDARY;
 
     // Egg-specific pool: event, achievement, weather, time, size, and
     // encounter-method marks are not randomly awarded by eggs.
@@ -404,9 +423,7 @@ export class Egg {
       .map(data => data.id)
       .filter(id => !EGG_EXCLUDED_MARKS.has(id));
 
-    return eggMarkPool.length
-      ? eggMarkPool[randSeedInt(eggMarkPool.length)]
-      : MarkId.UNCOMMON;
+    return eggMarkPool.length > 0 ? eggMarkPool[randSeedInt(eggMarkPool.length)] : MarkId.UNCOMMON;
   }
 
   /**
@@ -416,14 +433,14 @@ export class Egg {
    * @returns the slot for the egg move
    */
   private rollEggMoveIndex(): number {
-  const eggMoves = speciesEggMoves[this._species];
+    const eggMoves = speciesEggMoves[this._species];
 
-  if (!eggMoves?.length) {
-    return 0;
+    if (!eggMoves?.length) {
+      return 0;
+    }
+
+    return randSeedInt(eggMoves.length);
   }
-
-  return randSeedInt(eggMoves.length);
-}
 
   private getEggTierDefaultHatchWaves(eggTier?: EggTier): number {
     if (this._species === SpeciesId.PHIONE || this._species === SpeciesId.MANAPHY) {
@@ -519,11 +536,6 @@ export class Egg {
         // Skip this if everything is unlocked
         speciesPool = lockedPool;
       }
-    }
-
-    // If egg variant is set to RARE or EPIC, filter species pool to only include ones with variants.
-    if (this.variantTier && (this.variantTier === VariantTier.RARE || this.variantTier === VariantTier.EPIC)) {
-      speciesPool = speciesPool.filter(s => getPokemonSpecies(s).hasVariants());
     }
 
     /**

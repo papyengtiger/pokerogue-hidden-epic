@@ -1,5 +1,5 @@
 import { globalScene } from "#app/global-scene";
-import { PersistentModifier } from "#modifiers/modifier";
+import { BaseStatModifier, PersistentModifier } from "#modifiers/modifier";
 import type { GeneratedPersistentModifierType, ModifierType } from "#modifiers/modifier-type";
 import { getModifierTypeFuncById, ModifierTypeGenerator } from "#modifiers/modifier-type";
 
@@ -35,6 +35,17 @@ export class ModifierData {
   }
 
   toModifier(_constructor: any): PersistentModifier | null {
+    const originalTypeId = this.typeId;
+    // Old vitamins may have a shared/empty type ID and no generator args.
+    if (this.className === "BaseStatModifier") {
+      const stat = this.args?.[1];
+      if (!Number.isInteger(stat) || stat < 0 || stat > 5) {
+        console.warn("[LOAD][DROP_INVALID_VITAMIN_STAT]", this.args);
+        return null;
+      }
+      this.typeId = `BASE_STAT_BOOSTER_${stat}`;
+      this.typePregenArgs = [stat];
+    }
     if (!this.typeId && this.className) {
       const boostPercent =
         this.className === "PokemonExpBoosterModifier"
@@ -115,6 +126,12 @@ export class ModifierData {
       const ctorArgs = ([type] as any[]).concat(this.args).concat(safeStack);
 
       const ret = Reflect.construct(_constructor, ctorArgs) as PersistentModifier;
+
+      // Keep all old vitamin stacks for the one-time EV conversion.
+      if (ret instanceof BaseStatModifier) {
+        ret.loadedVitaminId = originalTypeId || this.typeId;
+        return ret;
+      }
 
       // ✅ clamp (이건 유지해도 OK)
       const max = ret.getMaxStackCount();

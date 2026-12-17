@@ -1,7 +1,7 @@
 import { globalScene } from "#app/global-scene";
 import { ModifierPoolType } from "#enums/modifier-pool-type";
 import { ModifierTier } from "#enums/modifier-tier";
-import { TrapCategory } from "#enums/trap-category";
+import { TrapGrade } from "#enums/trap-grade";
 import {
   getPlayerModifierTypeOptions,
   type ModifierTypeOption,
@@ -32,6 +32,8 @@ export enum TrapRewardGrade {
   GREAT = 2,
   ULTRA = 3,
   MASTER = 4,
+  // 기존 MASTER 숫자 값은 유지. 실제 등급 순서는 아래 배열로 정의합니다.
+  ROGUE = 5,
 }
 
 export interface TrapRewardEntry {
@@ -50,39 +52,30 @@ export interface TrapReward {
   disarmBonuses: TrapRewardEntry[];
 }
 
-/**
- * 함정 종류를 보고 기본적인 위험도를 반환한다.
- *
- * 이후 Trap 자체에 riskGrade를 넣게 되면
- * 이 함수는 제거하고 trap.riskGrade를 사용해도 된다.
- */
-function getTrapRiskGrade(trap: Trap): TrapRewardGrade {
-  switch (trap.category) {
-    case TrapCategory.FIELD:
-      return TrapRewardGrade.COMMON;
+/** 함정 위험도와 보상 희귀도 매핑. */
+const REWARD_GRADE_BY_TRAP: Readonly<Record<TrapGrade, TrapRewardGrade>> = {
+  [TrapGrade.NORMAL]: TrapRewardGrade.COMMON,
+  [TrapGrade.SUPER]: TrapRewardGrade.GREAT,
+  [TrapGrade.HYPER]: TrapRewardGrade.ULTRA,
+  [TrapGrade.ROGUE]: TrapRewardGrade.ROGUE,
+  [TrapGrade.HAZARD]: TrapRewardGrade.MASTER,
+};
 
-    case TrapCategory.DAMAGE:
-      return TrapRewardGrade.GREAT;
+const REWARD_GRADE_ORDER = [
+  TrapRewardGrade.COMMON,
+  TrapRewardGrade.GREAT,
+  TrapRewardGrade.ULTRA,
+  TrapRewardGrade.ROGUE,
+  TrapRewardGrade.MASTER,
+] as const;
 
-    default:
-      return TrapRewardGrade.COMMON;
-  }
-}
-
-/**
- * 함정 위험도를 기준으로 실제 보상 등급을 결정한다.
- *
- * 기본적으로 함정 위험도와 같은 등급이 나오지만
- * 일정 확률로 한 단계 높은 보상이 등장한다.
- */
 function rollRewardGrade(trap: Trap): TrapRewardGrade {
-  const baseGrade = getTrapRiskGrade(trap);
-
-  // 20% 확률로 한 등급 상승
-  if (randSeedInt(100) < 20 && baseGrade < TrapRewardGrade.MASTER) {
-    return (baseGrade + 1) as TrapRewardGrade;
+  const baseGrade = REWARD_GRADE_BY_TRAP[trap.trapGrade];
+  const index = REWARD_GRADE_ORDER.indexOf(baseGrade);
+  // 기존 20% 상향 유지. MASTER 초과 없음.
+  if (randSeedInt(100) < 20 && index < REWARD_GRADE_ORDER.length - 1) {
+    return REWARD_GRADE_ORDER[index + 1];
   }
-
   return baseGrade;
 }
 
@@ -96,6 +89,9 @@ function getModifierTierFromRewardGrade(grade: TrapRewardGrade): ModifierTier {
 
     case TrapRewardGrade.ULTRA:
       return ModifierTier.ULTRA;
+
+    case TrapRewardGrade.ROGUE:
+      return ModifierTier.ROGUE;
 
     case TrapRewardGrade.MASTER:
       return ModifierTier.MASTER;
@@ -140,6 +136,9 @@ function rollMoneyAmount(grade: TrapRewardGrade): number {
     case TrapRewardGrade.ULTRA:
       return 4000 + randSeedInt(2001);
 
+    case TrapRewardGrade.ROGUE:
+      return 7000 + randSeedInt(2001);
+
     case TrapRewardGrade.MASTER:
       return 10000 + randSeedInt(5001);
 
@@ -158,6 +157,9 @@ function rollLogPointAmount(grade: TrapRewardGrade): number {
 
     case TrapRewardGrade.ULTRA:
       return 300 + randSeedInt(21);
+
+    case TrapRewardGrade.ROGUE:
+      return 500 + randSeedInt(21);
 
     case TrapRewardGrade.MASTER:
       return 750 + randSeedInt(26);
@@ -178,6 +180,9 @@ function rollExpAmount(grade: TrapRewardGrade): number {
     case TrapRewardGrade.ULTRA:
       return 750 + randSeedInt(501);
 
+    case TrapRewardGrade.ROGUE:
+      return 1250 + randSeedInt(501);
+
     case TrapRewardGrade.MASTER:
       return 2000 + randSeedInt(1001);
 
@@ -186,20 +191,27 @@ function rollExpAmount(grade: TrapRewardGrade): number {
   }
 }
 
-function rollItemReward(grade: TrapRewardGrade): TrapRewardEntry {
+function rollItemReward(grade: TrapRewardGrade): TrapRewardEntry | undefined {
   const tier = getModifierTierFromRewardGrade(grade);
 
   const party = globalScene.getPlayerParty();
 
   regenerateModifierPoolThresholds(party, ModifierPoolType.PLAYER, 0);
 
-  let item: ModifierTypeOption | null = null;
-
-  while (!item || item.type.id.includes("TM_") || item.type.id === "CANDY_JAR") {
-    item = getPlayerModifierTypeOptions(1, party, [], {
+  let item: ModifierTypeOption | undefined;
+  for (let attempt = 0; attempt < 32; attempt++) {
+    const candidate = getPlayerModifierTypeOptions(1, party, [], {
       guaranteedModifierTiers: [tier],
       allowLuckUpgrades: false,
     })[0];
+    if (candidate?.type && !candidate.type.id.includes("TM_") && candidate.type.id !== "CANDY_JAR") {
+      item = candidate;
+      break;
+    }
+  }
+  if (!item) {
+    console.warn("[TRAP_REWARD_ITEM_UNAVAILABLE]", { tier });
+    return undefined;
   }
 
   return {
@@ -218,43 +230,47 @@ export function rollTrapReward(trap: Trap): TrapReward {
   const baseGrade = rollRewardGrade(trap);
   const bonusGrade = rollRewardGrade(trap);
 
-  const baseRewards: TrapRewardEntry[] = [
-    {
-      type: TrapRewardType.MONEY,
-      grade: baseGrade,
-      amount: rollRewardAmount(TrapRewardType.MONEY, baseGrade),
-    },
-    {
-      type: TrapRewardType.ROGUE_POINT,
-      grade: baseGrade,
-      amount: rollRewardAmount(TrapRewardType.ROGUE_POINT, baseGrade),
-    },
-    rollItemReward(baseGrade),
-    {
-      type: TrapRewardType.EXP,
-      grade: baseGrade,
-      amount: rollRewardAmount(TrapRewardType.EXP, baseGrade),
-    },
-  ];
+  const baseRewards = (
+    [
+      {
+        type: TrapRewardType.MONEY,
+        grade: baseGrade,
+        amount: rollRewardAmount(TrapRewardType.MONEY, baseGrade),
+      },
+      {
+        type: TrapRewardType.ROGUE_POINT,
+        grade: baseGrade,
+        amount: rollRewardAmount(TrapRewardType.ROGUE_POINT, baseGrade),
+      },
+      {
+        type: TrapRewardType.EXP,
+        grade: baseGrade,
+        amount: rollRewardAmount(TrapRewardType.EXP, baseGrade),
+      },
+    ] satisfies (TrapRewardEntry | undefined)[]
+  ).filter((entry): entry is TrapRewardEntry => entry !== undefined);
 
-  const disarmBonuses: TrapRewardEntry[] = [
-    {
-      type: TrapRewardType.MONEY,
-      grade: bonusGrade,
-      amount: rollRewardAmount(TrapRewardType.MONEY, bonusGrade),
-    },
-    {
-      type: TrapRewardType.ROGUE_POINT,
-      grade: bonusGrade,
-      amount: rollRewardAmount(TrapRewardType.ROGUE_POINT, bonusGrade),
-    },
-    rollItemReward(bonusGrade),
-    {
-      type: TrapRewardType.EXP,
-      grade: bonusGrade,
-      amount: rollRewardAmount(TrapRewardType.EXP, bonusGrade),
-    },
-  ];
+  // 도구는 함정 해체 성공 보상에만 포함 (함정당 최대 1개).
+  const disarmBonuses = (
+    [
+      {
+        type: TrapRewardType.MONEY,
+        grade: bonusGrade,
+        amount: rollRewardAmount(TrapRewardType.MONEY, bonusGrade),
+      },
+      {
+        type: TrapRewardType.ROGUE_POINT,
+        grade: bonusGrade,
+        amount: rollRewardAmount(TrapRewardType.ROGUE_POINT, bonusGrade),
+      },
+      rollItemReward(bonusGrade),
+      {
+        type: TrapRewardType.EXP,
+        grade: bonusGrade,
+        amount: rollRewardAmount(TrapRewardType.EXP, bonusGrade),
+      },
+    ] satisfies (TrapRewardEntry | undefined)[]
+  ).filter((entry): entry is TrapRewardEntry => entry !== undefined);
 
   return {
     baseRewards,

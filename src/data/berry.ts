@@ -7,11 +7,13 @@ import { BattlerTagType } from "#enums/battler-tag-type";
 import { BerryType } from "#enums/berry-type";
 import { Command } from "#enums/command";
 import { HitResult } from "#enums/hit-result";
+import { isVirtual, MoveUseMode } from "#enums/move-use-mode";
 import { PokemonType } from "#enums/pokemon-type";
 import { type BattleStat, Stat } from "#enums/stat";
 import type { Pokemon } from "#field/pokemon";
+import { BerryModifier, PokemonHeldItemModifier, PreventBerryUseItemModifier } from "#modifiers/modifier";
 import type { Move } from "#moves/move";
-import { NumberHolder, randSeedInt, toDmgValue } from "#utils/common";
+import { BooleanHolder, NumberHolder, randSeedInt, toDmgValue } from "#utils/common";
 import i18next from "i18next";
 import { getNatureStatMultiplier } from "/src/data/nature";
 
@@ -89,9 +91,146 @@ export const TYPE_PRIORITY_TYPE_MAP: Record<BerryType, PokemonType> = {
   [BerryType.PINAP]: PokemonType.ROCK,
 };
 
+/** Priority berries are evaluated before ordering, then committed for exactly one command. */
+export interface PriorityBerryPlan {
+  readonly item: BerryModifier;
+  readonly priorityBoost: 0 | 1;
+  readonly bypassSpeed: boolean;
+}
+
+interface PriorityBerryAction {
+  moveId: Move["id"];
+  plan: PriorityBerryPlan | null;
+  state: "reserved" | "consumed" | "finished";
+}
+
+const priorityBerryActions = new WeakMap<object, PriorityBerryAction>();
+
+export function isBerryUseBlocked(pokemon: Pokemon, simulated = true): boolean {
+  const opponents = pokemon.getOpponents();
+  if (
+    opponents.some(opp =>
+      opp
+        .getActiveHeldItems()
+        .some(
+          item =>
+            item instanceof PreventBerryUseItemModifier
+            && item.stackCount > 0
+            && PokemonHeldItemModifier.prototype.shouldApply.call(item, opp),
+        ),
+    )
+  ) {
+    return true;
+  }
+
+  const cancelled = new BooleanHolder(false);
+  for (const opp of opponents) {
+    applyAbAttrs("PreventBerryUseAbAttr", { pokemon: opp, cancelled, simulated });
+  }
+  return cancelled.value;
+}
+
+export function getPriorityBerryPlan(pokemon: Pokemon, move: Move): PriorityBerryPlan | null {
+  if (!pokemon.isActive(true)) {
+    return null;
+  }
+  const items = pokemon
+    .getActiveHeldItems()
+    .filter(
+      (item): item is BerryModifier =>
+        item instanceof BerryModifier
+        && item.pokemonId === pokemon.id
+        && item.stackCount > 0
+        && !item.consumed
+        && (TYPE_PRIORITY_BERRIES.has(item.berryType) || item.berryType === BerryType.CUSTAP),
+    );
+  if (items.length === 0 || isBerryUseBlocked(pokemon)) {
+    return null;
+  }
+
+  // Use the same effective type as the move execution (including type-changing abilities).
+  if (items.some(item => TYPE_PRIORITY_BERRIES.has(item.berryType))) {
+    const moveType = pokemon.getMoveType(move, true);
+    const item = items.find(
+      item =>
+        TYPE_PRIORITY_BERRIES.has(item.berryType)
+        && TYPE_PRIORITY_TYPE_MAP[item.berryType] === moveType
+        && PokemonHeldItemModifier.prototype.shouldApply.call(item, pokemon),
+    );
+    if (item) {
+      return { item, priorityBoost: 1, bypassSpeed: false };
+    }
+  }
+
+  const custap = items.find(
+    item => item.berryType === BerryType.CUSTAP && PokemonHeldItemModifier.prototype.shouldApply.call(item, pokemon),
+  );
+  if (custap) {
+    const threshold = new NumberHolder(0.25);
+    applyAbAttrs("ReduceBerryUseThresholdAbAttr", { pokemon, hpRatioReq: threshold, simulated: true });
+    if (pokemon.hp > 0 && pokemon.getHpRatio() <= threshold.value) {
+      return { item: custap, priorityBoost: 0, bypassSpeed: true };
+    }
+  }
+  return null;
+}
+
+export function commitPriorityBerryPlan(pokemon: Pokemon, move: Move, plan: PriorityBerryPlan | null): void {
+  priorityBerryActions.set(pokemon.turnData, { moveId: move.id, plan, state: "reserved" });
+}
+
+/** When queried by priority-blocking abilities, keep the consumed berry's boost during its action. */
+export function getPriorityBerryBoost(pokemon: Pokemon, move: Move): number {
+  if (!pokemon.turnData) {
+    return 0;
+  }
+  const action = priorityBerryActions.get(pokemon.turnData);
+  if (action) {
+    return action.moveId === move.id && action.state !== "finished" ? (action.plan?.priorityBoost ?? 0) : 0;
+  }
+  const command = globalScene.currentBattle?.turnCommands[pokemon.getBattlerIndex()];
+  if (
+    !command
+    || command.skip
+    || command.command !== Command.FIGHT
+    || command.move?.move !== move.id
+    || isVirtual(command.move.useMode ?? MoveUseMode.NORMAL)
+  ) {
+    return 0;
+  }
+  return getPriorityBerryPlan(pokemon, move)?.priorityBoost ?? 0;
+}
+
+export function finishPriorityBerryAction(pokemon: Pokemon): void {
+  const action = priorityBerryActions.get(pokemon.turnData);
+  if (action) {
+    action.state = "finished";
+  }
+}
+
+/** Validate and lock consumption; never substitute a different berry after ordering. */
+export function takeReservedPriorityBerry(pokemon: Pokemon, move: Move): PriorityBerryPlan | null {
+  const action = priorityBerryActions.get(pokemon.turnData);
+  if (!action || action.state !== "reserved" || action.moveId !== move.id || !action.plan) {
+    return null;
+  }
+
+  const current = getPriorityBerryPlan(pokemon, move);
+  if (!current || current.item !== action.plan.item) {
+    action.state = "finished";
+    return null;
+  }
+  action.state = "consumed";
+  return action.plan;
+}
+
 export type BerryPredicate = (pokemon: Pokemon) => boolean;
 
 export function getBerryPredicate(berryType: BerryType): BerryPredicate {
+  // These items are handled exclusively by the command-order / MovePhase path.
+  if (TYPE_PRIORITY_BERRIES.has(berryType) || berryType === BerryType.CUSTAP) {
+    return () => false;
+  }
   switch (berryType) {
     case BerryType.SITRUS:
       return (pokemon: Pokemon) => pokemon.getHpRatio() < 0.5;
@@ -138,44 +277,6 @@ export function getBerryPredicate(berryType: BerryType): BerryPredicate {
     case BerryType.TAMATO:
       // ✅ 배틀 시작 직후 바로 발동시키는 즉시형 열매
       return (_p: Pokemon) => true;
-    case BerryType.CHERI:
-    case BerryType.CHESTO:
-    case BerryType.PECHA:
-    case BerryType.RAWST:
-    case BerryType.ASPEAR:
-    case BerryType.ORAN:
-    case BerryType.PERSIM:
-    case BerryType.WEPEAR:
-    case BerryType.BELUE:
-    case BerryType.CORNN:
-    case BerryType.MAGOST:
-    case BerryType.RABUTA:
-    case BerryType.NOMEL:
-    case BerryType.SPELON:
-    case BerryType.PAMTRE:
-    case BerryType.WATMEL:
-    case BerryType.DURIN:
-    case BerryType.PINAP: {
-      // ✅ "이 predicate가 검사 중인 열매" 기준으로 맵핑
-      const mappedType = TYPE_PRIORITY_TYPE_MAP[berryType];
-
-      return (pokemon: Pokemon) => {
-        const cmd = globalScene.currentBattle.turnCommands[pokemon.getBattlerIndex()];
-        if (!cmd || cmd.command !== Command.FIGHT || !cmd.move) {
-          return false;
-        }
-
-        const move = allMoves[cmd.move.move];
-        if (!move) {
-          return false;
-        }
-
-        const ok = move.type === mappedType;
-
-        return ok;
-      };
-    }
-
     case BerryType.RAZZ:
       return (pokemon: Pokemon) => {
         const hpRatioReq = new NumberHolder(0.25);
@@ -443,23 +544,6 @@ export function getBerryEffectFunc(berryType: BerryType): BerryEffectFunc {
         );
         break;
       }
-      case BerryType.CUSTAP:
-        return (pokemon: Pokemon) => {
-          const hpRatioReq = new NumberHolder(0.25);
-          applyAbAttrs("ReduceBerryUseThresholdAbAttr", { pokemon, hpRatioReq });
-
-          if (pokemon.getHpRatio() >= hpRatioReq.value) {
-            return false;
-          }
-
-          const cmd = globalScene.currentBattle.turnCommands[pokemon.getBattlerIndex()];
-          if (!cmd || cmd.command !== Command.FIGHT) {
-            return false;
-          }
-
-          return true;
-        };
-
       // 🧩 타입 선공 열매(18종 + BELUE)
       case BerryType.CHERI:
       case BerryType.CHESTO:

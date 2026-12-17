@@ -13,16 +13,14 @@ import { tmSpecies } from "#balance/tm-species-map";
 import { tmPoolTiers } from "#balance/tms";
 import { getBerryEffectDescription, getBerryName } from "#data/berry";
 import { getDailyEventSeedLuck } from "#data/daily-seed/daily-run";
-import { markData } from "#data/mark";
-import { MarkId } from "#enums/mark-id";
-import { MarkTier } from "#enums/mark-tier";
 import { allMoves, modifierTypes } from "#data/data-lists";
 import { SpeciesFormChangeItemTrigger } from "#data/form-change-triggers";
 import { getNatureName, getNatureStatMultiplier } from "#data/nature";
-import { getPokeballCatchMultiplier, getPokeballName } from "#data/pokeball";
+import { getPokeballEffectDescription, getPokeballName } from "#data/pokeball";
 import { pokemonFormChanges, SpeciesFormChangeCondition } from "#data/pokemon-forms";
 import { getStatusEffectDescriptor } from "#data/status-effect";
 import { TerrainType } from "#data/terrain";
+import { isTrapShopBanned } from "#data/trap/trap-seal-state";
 import { BattlerTagType } from "#enums/battler-tag-type";
 import { BerryType } from "#enums/berry-type";
 import { ChallengeType } from "#enums/challenge-type";
@@ -74,6 +72,8 @@ import {
   CritDamageBoostModifier,
   CriticalCatchChanceBoosterModifier,
   CursedRuinModifier,
+  canGrantEffortPoints,
+  canUseFreshStartMochi,
   DamageMoneyRewardModifier,
   DanceMoveModifier,
   DashMoveModifier,
@@ -92,6 +92,7 @@ import {
   type EnemyPersistentModifier,
   EnemyStatusEffectHealChanceModifier,
   EnemyTurnHealModifier,
+  EV_ITEM_GAIN,
   EvasiveItemModifier,
   EvolutionIncenseModifier,
   EvolutionItemModifier,
@@ -105,6 +106,8 @@ import {
   ExtraTrainerCardModifier,
   FieldEffectModifier,
   FlinchChanceModifier,
+  FRESH_START_MOCHI_CANDY,
+  FreshStartMochiModifier,
   FusePokemonModifier,
   GenericZMoveAccessModifier,
   GigantamaxAccessModifier,
@@ -154,6 +157,7 @@ import {
   PokemonBaseStatFlatModifier,
   PokemonBaseStatTotalModifier,
   PokemonDefensiveStatModifier,
+  PokemonEvBoostModifier,
   PokemonExpBoosterModifier,
   PokemonFormChangeItemModifier,
   PokemonFriendshipBoosterModifier,
@@ -185,6 +189,7 @@ import {
   RegisterAbilityModifier,
   RememberMoveModifier,
   ResetNegativeStatStageModifier,
+  RogueRadarModifier,
   RoomServiceModifier,
   RunSuccessModifier,
   SheerForceItemModifier,
@@ -211,10 +216,10 @@ import {
   SuperEffectiveBoosterModifier,
   SurviveDamageModifier,
   SwitchEffectTransferModifier,
+  SynchroMachineModifier,
   TailMoveModifier,
   TelepathyItemModifier,
   TempCritBoosterModifier,
-  TempExtraModifierModifier,
   TempStatStageBoosterModifier,
   TerastallizeAccessModifier,
   TerastallizeModifier,
@@ -523,10 +528,7 @@ export class AddPokeballModifierType extends ModifierType {
     return i18next.t("modifierType:ModifierType.AddPokeballModifierType.description", {
       modifierCount: this.count,
       pokeballName: getPokeballName(this.pokeballType),
-      catchRate:
-        getPokeballCatchMultiplier(this.pokeballType) > -1
-          ? `${getPokeballCatchMultiplier(this.pokeballType)}x`
-          : "100%",
+      catchRate: getPokeballEffectDescription(this.pokeballType),
       pokeballAmount: `${globalScene.pokeballCounts[this.pokeballType]}`,
     });
   }
@@ -638,7 +640,7 @@ export class PokemonHeldItemModifierType extends PokemonModifierType {
             pokemonName: getPokemonNameWithAffix(pokemon),
           });
         }
-        if (matchingModifier && matchingModifier.stackCount === maxStackCount) {
+        if (matchingModifier && matchingModifier.stackCount >= maxStackCount) {
           return i18next.t("modifierType:ModifierType.PokemonHeldItemModifierType.extra.tooMany", {
             pokemonName: getPokemonNameWithAffix(pokemon),
           });
@@ -1995,16 +1997,41 @@ export class AllPokemonLevelIncrementModifierType extends ModifierType {
   }
 }
 
-export class BaseStatBoosterModifierType
-  extends PokemonHeldItemModifierType
-  implements GeneratedPersistentModifierType
-{
+/** Generic type for stat-specific training consumables. */
+export class PokemonEvBoostModifierType extends PokemonModifierType {
+  constructor(localeKey: string, iconImage: string, stat: PermanentStat, amount: number) {
+    super(
+      localeKey,
+      iconImage,
+      (_type, args) => {
+        const target = args[0] as Pokemon | number | undefined;
+        const pokemonId = typeof target === "number" ? target : target?.id;
+        return typeof pokemonId === "number" && Number.isSafeInteger(pokemonId) && pokemonId !== -1
+          ? new PokemonEvBoostModifier(this, pokemonId, stat, amount)
+          : null;
+      },
+      pokemon =>
+        canGrantEffortPoints(pokemon, stat)
+          ? null
+          : i18next.t("modifierType:ModifierType.PokemonHeldItemModifierType.extra.inoperable", {
+              pokemonName: getPokemonNameWithAffix(pokemon),
+            }),
+    );
+  }
+
+  override getRogueShopPurchaseMode(): RogueShopPurchaseMode {
+    return "SELECT_POKEMON";
+  }
+}
+
+export class BaseStatBoosterModifierType extends PokemonEvBoostModifierType implements GeneratedPersistentModifierType {
   private stat: PermanentStat;
   private key: string;
 
   constructor(stat: PermanentStat) {
     const key = BaseStatBoosterModifierTypeGenerator.items[stat];
-    super("", key, (_type, args) => new BaseStatModifier(this, (args[0] as Pokemon).id, this.stat));
+    super("", key, stat, EV_ITEM_GAIN.VITAMIN);
+    this.id = `BASE_STAT_BOOSTER_${stat}`;
 
     this.stat = stat;
     this.key = key;
@@ -2015,13 +2042,191 @@ export class BaseStatBoosterModifierType
   }
 
   getDescription(): string {
-    return i18next.t("modifierType:ModifierType.BaseStatBoosterModifierType.description", {
-      stat: i18next.t(getStatKey(this.stat)),
+    const stat = i18next.t(getStatKey(this.stat));
+    return i18next.t("modifierType:ModifierType.BaseStatBoosterModifierType.evDescription", {
+      stat,
+      amount: EV_ITEM_GAIN.VITAMIN,
+      defaultValue: i18next.language?.startsWith("ko")
+        ? "{{stat}} 노력치를 {{amount}} 올린다. 사용하면 사라진다."
+        : "Raises {{stat}} effort points by {{amount}}. Consumed on use.",
     });
+  }
+
+  override withIdFromFunc(_func: ModifierTypeFunc): ModifierType {
+    this.id = `BASE_STAT_BOOSTER_${this.stat}`;
+    return this;
+  }
+
+  override withTierFromPool(
+    poolType: ModifierPoolType = ModifierPoolType.PLAYER,
+    party?: PlayerPokemon[],
+    rerollCount = 0,
+  ): ModifierType {
+    const generator = new BaseStatBoosterModifierTypeGenerator()
+      .withIdFromFunc(modifierTypeInitObj.BASE_STAT_BOOSTER)
+      .withTierFromPool(poolType, party, rerollCount);
+    this.setTier(generator.tier);
+    return this;
+  }
+
+  // Retain the existing vitamin listing in the Rogue Center.
+  override isRogueShopCandidate(): boolean {
+    return !this.isRogueShopExcluded();
+  }
+
+  // The daily starter generator still returns held-item records. This wrapper
+  // is only for that legacy caller and converts to EVs instead of equipping.
+  newLegacyStarterModifier(pokemon: Pokemon): BaseStatModifier {
+    return new BaseStatModifier(this, pokemon.id, this.stat, 1);
   }
 
   getPregenArgs(): any[] {
     return [this.stat];
+  }
+}
+
+// These frame names match the supplied items atlas, without the file extension.
+type EvTrainingItemVariant = { icon: string; ko: string; en: string };
+
+const EV_TRAINING_ITEMS = {
+  EV_FEATHER: {
+    gainKey: "FEATHER",
+    tier: ModifierTier.COMMON,
+    variants: {
+      [Stat.HP]: { icon: "health_feather", ko: "체력깃털", en: "Health Feather" },
+      [Stat.ATK]: { icon: "muscle_feather", ko: "근력깃털", en: "Muscle Feather" },
+      [Stat.DEF]: { icon: "resist_feather", ko: "저항깃털", en: "Resist Feather" },
+      [Stat.SPATK]: { icon: "genius_feather", ko: "지력깃털", en: "Genius Feather" },
+      [Stat.SPDEF]: { icon: "clever_feather", ko: "정신깃털", en: "Clever Feather" },
+      [Stat.SPD]: { icon: "swift_feather", ko: "순발깃털", en: "Swift Feather" },
+    } satisfies Record<PermanentStat, EvTrainingItemVariant>,
+  },
+  EV_MOCHI: {
+    gainKey: "MOCHI",
+    tier: ModifierTier.ULTRA,
+    variants: {
+      // The atlas intentionally uses "heath_mochi", not "health_mochi".
+      [Stat.HP]: { icon: "heath_mochi", ko: "체력떡", en: "Health Mochi" },
+      [Stat.ATK]: { icon: "muscle_mochi", ko: "근력떡", en: "Muscle Mochi" },
+      [Stat.DEF]: { icon: "resist_mochi", ko: "저항떡", en: "Resist Mochi" },
+      [Stat.SPATK]: { icon: "genius_mochi", ko: "지력떡", en: "Genius Mochi" },
+      [Stat.SPDEF]: { icon: "clever_mochi", ko: "정신떡", en: "Clever Mochi" },
+      [Stat.SPD]: { icon: "swift_mochi", ko: "순발떡", en: "Swift Mochi" },
+    } satisfies Record<PermanentStat, EvTrainingItemVariant>,
+  },
+  EV_HERBA_MYSTICA: {
+    gainKey: "HERBA_MYSTICA",
+    tier: ModifierTier.ROGUE,
+    variants: {
+      [Stat.HP]: { icon: "sweet_herba_mystica", ko: "비전 달콤스파이스", en: "Sweet Herba Mystica" },
+      [Stat.ATK]: { icon: "spicy_herba_mystica", ko: "비전 매콤스파이스", en: "Spicy Herba Mystica" },
+      [Stat.DEF]: { icon: "salty_herba_mystica", ko: "비전 짭짤스파이스", en: "Salty Herba Mystica" },
+      [Stat.SPATK]: { icon: "sour_herba_mystica", ko: "비전 새콤스파이스", en: "Sour Herba Mystica" },
+      [Stat.SPDEF]: { icon: "bitter_herba_mystica", ko: "비전 씁쓸스파이스", en: "Bitter Herba Mystica" },
+      [Stat.SPD]: { icon: "dry_herba_mystica", ko: "비전 떫떠름스파이스", en: "Dry Herba Mystica" },
+    } satisfies Record<PermanentStat, EvTrainingItemVariant>,
+  },
+} as const;
+
+type EvTrainingItemId = keyof typeof EV_TRAINING_ITEMS;
+
+export class EvTrainingItemModifierType extends PokemonEvBoostModifierType {
+  constructor(
+    private readonly kind: EvTrainingItemId,
+    private readonly stat: PermanentStat,
+  ) {
+    const config = EV_TRAINING_ITEMS[kind];
+    super(`modifierType:ModifierType.${kind}`, config.variants[stat].icon, stat, EV_ITEM_GAIN[config.gainKey]);
+    this.id = `${kind}_${stat}`;
+    this.setTier(config.tier);
+  }
+
+  override get name(): string {
+    const variant = EV_TRAINING_ITEMS[this.kind].variants[this.stat];
+    return i18next.t(`modifierType:ModifierType.${this.kind}.variants.${variant.icon}.name`, {
+      defaultValue: i18next.language?.startsWith("ko") ? variant.ko : variant.en,
+    });
+  }
+
+  override getDescription(): string {
+    return i18next.t(`modifierType:ModifierType.${this.kind}.description`, {
+      stat: i18next.t(getStatKey(this.stat)),
+      amount: EV_ITEM_GAIN[EV_TRAINING_ITEMS[this.kind].gainKey],
+      defaultValue: i18next.language?.startsWith("ko")
+        ? "{{stat}} 노력치를 {{amount}} 올린다. 사용하면 사라진다."
+        : "Raises {{stat}} effort points by {{amount}}. Consumed on use.",
+    });
+  }
+
+  override withIdFromFunc(_func: ModifierTypeFunc): ModifierType {
+    this.id = `${this.kind}_${this.stat}`;
+    return this;
+  }
+
+  override withTierFromPool(
+    _poolType: ModifierPoolType = ModifierPoolType.PLAYER,
+    _party?: PlayerPokemon[],
+    _rerollCount = 0,
+  ): ModifierType {
+    // Each family is assigned to exactly one player reward tier.
+    this.setTier(EV_TRAINING_ITEMS[this.kind].tier);
+    return this;
+  }
+
+  getPregenArgs(): any[] {
+    return [this.stat];
+  }
+}
+
+class EvTrainingItemModifierTypeGenerator extends ModifierTypeGenerator {
+  constructor(kind: EvTrainingItemId) {
+    super((party, pregenArgs) => {
+      // Explicit stored IDs must retain exactly their original stat.
+      if (pregenArgs?.length) {
+        const stat = pregenArgs[0] as PermanentStat;
+        return PERMANENT_STATS.includes(stat) ? new EvTrainingItemModifierType(kind, stat) : null;
+      }
+
+      const eligible = PERMANENT_STATS.filter(
+        stat => party.length === 0 || party.some(pokemon => pokemon.isPlayer() && canGrantEffortPoints(pokemon, stat)),
+      );
+      if (eligible.length === 0) {
+        return null;
+      }
+      return new EvTrainingItemModifierType(kind, eligible[randSeedInt(eligible.length)]);
+    });
+    this.setTier(EV_TRAINING_ITEMS[kind].tier);
+  }
+}
+
+export class FreshStartMochiModifierType extends PokemonModifierType {
+  constructor() {
+    super(
+      "modifierType:ModifierType.FRESH_START_MOCHI",
+      "fresh_start_mochi",
+      (_type, args) => new FreshStartMochiModifier(this, (args[0] as Pokemon).id),
+      pokemon =>
+        canUseFreshStartMochi(pokemon)
+          ? null
+          : i18next.t("modifierType:ModifierType.PokemonHeldItemModifierType.extra.inoperable", {
+              pokemonName: getPokemonNameWithAffix(pokemon),
+            }),
+    );
+  }
+
+  override get name(): string {
+    return i18next.t("modifierType:ModifierType.FRESH_START_MOCHI.name", {
+      defaultValue: i18next.language?.startsWith("ko") ? "순백떡" : "Fresh-Start Mochi",
+    });
+  }
+
+  override getDescription(): string {
+    return i18next.t("modifierType:ModifierType.FRESH_START_MOCHI.description", {
+      count: FRESH_START_MOCHI_CANDY,
+      defaultValue: i18next.language?.startsWith("ko")
+        ? "모든 노력치를 초기화하고 해당 계열의 사탕 {{count}}개를 얻는다. 개체값은 유지된다."
+        : "Resets all effort points and grants {{count}} species candies. IVs are retained.",
+    });
   }
 }
 
@@ -2520,12 +2725,18 @@ class BaseStatBoosterModifierTypeGenerator extends ModifierTypeGenerator {
   };
 
   constructor() {
-    super((_party: Pokemon[], pregenArgs?: any[]) => {
-      if (pregenArgs) {
-        return new BaseStatBoosterModifierType(pregenArgs[0]);
+    super((_party: readonly Pokemon[], pregenArgs?: any[]) => {
+      if (pregenArgs?.length) {
+        const stat = pregenArgs[0] as PermanentStat;
+        return PERMANENT_STATS.includes(stat) ? new BaseStatBoosterModifierType(stat) : null;
       }
-      const randStat: PermanentStat = randSeedInt(Stat.SPD + 1);
-      return new BaseStatBoosterModifierType(randStat);
+      const eligible = PERMANENT_STATS.filter(
+        stat => _party.length === 0 || _party.some(pokemon => canGrantEffortPoints(pokemon, stat)),
+      );
+      if (eligible.length === 0) {
+        return null;
+      }
+      return new BaseStatBoosterModifierType(eligible[randSeedInt(eligible.length)]);
     });
   }
 }
@@ -3812,7 +4023,10 @@ export type GeneratorModifierOverride = {
       type?: TempBattleStat;
     }
   | {
-      name: keyof Pick<typeof modifierTypeInitObj, "BASE_STAT_BOOSTER">;
+      name: keyof Pick<
+        typeof modifierTypeInitObj,
+        "BASE_STAT_BOOSTER" | "EV_FEATHER" | "EV_MOCHI" | "EV_HERBA_MYSTICA"
+      >;
       type?: Stat;
     }
   | {
@@ -3890,6 +4104,40 @@ const modifierTypeInitObj = Object.freeze({
   ROGUE_BALL: () => new AddPokeballModifierType("rb", PokeballType.ROGUE_BALL, 5),
   QUICK_BALL: () => new AddPokeballModifierType("qb", PokeballType.QUICK_BALL, 5),
   MASTER_BALL: () => new AddPokeballModifierType("mb", PokeballType.MASTER_BALL, 5),
+  LUXURY_BALL: () => new AddPokeballModifierType("luxury_ball", PokeballType.LUXURY_BALL, 5),
+  DUSK_BALL: () => new AddPokeballModifierType("dusk_ball", PokeballType.DUSK_BALL, 5),
+  SAFARI_BALL: () => new AddPokeballModifierType("safari_ball", PokeballType.SAFARI_BALL, 5),
+  SPORT_BALL: () => new AddPokeballModifierType("sport_ball", PokeballType.SPORT_BALL, 5),
+  LEVEL_BALL: () => new AddPokeballModifierType("level_ball", PokeballType.LEVEL_BALL, 5),
+  FRIEND_BALL: () => new AddPokeballModifierType("friend_ball", PokeballType.FRIEND_BALL, 5),
+  LURE_BALL: () => new AddPokeballModifierType("lure_ball", PokeballType.LURE_BALL, 5),
+  MOON_BALL: () => new AddPokeballModifierType("moon_ball", PokeballType.MOON_BALL, 5),
+  LOVE_BALL: () => new AddPokeballModifierType("love_ball", PokeballType.LOVE_BALL, 5),
+  FAST_BALL: () => new AddPokeballModifierType("fast_ball", PokeballType.FAST_BALL, 5),
+  HEAVY_BALL: () => new AddPokeballModifierType("heavy_ball", PokeballType.HEAVY_BALL, 5),
+  PREMIER_BALL: () => new AddPokeballModifierType("premier_ball", PokeballType.PREMIER_BALL, 5),
+  NET_BALL: () => new AddPokeballModifierType("net_ball", PokeballType.NET_BALL, 5),
+  DIVE_BALL: () => new AddPokeballModifierType("dive_ball", PokeballType.DIVE_BALL, 5),
+  NEST_BALL: () => new AddPokeballModifierType("nest_ball", PokeballType.NEST_BALL, 5),
+  TIMER_BALL: () => new AddPokeballModifierType("timer_ball", PokeballType.TIMER_BALL, 5),
+  REPEAT_BALL: () => new AddPokeballModifierType("repeat_ball", PokeballType.REPEAT_BALL, 5),
+  CHERISH_BALL: () => new AddPokeballModifierType("cherish_ball", PokeballType.CHERISH_BALL, 5),
+  HEAL_BALL: () => new AddPokeballModifierType("heal_ball", PokeballType.HEAL_BALL, 5),
+  PARK_BALL: () => new AddPokeballModifierType("park_ball", PokeballType.PARK_BALL, 5),
+  DREAM_BALL: () => new AddPokeballModifierType("dream_ball", PokeballType.DREAM_BALL, 5),
+  BEAST_BALL: () => new AddPokeballModifierType("beast_ball", PokeballType.BEAST_BALL, 5),
+  STRANGE_BALL: () => new AddPokeballModifierType("strange_ball", PokeballType.STRANGE_BALL, 5),
+  ANTIQUE_BALL: () => new AddPokeballModifierType("antique_ball", PokeballType.ANTIQUE_BALL, 5),
+  BLIZZARD_BALL: () => new AddPokeballModifierType("blizzard_ball", PokeballType.BLIZZARD_BALL, 5),
+  ULTRA_ANTIQUE_BALL: () => new AddPokeballModifierType("ultra_antique_ball", PokeballType.ULTRA_ANTIQUE_BALL, 5),
+  STONE_BALL: () => new AddPokeballModifierType("stone_ball", PokeballType.STONE_BALL, 5),
+  SKY_BALL: () => new AddPokeballModifierType("sky_ball", PokeballType.SKY_BALL, 5),
+  POWER_BALL: () => new AddPokeballModifierType("power_ball", PokeballType.POWER_BALL, 5),
+  ORIGIN_BALL: () => new AddPokeballModifierType("origin_ball", PokeballType.ORIGIN_BALL, 5),
+  MEGA_BALL: () => new AddPokeballModifierType("mega_ball", PokeballType.MEGA_BALL, 5),
+  FEATHER_BALL: () => new AddPokeballModifierType("feather_ball", PokeballType.FEATHER_BALL, 5),
+  HARD_BALL: () => new AddPokeballModifierType("stone_ball", PokeballType.HARD_BALL, 5),
+  GS_BALL: () => new AddPokeballModifierType("gs_ball", PokeballType.GS_BALL, 5),
 
   RARE_CANDY: () => new PokemonLevelIncrementModifierType("modifierType:ModifierType.RARE_CANDY", "rare_candy"),
   RARER_CANDY: () => new AllPokemonLevelIncrementModifierType("modifierType:ModifierType.RARER_CANDY", "rarer_candy"),
@@ -4230,6 +4478,10 @@ const modifierTypeInitObj = Object.freeze({
     })("modifierType:ModifierType.DIRE_HIT", "dire_hit", (type, _args) => new TempCritBoosterModifier(type, 5)),
 
   BASE_STAT_BOOSTER: () => new BaseStatBoosterModifierTypeGenerator(),
+  EV_FEATHER: () => new EvTrainingItemModifierTypeGenerator("EV_FEATHER"),
+  EV_MOCHI: () => new EvTrainingItemModifierTypeGenerator("EV_MOCHI"),
+  EV_HERBA_MYSTICA: () => new EvTrainingItemModifierTypeGenerator("EV_HERBA_MYSTICA"),
+  FRESH_START_MOCHI: () => new FreshStartMochiModifierType(),
 
   ATTACK_TYPE_BOOSTER: () => new AttackTypeBoosterModifierTypeGenerator(),
 
@@ -4370,6 +4622,7 @@ const modifierTypeInitObj = Object.freeze({
       "modifierType:ModifierType.EXP_BALANCE",
       "exp_balance",
       (type, _args) => new ExpBalanceModifier(type),
+      "trainer",
     ),
 
   OVAL_CHARM: () =>
@@ -4529,6 +4782,7 @@ const modifierTypeInitObj = Object.freeze({
       "modifierType:ModifierType.AMULET_COIN",
       "amulet_coin",
       (type, _args) => new MoneyMultiplierModifier(type),
+      "trainer",
     ),
   GOLDEN_PUNCH: () =>
     new PokemonHeldItemModifierType(
@@ -4578,6 +4832,7 @@ const modifierTypeInitObj = Object.freeze({
       "modifierType:ModifierType.CANDY_JAR",
       "candy_jar",
       (type, _args) => new LevelIncrementBoosterModifier(type),
+      "trainer",
     ),
 
   BERRY_POUCH: () =>
@@ -5045,7 +5300,7 @@ const modifierTypeInitObj = Object.freeze({
     new PokemonHeldItemModifierType(
       "modifierType:ModifierType.SIMPLE_BAND",
       "green_scarf",
-      (type, args) => new StatStageChangeBoostModifier(type, (args[0] as Pokemon).id, 2),
+      (type, args) => new StatStageChangeBoostModifier(type, (args[0] as Pokemon).id),
     ),
 
   UNNERVE_INCENSE: () =>
@@ -5215,6 +5470,27 @@ const modifierTypeInitObj = Object.freeze({
       "trainer",
     ),
 
+  ROGUE_RADAR: () => {
+    const type = new PersistentModifierType(
+      "modifierType:ModifierType.ROGUE_RADAR",
+      "rogue_radar",
+      (type, _args) => new RogueRadarModifier(type),
+      "trainer",
+    );
+    type.setTier(ModifierTier.ULTRA);
+    return type;
+  },
+  SYNCHRO_MACHINE: () => {
+    const type = new PersistentModifierType(
+      "modifierType:ModifierType.SYNCHRO_MACHINE",
+      "synchro_machine",
+      (type, _args) => new SynchroMachineModifier(type),
+      "trainer",
+    );
+    type.setTier(ModifierTier.GREAT);
+    return type;
+  },
+
   IV_SCANNER: () =>
     new ModifierType(
       "modifierType:ModifierType.IV_SCANNER",
@@ -5238,7 +5514,7 @@ const modifierTypeInitObj = Object.freeze({
       "modifierType:ModifierType.GOLDEN_POKEBALL",
       "pb_gold",
       (type, _args) => new ExtraModifierModifier(type),
-      undefined,
+      "trainer",
       "se/pb_bounce_1",
     ),
   SILVER_POKEBALL: () => new SilverCardBallModifierType(),
@@ -5529,6 +5805,24 @@ export function getModifierTypeFuncById(id: string): ModifierTypeFunc {
     return modifierTypeInitObj[id];
   }
 
+  if (typeof id === "string") {
+    const training = /^(EV_FEATHER|EV_MOCHI|EV_HERBA_MYSTICA)_(\d+)$/.exec(id);
+    if (training && PERMANENT_STATS.includes(Number(training[2]) as PermanentStat)) {
+      const kind = training[1] as EvTrainingItemId;
+      const stat = Number(training[2]) as PermanentStat;
+      // Unlike a random generator, a specific ID always recreates the same item.
+      return () => new EvTrainingItemModifierType(kind, stat).withTierFromPool();
+    }
+  }
+
+  if (typeof id === "string") {
+    const vitamin = /^BASE_STAT_BOOSTER_(\d+)$/.exec(id);
+    if (vitamin && PERMANENT_STATS.includes(Number(vitamin[1]) as PermanentStat)) {
+      const stat = Number(vitamin[1]) as PermanentStat;
+      return () => new BaseStatBoosterModifierType(stat).withTierFromPool();
+    }
+  }
+
   if (typeof id === "string" && /^TYPE_SPECIFIC_MOVE_BOOSTER_\d+$/.test(id)) {
     return modifierTypeInitObj.TYPE_SPECIFIC_MOVE_BOOSTER;
   }
@@ -5688,6 +5982,9 @@ export function overridePlayerModifierTypeOptions(options: ModifierTypeOption[],
 }
 
 export function getPlayerShopModifierTypeOptionsForWave(waveIndex: number, baseCost: number): ModifierTypeOption[] {
+  if (isTrapShopBanned()) {
+    return [];
+  }
   if (!(waveIndex % 10)) {
     return [];
   }
@@ -5810,8 +6107,9 @@ export function getEnemyModifierTypesForWave(
     .map(
       () =>
         getNewModifierTypeOption(party, poolType, undefined, upgradeChance && !randSeedInt(upgradeChance) ? 1 : 0)
-          ?.type as PokemonHeldItemModifierType,
-    );
+          ?.type,
+    )
+    .filter((type): type is PokemonHeldItemModifierType => type instanceof PokemonHeldItemModifierType);
   if (!(waveIndex % 1000)) {
     ret.push(getModifierType(modifierTypeInitObj.MINI_BLACK_HOLE) as PokemonHeldItemModifierType);
   }
@@ -5882,9 +6180,13 @@ export function getDailyRunStarterModifiers(party: PlayerPokemon[]): PokemonHeld
         }
       }
 
-      const modifier = getNewModifierTypeOption(party, ModifierPoolType.DAILY_STARTER, tier)?.type?.newModifier(
-        p,
-      ) as PokemonHeldItemModifier;
+      const type = getNewModifierTypeOption(party, ModifierPoolType.DAILY_STARTER, tier)?.type;
+      const modifier =
+        type instanceof BaseStatBoosterModifierType
+          ? type.newLegacyStarterModifier(p)
+          : type instanceof PokemonHeldItemModifierType
+            ? type.newModifier(p)
+            : null;
 
       if (modifier) {
         ret.push(modifier);
@@ -5956,7 +6258,7 @@ function getNewModifierTypeOption(
     const markLuck = player ? Math.min(30, Math.max(0, getPartyMarkLuckValue(party))) : 0;
     const commonCutoff = 255 + markLuck * 6;
     const greatCutoff = 60 + markLuck * 2;
-    const ultraCutoff = 12 + Math.floor(markLuck * 7 / 10);
+    const ultraCutoff = 12 + Math.floor((markLuck * 7) / 10);
     const masterCutoff = Math.floor(markLuck / 8);
 
     if (tierValue > commonCutoff) {
@@ -6043,6 +6345,33 @@ export function getDefaultModifierTypeForTier(tier: ModifierTier): ModifierType 
 }
 
 export function getModifierTypeById(typeId: any): ModifierType | null {
+  // These trainer items can also be restored/loaded before reward pool registration.
+  if (typeId === "ROGUE_RADAR" || typeId === "SYNCHRO_MACHINE") {
+    return modifierTypeInitObj[typeId]().withIdFromFunc(modifierTypeInitObj[typeId]);
+  }
+  if (typeof typeId === "string") {
+    const training = /^(EV_FEATHER|EV_MOCHI|EV_HERBA_MYSTICA)_(\d+)$/.exec(typeId);
+    if (training) {
+      const stat = Number(training[2]) as PermanentStat;
+      if (!PERMANENT_STATS.includes(stat)) {
+        return null;
+      }
+      return new EvTrainingItemModifierType(training[1] as EvTrainingItemId, stat).withTierFromPool();
+    }
+
+    const match = /^BASE_STAT_BOOSTER_(\d+)$/.exec(typeId);
+    if (match) {
+      const stat = Number(match[1]) as PermanentStat;
+      if (!PERMANENT_STATS.includes(stat)) {
+        return null;
+      }
+      const generator = modifierTypeInitObj
+        .BASE_STAT_BOOSTER()
+        .withIdFromFunc(modifierTypeInitObj.BASE_STAT_BOOSTER)
+        .withTierFromPool() as ModifierTypeGenerator;
+      return generator.generateType([], [stat]);
+    }
+  }
   const pool = getModifierPoolForType(ModifierPoolType.PLAYER);
 
   for (const tier of Object.values(ModifierTier)) {
@@ -6121,31 +6450,14 @@ export function getPartyLuckValue(party: readonly Pokemon[]): number {
   return Math.min(timedEventManager.getEventLuckBoost() + luck, 14);
 }
 
-/** Raw mark luck used by trainer-card rolls (do not clamp to shiny luck). */
-const MARK_LUCK_POINTS: Partial<Record<MarkTier, number>> = {
-  [MarkTier.COMMON]: 1,
-  [MarkTier.RARE]: 2,
-  [MarkTier.ROGUE]: 3,
-  [MarkTier.EPIC]: 4,
-  [MarkTier.LEGENDARY]: 5,
-  [MarkTier.SPECIAL]: 4,
-};
-
+/** Sum independent component scores; preserve the existing raw total and consumer-specific caps. */
 export function getPartyMarkLuckValue(party: readonly Pokemon[]): number {
-  return party.reduce((total, pokemon) => {
-    const marked = pokemon as Pokemon & { mark?: MarkId; markId?: MarkId };
-    const id = marked.mark ?? marked.markId;
-    if (id == null || id === MarkId.NONE || id === MarkId.MYSTERY) {
-      return total;
-    }
-    const tier = markData[id]?.tier;
-    return total + (tier == null ? 0 : (MARK_LUCK_POINTS[tier] ?? 0));
-  }, 0);
+  return party.reduce((total, pokemon) => total + pokemon.getMarkLuck(), 0);
 }
 
 /** 0–30 raw mark points mapped to the same 0–14 grade scale as shiny luck. */
 export function getMarkLuckDisplayValue(markLuck: number): number {
-  return Phaser.Math.Clamp(Math.floor(markLuck * 14 / 30), 0, 14);
+  return Phaser.Math.Clamp(Math.floor((markLuck * 14) / 30), 0, 14);
 }
 
 export function getLuckString(luckValue: number): string {

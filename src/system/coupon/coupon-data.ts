@@ -193,4 +193,141 @@ export const coupons: Record<string, CouponData> = {
       { type: "STORAGE_ITEM", itemId: "MARK_CHARM", amount: 2 },
     ],
   },
+
+  /** 2026 겨울 감사제 신규 쿠폰 12종 (KST) */
+  WINTER2026: {
+    code: "WINTER2026",
+    name: "2026 겨울 감사제",
+    startAt: "2026-12-17T00:00:00+09:00",
+    endAt: "2027-01-10T23:59:59+09:00",
+    rewards: [
+      { type: "STORAGE_ITEM", itemId: "GOLDEN_EXP_CHARM", amount: 5 },
+      { type: "ROGUE_POINTS", amount: 5000 },
+      { type: "BANK_GOLD", amount: 10000 },
+    ],
+  },
+
+  CHRISTMAS2026: {
+    code: "CHRISTMAS2026",
+    name: "2026 크리스마스 기념",
+    startAt: "2026-12-17T00:00:00+09:00",
+    endAt: "2027-01-10T23:59:59+09:00",
+    rewards: [
+      { type: "STORAGE_ITEM", itemId: "GOLDEN_EGG", amount: 10 },
+      { type: "ROGUE_POINTS", amount: 10000 },
+      { type: "BANK_GOLD", amount: 20000 },
+    ],
+  },
+
+  YEAREND2026: {
+    code: "YEAREND2026",
+    name: "2026 연말 감사",
+    startAt: "2026-12-17T00:00:00+09:00",
+    endAt: "2027-01-10T23:59:59+09:00",
+    rewards: [
+      { type: "STORAGE_ITEM", itemId: "LUCKY_EGG", amount: 5 },
+      { type: "ROGUE_POINTS", amount: 10000 },
+      { type: "BANK_GOLD", amount: 20000 },
+    ],
+  },
+
+  HAPPYNEWYEAR2027: {
+    code: "HAPPYNEWYEAR2027",
+    name: "2027 새해 맞이",
+    startAt: "2026-12-17T00:00:00+09:00",
+    endAt: "2027-01-10T23:59:59+09:00",
+    rewards: [
+      { type: "STORAGE_ITEM", itemId: "GOLDEN_EGG", amount: 5 },
+      { type: "ROGUE_POINTS", amount: 10000 },
+      { type: "BANK_GOLD", amount: 20000 },
+    ],
+  },
+
+  GENESIS2026: {
+    code: "GENESIS2026",
+    name: "제네시스 공개 기념",
+    startAt: "2026-12-17T00:00:00+09:00",
+    endAt: "2027-01-10T23:59:59+09:00",
+    rewards: [
+      { type: "STORAGE_ITEM", itemId: "GOLDEN_EXP_CHARM", amount: 10 },
+      { type: "ROGUE_POINTS", amount: 10000 },
+      { type: "BANK_GOLD", amount: 20000 },
+    ],
+  },
+
+  BIGUPDATE2026: {
+    code: "BIGUPDATE2026",
+    name: "히든 에픽 대형 업데이트 기념",
+    startAt: "2026-12-17T00:00:00+09:00",
+    endAt: "2027-01-10T23:59:59+09:00",
+    rewards: [
+      { type: "STORAGE_ITEM", itemId: "GOLDEN_EXP_CHARM", amount: 5 },
+      { type: "ROGUE_POINTS", amount: 5000 },
+      { type: "BANK_GOLD", amount: 10000 },
+    ],
+  },
+
+  WAITTHANKS2026: {
+    code: "WAITTHANKS2026",
+    name: "업데이트를 기다려주신 대원님께",
+    startAt: "2026-12-17T00:00:00+09:00",
+    endAt: "2027-01-10T23:59:59+09:00",
+    rewards: [
+      { type: "STORAGE_ITEM", itemId: "GOLDEN_EGG", amount: 5 },
+      { type: "STORAGE_ITEM", itemId: "SHINY_CHARM", amount: 5 },
+      { type: "STORAGE_ITEM", itemId: "MARK_CHARM", amount: 5 },
+      { type: "ROGUE_POINTS", amount: 10000 },
+      { type: "BANK_GOLD", amount: 20000 },
+    ],
+  },
+
+  EXPLORERS2026: {
+    code: "EXPLORERS2026",
+    name: "탐사대원 감사 쿠폰",
+    startAt: "2026-12-17T00:00:00+09:00",
+    endAt: "2027-01-10T23:59:59+09:00",
+    rewards: [
+      { type: "STORAGE_ITEM", itemId: "LUCKY_EGG", amount: 5 },
+      { type: "ROGUE_POINTS", amount: 5000 },
+      { type: "BANK_GOLD", amount: 10000 },
+    ],
+  },
+
+  SHINYFEST2026: {
+    code: "SHINYFEST2026",
+    name: "이로치 탐사 축제",
+    startAt: "2026-12-17T00:00:00+09:00",
+    endAt: "2027-01-10T23:59:59+09:00",
+    rewards: [{ type: "STORAGE_ITEM", itemId: "SHINY_CHARM", amount: 15 }],
+  },
+
+  MARKFEST2026: {
+    code: "MARKFEST2026",
+    name: "증표 탐사 축제",
+    startAt: "2026-12-17T00:00:00+09:00",
+    endAt: "2027-01-10T23:59:59+09:00",
+    rewards: [{ type: "STORAGE_ITEM", itemId: "MARK_CHARM", amount: 15 }],
+  },
+
+  HATCHFEST2026: {
+    code: "HATCHFEST2026",
+    name: "알 부화 축제",
+    startAt: "2026-12-17T00:00:00+09:00",
+    endAt: "2027-01-10T23:59:59+09:00",
+    rewards: [
+      { type: "STORAGE_ITEM", itemId: "GOLDEN_EGG", amount: 10 },
+      { type: "STORAGE_ITEM", itemId: "LUCKY_EGG", amount: 10 },
+    ],
+  },
+
+  TRAINING2026: {
+    code: "TRAINING2026",
+    name: "포켓몬 육성 지원",
+    startAt: "2026-12-17T00:00:00+09:00",
+    endAt: "2027-01-10T23:59:59+09:00",
+    rewards: [
+      { type: "STORAGE_ITEM", itemId: "GOLDEN_EXP_CHARM", amount: 20 },
+      { type: "STORAGE_ITEM", itemId: "LUCKY_EGG", amount: 10 },
+    ],
+  },
 };

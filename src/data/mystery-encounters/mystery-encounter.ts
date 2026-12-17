@@ -15,8 +15,8 @@ import type { PlayerPokemon, Pokemon } from "#field/pokemon";
 import type { PokemonMove } from "#moves/pokemon-move";
 import type { EnemyPartyConfig } from "#mystery-encounters/encounter-phase-utils";
 import type { MysteryEncounterDialogue, OptionTextDisplay } from "#mystery-encounters/mystery-encounter-dialogue";
-import type { MysteryEncounterOption, OptionPhaseCallback } from "#mystery-encounters/mystery-encounter-option";
-import { MysteryEncounterOptionBuilder } from "#mystery-encounters/mystery-encounter-option";
+import type { OptionPhaseCallback } from "#mystery-encounters/mystery-encounter-option";
+import { MysteryEncounterOption, MysteryEncounterOptionBuilder } from "#mystery-encounters/mystery-encounter-option";
 import {
   EncounterPokemonRequirement,
   EncounterSceneRequirement,
@@ -35,6 +35,20 @@ export interface EncounterStartOfBattleEffect {
   targets: BattlerIndex[];
   move: PokemonMove;
   useMode: MoveUseMode; // TODO: This should always be ignore PP...
+}
+
+/** Copy mutable configuration containers, retaining callbacks and engine/class instances. */
+function cloneEncounterConfig<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map(entry => cloneEncounterConfig(entry)) as T;
+  }
+  if (value && typeof value === "object") {
+    const proto = Object.getPrototypeOf(value);
+    if (proto === Object.prototype || proto === null) {
+      return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, cloneEncounterConfig(entry)])) as T;
+    }
+  }
+  return value;
 }
 
 const DEFAULT_MAX_ALLOWED_ENCOUNTERS = 2;
@@ -281,15 +295,30 @@ export class MysteryEncounter implements IMysteryEncounter {
     }
     this.encounterTier = this.encounterTier ?? MysteryEncounterTier.COMMON;
     this.localizationKey = this.localizationKey ?? "";
-    this.dialogue = this.dialogue ?? {};
-    this.spriteConfigs = this.spriteConfigs ? [...this.spriteConfigs] : [];
+    this.dialogue = cloneEncounterConfig({ ...(this.dialogue ?? {}) });
+    this.spriteConfigs = (this.spriteConfigs ?? []).map(config => cloneEncounterConfig({ ...config }));
+    if (this.options) {
+      this.options = this.options.map(option => {
+        const copy = new MysteryEncounterOption(option);
+        copy.dialogue = cloneEncounterConfig(option.dialogue);
+        copy.requirements = [...option.requirements];
+        copy.primaryPokemonRequirements = [...option.primaryPokemonRequirements];
+        copy.secondaryPokemonRequirements = [...option.secondaryPokemonRequirements];
+        copy.primaryPokemon = undefined;
+        copy.secondaryPokemon = undefined;
+        return copy;
+      }) as typeof this.options;
+    }
     // Default max is 1 for ROGUE encounters, 2 for others
     this.maxAllowedEncounters =
-      (this.maxAllowedEncounters ?? this.encounterTier === MysteryEncounterTier.ROGUE)
+      this.maxAllowedEncounters
+      ?? (this.encounterTier === MysteryEncounterTier.ROGUE
         ? DEFAULT_MAX_ALLOWED_ROGUE_ENCOUNTERS
-        : DEFAULT_MAX_ALLOWED_ENCOUNTERS;
+        : DEFAULT_MAX_ALLOWED_ENCOUNTERS);
     this.encounterMode = MysteryEncounterMode.DEFAULT;
-    this.requirements = this.requirements ? this.requirements : [];
+    this.requirements = [...(this.requirements ?? [])];
+    this.primaryPokemonRequirements = [...(this.primaryPokemonRequirements ?? [])];
+    this.secondaryPokemonRequirements = [...(this.secondaryPokemonRequirements ?? [])];
     this.hideBattleIntroMessage = this.hideBattleIntroMessage ?? false;
     this.autoHideIntroVisuals = this.autoHideIntroVisuals ?? true;
     this.enterIntroVisualsFromRight = this.enterIntroVisualsFromRight ?? false;
@@ -302,6 +331,10 @@ export class MysteryEncounter implements IMysteryEncounter {
     this.enemyPartyConfigs = [];
     this.startOfBattleEffects = [];
     this.introVisuals = undefined;
+    this.primaryPokemon = undefined;
+    this.secondaryPokemon = undefined;
+    this.selectedOption = undefined;
+    this.seedOffset = undefined;
     this.misc = null;
     this.expMultiplier = 1;
     this.loadAssets = [];

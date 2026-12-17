@@ -53,6 +53,19 @@ export const mysteryMonsterLevelMoves: Partial<
     [1, MoveId.NIGHT_SLASH],
     [1, MoveId.SHADOW_BALL],
   ],
+  // 제네시스: 전용기 확정 전 임시 기배.
+  [MysteryMonsterId.MYSTERIUS]: [
+    [1, MoveId.PSYCHIC],
+    [1, MoveId.SHADOW_BALL],
+    [1, MoveId.DARK_PULSE],
+    [1, MoveId.NASTY_PLOT],
+  ],
+  [MysteryMonsterId.MEW20]: [
+    [1, MoveId.PSYSTRIKE],
+    [1, MoveId.AURA_SPHERE],
+    [1, MoveId.FLASH_CANNON],
+    [1, MoveId.RECOVER],
+  ],
   [MysteryMonsterId.DEMONSTERY]: [
     [1, MoveId.NASTY_PLOT],
     [1, MoveId.PSYCHIC],

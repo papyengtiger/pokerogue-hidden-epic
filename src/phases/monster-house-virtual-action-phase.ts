@@ -109,7 +109,7 @@ export class MonsterHouseVirtualActionPhase extends FieldPhase {
      */
     const activeFieldEnemyCount = globalScene
       .getEnemyField()
-      .filter(pokemon => !!pokemon && pokemon.isActive() && !pokemon.isFainted()).length;
+      .filter(pokemon => !!pokemon && pokemon.isActive(true) && !pokemon.isFainted()).length;
 
     const virtualAttackerLimit = Math.max(0, maxAttackers - activeFieldEnemyCount);
 
@@ -125,17 +125,9 @@ export class MonsterHouseVirtualActionPhase extends FieldPhase {
        * 우두머리가 아직 해금되지 않았다면
        * 가상 공격자로도 나오지 못하게 한다.
        */
-      .filter(pokemon => !monsterHouseManager.isBossPokemon(pokemon) || monsterHouseManager.isBossReleased());
+      .filter(pokemon => !monsterHouseManager.isBossPokemon(pokemon));
 
-    /*
-     * 우두머리가 해금됐고 대기 중이라면
-     * 이번 턴 공격자에 우선 포함한다.
-     */
-    const releasedBoss = monsterHouseManager.isBossReleased()
-      ? candidates.find(pokemon => monsterHouseManager.isBossPokemon(pokemon))
-      : undefined;
-
-    const otherCandidates = candidates.filter(pokemon => pokemon.id !== releasedBoss?.id);
+    const otherCandidates = candidates;
 
     /*
      * seeded Fisher-Yates shuffle.
@@ -148,10 +140,7 @@ export class MonsterHouseVirtualActionPhase extends FieldPhase {
       [otherCandidates[i], otherCandidates[j]] = [otherCandidates[j], otherCandidates[i]];
     }
 
-    const selectedAttackers = [...(releasedBoss ? [releasedBoss] : []), ...otherCandidates].slice(
-      0,
-      virtualAttackerLimit,
-    );
+    const selectedAttackers = otherCandidates.slice(0, virtualAttackerLimit);
 
     console.log("[MONSTER_HOUSE_ATTACKERS_SELECTED]", {
       rank: monsterHouseManager.getRank(),
@@ -179,7 +168,7 @@ export class MonsterHouseVirtualActionPhase extends FieldPhase {
    * Phase가 예약된 뒤 상황이 변했을 수 있으므로 실행 직전에 재검증한다.
    */
   private canAct(pokemon: EnemyPokemon): boolean {
-    if (pokemon.isFainted() || pokemon.isOnField()) {
+    if (pokemon.isFainted() || pokemon.isOnField() || monsterHouseManager.isBossPokemon(pokemon)) {
       return false;
     }
 

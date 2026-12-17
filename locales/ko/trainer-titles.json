@@ -20,7 +20,6 @@
   "skullBoss": "스컬단 보스",
   "macroBoss": "매크로코스모스 사장",
   "starBoss": "스타단 보스",
-
   "rocketAdmin": "로켓단 간부",
   "rocketAdminFemale": "로켓단 간부",
   "magmaAdmin": "마그마단 간부",
@@ -37,6 +36,11 @@
   "skullAdmin": "스컬단 간부",
   "macroAdmin": "매크로코스모스 간부",
   "starAdmin": "스타단 군단 보스",
-
-  "theWinstrates": "연승가족"
+  "theWinstrates": "연승가족",
+  "trialCaptain": "캡틴",
+  "islandKahuna": "섬의 왕",
+  "islandKahunaFemale": "섬의 여왕",
+  "chiefTrainer": "치프 트레이너",
+  "chiefChampion": "치프 챔피언",
+  "royalTrainer": "로열 트레이너"
 }

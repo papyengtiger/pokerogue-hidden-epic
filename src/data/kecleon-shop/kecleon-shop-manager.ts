@@ -1,4 +1,6 @@
 import { globalScene } from "#app/global-scene";
+import { capGenesisSideEventEnd, isGenesisStoryWave } from "#data/genesis/genesis-battles";
+import { capTheOtherLeagueEventEnd, isTheOtherLeagueWave } from "#data/theother/theother-league-waves";
 import { ClassicFixedBossWaves } from "#enums/fixed-boss-waves";
 import { GameModes } from "#enums/game-modes";
 import { ModifierPoolType } from "#enums/modifier-pool-type";
@@ -42,7 +44,7 @@ export interface KecleonPlacedItem {
 
 const DEFAULT_CONFIG: KecleonShopConfig = {
   minWave: 51,
-  spawnChancePercent: 15,
+  spawnChancePercent: 5,
   minItemCount: 5,
   maxItemCount: 25,
   slotCount: 25,
@@ -97,11 +99,44 @@ const CLASSIC_KECLEON_BLOCKED_WAVES = new Set<number>([
 // fixed-battle-configs.ts에 숫자로 정의된 월간 사천왕/챔피언 층입니다.
 const MONTHLY_KECLEON_BLOCKED_WAVES = new Set<number>([192, 194, 196, 198, 199]);
 
+/** Optional history fields keep old session saves compatible. */
+type SideEventShopSaveData = KecleonShopSaveData & {
+  lastShopWave?: number;
+  lastMonsterHouseWave?: number;
+};
+
 export class KecleonShopManager {
   private readonly config: KecleonShopConfig;
   private shopOptions: ModifierTypeOption[] = [];
   private generatedWave = -1;
   private lastShopWave = -1;
+  private lastMonsterHouseWave = -1;
+
+  private isRecentEvent(lastWave: number, wave: number): boolean {
+    return lastWave > 0 && (wave === lastWave || wave === lastWave + 1);
+  }
+
+  /** The same or next floor cannot generate another special encounter. */
+  public isMonsterHouseSpawnBlocked(wave: number): boolean {
+    return (
+      this.isRecentEvent(this.lastShopWave, wave)
+      || this.isRecentEvent(this.lastMonsterHouseWave, wave)
+      || this.isTheftChaseWave(wave)
+    );
+  }
+
+  public recordMonsterHouseSpawn(wave: number): void {
+    if (Number.isInteger(wave) && wave > 0) {
+      this.lastMonsterHouseWave = wave;
+    }
+  }
+
+  private isShopSpacingBlocked(wave: number, allowSameShop = false): boolean {
+    return (
+      this.isRecentEvent(this.lastMonsterHouseWave, wave)
+      || (this.isRecentEvent(this.lastShopWave, wave) && (!allowSameShop || wave !== this.lastShopWave))
+    );
+  }
 
   private paymentDue = 0;
   private takenItemIndexes = new Set<number>();
@@ -134,6 +169,10 @@ export class KecleonShopManager {
     this.theftBattleActive = true;
     this.theftStartWave = startWave;
     this.theftEndWave = this.calculateTheftChaseEndWave(startWave);
+    if (this.theftEndWave < startWave) {
+      this.finishTheftChase();
+      return;
+    }
 
     console.log("[KECLEON_THEFT_CHASE_STARTED]", {
       startWave: this.theftStartWave,
@@ -142,6 +181,12 @@ export class KecleonShopManager {
   }
 
   public isTheftChaseWave(wave: number): boolean {
+    if (globalScene.gameMode.modeId === GameModes.GENESIS && isGenesisStoryWave(wave)) {
+      return false;
+    }
+    if (globalScene.gameMode.modeId === GameModes.THEOTHER && isTheOtherLeagueWave(wave)) {
+      return false;
+    }
     return this.theftBattleActive && wave >= this.theftStartWave && wave <= this.theftEndWave;
   }
 
@@ -221,7 +266,10 @@ export class KecleonShopManager {
       endWave = nextTenWave % 50 === 0 ? nextTenWave - 1 : nextTenWave;
     }
 
-    return endWave;
+    if (globalScene.gameMode.modeId === GameModes.THEOTHER) {
+      return capTheOtherLeagueEventEnd(startWave, endWave);
+    }
+    return globalScene.gameMode.modeId === GameModes.GENESIS ? capGenesisSideEventEnd(startWave, endWave) : endWave;
   }
 
   constructor(config: Partial<KecleonShopConfig> = {}) {
@@ -234,6 +282,12 @@ export class KecleonShopManager {
   /** 현재 게임 모드의 고정 배틀 층이면 상점을 생성하지 않습니다. */
   private isFixedBattleShopBlocked(waveIndex: number): boolean {
     const modeId = globalScene.gameMode.modeId;
+    if (modeId === GameModes.GENESIS && isGenesisStoryWave(waveIndex)) {
+      return true;
+    }
+    if (modeId === GameModes.THEOTHER && isTheOtherLeagueWave(waveIndex)) {
+      return true;
+    }
     if (globalScene.gameMode.isClassic && CLASSIC_KECLEON_BLOCKED_WAVES.has(waveIndex)) {
       return true;
     }
@@ -278,8 +332,9 @@ export class KecleonShopManager {
       return false;
     }
 
-    // 같은 층 중복 생성 방지
-    if (this.lastShopWave === waveIndex) {
+    // 상점/소굴이 등장한 층과 바로 다음 층은 신규 상점을 생성하지 않는다.
+    if (this.isShopSpacingBlocked(waveIndex)) {
+      console.log("[KECLEON_SHOP_SPACING_SKIP]", { wave: waveIndex });
       return false;
     }
 
@@ -346,6 +401,12 @@ export class KecleonShopManager {
       this.clearShop();
       return [];
     }
+    // 직접 생성 경로에도 적용. 기존 상점의 같은 층 복원은 허용한다.
+    if (this.isShopSpacingBlocked(waveIndex, true)) {
+      this.clearShop();
+      return [];
+    }
+
     const party = globalScene.getPlayerParty();
 
     this.shopOptions = [];
@@ -418,6 +479,10 @@ export class KecleonShopManager {
     }
 
     this.shopSlotIndexes = availableSlots.slice(0, this.shopOptions.length);
+
+    if (this.shopOptions.length > 0) {
+      this.lastShopWave = waveIndex;
+    }
 
     console.log("[KECLEON_SHOP_GENERATED]", {
       wave: waveIndex,
@@ -547,8 +612,6 @@ export class KecleonShopManager {
 
     this.generateShopOptions(wave, count);
 
-    this.lastShopWave = wave;
-
     return this.hasShop();
   }
 
@@ -568,9 +631,25 @@ export class KecleonShopManager {
     return true;
   }
 
-  public getSaveData(): KecleonShopSaveData | undefined {
+  public getSaveData(): SideEventShopSaveData | undefined {
     if (!this.hasShop() && !this.theftBattleActive) {
-      return;
+      if (this.lastShopWave < 0 && this.lastMonsterHouseWave < 0) {
+        return;
+      }
+      // History must survive a save on a normal floor, too.
+      return {
+        active: false,
+        generatedWave: -1,
+        paymentDue: 0,
+        theftBattleActive: false,
+        theftStartWave: -1,
+        theftEndWave: -1,
+        slotIndexes: [],
+        placedItems: [],
+        items: [],
+        lastShopWave: this.lastShopWave,
+        lastMonsterHouseWave: this.lastMonsterHouseWave,
+      };
     }
 
     console.log("[KECLEON_SHOP_SAVE_ITEMS]", {
@@ -595,6 +674,8 @@ export class KecleonShopManager {
 
     return {
       active: this.hasShop(),
+      lastShopWave: this.lastShopWave,
+      lastMonsterHouseWave: this.lastMonsterHouseWave,
       generatedWave: this.generatedWave,
       paymentDue: this.paymentDue,
 
@@ -631,7 +712,7 @@ export class KecleonShopManager {
     };
   }
 
-  public loadSaveData(data?: KecleonShopSaveData): void {
+  public loadSaveData(data?: SideEventShopSaveData): void {
     // 저장 데이터를 불러오기 전에 이전 플레이의 추격 및 상점 상태를 제거한다.
     // 단, 아래에서 현재 저장 데이터의 추격 상태는 정상 복원한다.
     this.resetRunState();
@@ -641,6 +722,14 @@ export class KecleonShopManager {
       return;
     }
 
+    const validWave = (wave: number | undefined): number =>
+      typeof wave === "number" && Number.isInteger(wave) && wave > 0 ? wave : -1;
+    this.lastShopWave = validWave(data.lastShopWave);
+    this.lastMonsterHouseWave = validWave(data.lastMonsterHouseWave);
+    if (data.active) {
+      this.lastShopWave = Math.max(this.lastShopWave, validWave(data.generatedWave));
+    }
+
     // 추격 상태부터 복원
     this.theftBattleActive = !!data.theftBattleActive;
 
@@ -648,6 +737,18 @@ export class KecleonShopManager {
 
     this.theftEndWave = Number.isFinite(data.theftEndWave) ? Number(data.theftEndWave) : -1;
 
+    if (this.theftBattleActive && globalScene.gameMode.modeId === GameModes.GENESIS) {
+      this.theftEndWave = capGenesisSideEventEnd(this.theftStartWave, this.theftEndWave);
+      if (this.theftEndWave < this.theftStartWave) {
+        this.finishTheftChase();
+      }
+    }
+    if (this.theftBattleActive && globalScene.gameMode.modeId === GameModes.THEOTHER) {
+      this.theftEndWave = capTheOtherLeagueEventEnd(this.theftStartWave, this.theftEndWave);
+      if (this.theftEndWave < this.theftStartWave) {
+        this.finishTheftChase();
+      }
+    }
     if (this.theftBattleActive) {
       this.markTheftRestorePending();
     }
@@ -667,7 +768,14 @@ export class KecleonShopManager {
     // ↓ 여기부터 기존 상점 복원 코드
     // 상점 데이터 복원
     this.generatedWave = data.generatedWave ?? -1;
-    this.lastShopWave = this.generatedWave;
+    if (
+      (globalScene.gameMode.modeId === GameModes.GENESIS && isGenesisStoryWave(this.generatedWave))
+      || (globalScene.gameMode.modeId === GameModes.THEOTHER && isTheOtherLeagueWave(this.generatedWave))
+    ) {
+      this.clearShop();
+      return;
+    }
+    this.lastShopWave = Math.max(this.lastShopWave, validWave(this.generatedWave));
 
     this.paymentDue = Math.max(0, Number(data.paymentDue ?? 0));
 
@@ -849,6 +957,7 @@ export class KecleonShopManager {
    */
   public resetRunState(): void {
     this.clearShop(true);
+    this.lastMonsterHouseWave = -1;
     this.finishTheftChase();
     this.pendingLegacyRegenerate = false;
     this.pendingLegacyItemCount = 0;

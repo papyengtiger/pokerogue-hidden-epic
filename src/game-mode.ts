@@ -1,6 +1,3 @@
-import { getExtremeCardFactor } from "#data/extreme/extreme-debuffs";
-import { isExtremeOptionalBossWave, isExtremeProtagonistWave, createExtremeOptionalBossTrainer, createExtremeProtagonistTrainer } from "#data/extreme/extreme-story-bosses";
-import { BattleType } from "#enums/battle-type";
 import { FixedBattleConfig } from "#app/battle";
 import { CHALLENGE_MODE_MYSTERY_ENCOUNTER_WAVES, CLASSIC_MODE_MYSTERY_ENCOUNTER_WAVES } from "#app/constants";
 import { globalScene } from "#app/global-scene";
@@ -14,8 +11,18 @@ import {
 } from "#data/daily-seed/daily-run";
 import { parseDailySeed } from "#data/daily-seed/daily-seed-utils";
 import { allSpecies } from "#data/data-lists";
+import { getExtremeCardFactor } from "#data/extreme/extreme-debuffs";
+import {
+  createExtremeOptionalBossTrainer,
+  createExtremeProtagonistTrainer,
+  isExtremeOptionalBossWave,
+  isExtremeProtagonistWave,
+} from "#data/extreme/extreme-story-bosses";
+import { GENESIS_FINAL_WAVE, getGenesisBattlePlan } from "#data/genesis/genesis-battles";
 import type { PokemonSpecies } from "#data/pokemon-species";
+import { isTheOtherLeagueWave } from "#data/theother/theother-league-waves";
 import { monthlyFixedBattles } from "#data/trainers/fixed-battle-configs";
+import { BattleType } from "#enums/battle-type";
 import { BiomeId } from "#enums/biome-id";
 import { ChallengeType } from "#enums/challenge-type";
 import { Challenges } from "#enums/challenges";
@@ -23,7 +30,14 @@ import { GameDifficulty } from "#enums/game-difficulty";
 import { GameModes } from "#enums/game-modes";
 import { SpeciesId } from "#enums/species-id";
 import type { Arena } from "#field/arena";
-import { anotherFixedBattles, classicFixedBattles, extremeLeaderFixedBattles, type FixedBattleConfigs, theOtherFixedBattles } from "#trainers/fixed-battle-configs";
+import {
+  anotherFixedBattles,
+  classicFixedBattles,
+  extremeLeaderFixedBattles,
+  type FixedBattleConfigs,
+  genesisFixedBattles,
+  theOtherFixedBattles,
+} from "#trainers/fixed-battle-configs";
 import { applyChallenges } from "#utils/challenge-utils";
 import { BooleanHolder, randSeedInt, randSeedItem } from "#utils/common";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
@@ -111,9 +125,8 @@ export class GameMode implements GameModeConfig {
     }
 
     // The imported EXTREME implementation belongs to CLASSIC, not THEOTHER/challenge.
-    this.difficulty = difficulty === GameDifficulty.EXTREME && this.modeId !== GameModes.CLASSIC
-      ? GameDifficulty.NORMAL
-      : difficulty;
+    this.difficulty =
+      difficulty === GameDifficulty.EXTREME && this.modeId !== GameModes.CLASSIC ? GameDifficulty.NORMAL : difficulty;
     if (this.difficulty === GameDifficulty.EXTREME) {
       this.extremeRun ??= { choices: {}, badges: [] };
     } else {
@@ -242,6 +255,15 @@ export class GameMode implements GameModeConfig {
   }
 
   getTrainerPartySize(baseSize: number): number {
+    // Scripted party sizes do not depend on difficulty. BattleScene exposes the pending wave
+    // before constructing Battle, so do not accidentally use the preceding wave.
+    if (this.modeId === GameModes.GENESIS) {
+      const pending = (globalScene as typeof globalScene & { anotherPendingBattleWave?: number })
+        .anotherPendingBattleWave;
+      if (getGenesisBattlePlan(pending ?? globalScene.currentBattle?.waveIndex ?? -1)) {
+        return baseSize;
+      }
+    }
     switch (this.difficulty) {
       case GameDifficulty.EASY:
         return Math.max(1, Math.ceil(baseSize / 2));
@@ -405,7 +427,9 @@ export class GameMode implements GameModeConfig {
    * @returns `true` if a trainer should be generated, `false` otherwise
    */
   isWaveTrainer(waveIndex: number, arena: Arena): boolean {
-    if (isExtremeOptionalBossWave(waveIndex) || isExtremeProtagonistWave(waveIndex)) return true;
+    if (isExtremeOptionalBossWave(waveIndex) || isExtremeProtagonistWave(waveIndex)) {
+      return true;
+    }
     /**
      * Daily spawns trainers on floors 5, 15, 20, 25, 30, 35, 40, and 45
      */
@@ -414,12 +438,16 @@ export class GameMode implements GameModeConfig {
       return false;
     }
 
+    if (this.modeId === GameModes.GENESIS && this.battleConfig[waveIndex]?.battleType === BattleType.TRAINER) {
+      return true;
+    }
+
     // 디 아더: 10층 단위의 사천왕/챔피언도 반드시 트레이너전으로 진행한다.
     // 일반 판정에서는 190/200/280/290층이 야생 보스전으로 처리될 수 있다.
     if (this.modeId === GameModes.ANOTHER && [192, 194, 196, 198, 200, 382, 384, 386, 388, 390].includes(waveIndex)) {
       return true;
     }
-    if (this.modeId === GameModes.THEOTHER && [190, 192, 194, 196, 200, 280, 282, 284, 286, 290].includes(waveIndex)) {
+    if (this.modeId === GameModes.THEOTHER && isTheOtherLeagueWave(waveIndex)) {
       return true;
     }
 
@@ -517,8 +545,16 @@ export class GameMode implements GameModeConfig {
   }
 
   isTrainerBoss(waveIndex: number, biomeType: BiomeId, offsetGym: boolean): boolean {
-    if (isExtremeOptionalBossWave(waveIndex) || isExtremeProtagonistWave(waveIndex)) return true;
-    if (this.modeId === GameModes.CLASSIC && this.difficulty === GameDifficulty.EXTREME && Object.prototype.hasOwnProperty.call(extremeLeaderFixedBattles, waveIndex)) return true;
+    if (isExtremeOptionalBossWave(waveIndex) || isExtremeProtagonistWave(waveIndex)) {
+      return true;
+    }
+    if (
+      this.modeId === GameModes.CLASSIC
+      && this.difficulty === GameDifficulty.EXTREME
+      && Object.prototype.hasOwnProperty.call(extremeLeaderFixedBattles, waveIndex)
+    ) {
+      return true;
+    }
     switch (this.modeId) {
       case GameModes.TUTORIAL:
         return false;
@@ -674,6 +710,8 @@ export class GameMode implements GameModeConfig {
         return waveIndex === 300;
       case GameModes.ANOTHER:
         return waveIndex === 400;
+      case GameModes.GENESIS:
+        return waveIndex === GENESIS_FINAL_WAVE;
       case GameModes.ENDLESS:
       case GameModes.SPLICED_ENDLESS:
         return !(waveIndex % 250);
@@ -734,8 +772,16 @@ export class GameMode implements GameModeConfig {
    * @returns If this game mode has a fixed battle on this wave
    */
   isFixedBattle(waveIndex: number): boolean {
-    if (isExtremeOptionalBossWave(waveIndex) || isExtremeProtagonistWave(waveIndex)) return true;
-    if (this.modeId === GameModes.CLASSIC && this.difficulty === GameDifficulty.EXTREME && Object.prototype.hasOwnProperty.call(extremeLeaderFixedBattles, waveIndex)) return true;
+    if (isExtremeOptionalBossWave(waveIndex) || isExtremeProtagonistWave(waveIndex)) {
+      return true;
+    }
+    if (
+      this.modeId === GameModes.CLASSIC
+      && this.difficulty === GameDifficulty.EXTREME
+      && Object.prototype.hasOwnProperty.call(extremeLeaderFixedBattles, waveIndex)
+    ) {
+      return true;
+    }
     const dummyConfig = new FixedBattleConfig();
     return (
       this.battleConfig.hasOwnProperty(waveIndex)
@@ -749,9 +795,23 @@ export class GameMode implements GameModeConfig {
    * @returns The fixed battle for this wave.
    */
   getFixedBattle(waveIndex: number): FixedBattleConfig {
-    if (isExtremeOptionalBossWave(waveIndex)) return new FixedBattleConfig().setBattleType(BattleType.TRAINER).setGetTrainerFunc(() => createExtremeOptionalBossTrainer(waveIndex));
-    if (isExtremeProtagonistWave(waveIndex)) return new FixedBattleConfig().setBattleType(BattleType.TRAINER).setGetTrainerFunc(() => createExtremeProtagonistTrainer(waveIndex));
-    if (this.modeId === GameModes.CLASSIC && this.difficulty === GameDifficulty.EXTREME && Object.prototype.hasOwnProperty.call(extremeLeaderFixedBattles, waveIndex)) return extremeLeaderFixedBattles[waveIndex];
+    if (isExtremeOptionalBossWave(waveIndex)) {
+      return new FixedBattleConfig()
+        .setBattleType(BattleType.TRAINER)
+        .setGetTrainerFunc(() => createExtremeOptionalBossTrainer(waveIndex));
+    }
+    if (isExtremeProtagonistWave(waveIndex)) {
+      return new FixedBattleConfig()
+        .setBattleType(BattleType.TRAINER)
+        .setGetTrainerFunc(() => createExtremeProtagonistTrainer(waveIndex));
+    }
+    if (
+      this.modeId === GameModes.CLASSIC
+      && this.difficulty === GameDifficulty.EXTREME
+      && Object.prototype.hasOwnProperty.call(extremeLeaderFixedBattles, waveIndex)
+    ) {
+      return extremeLeaderFixedBattles[waveIndex];
+    }
     const challengeConfig = new FixedBattleConfig();
     if (applyChallenges(ChallengeType.FIXED_BATTLES, waveIndex, challengeConfig)) {
       return challengeConfig;
@@ -812,6 +872,10 @@ export class GameMode implements GameModeConfig {
         return i18next.t("gameMode:classic");
       case GameModes.ANOTHER:
         return i18next.t("gameMode:another");
+      case GameModes.GENESIS:
+        return i18next.t("gameMode:genesis", {
+          defaultValue: i18next.language?.startsWith("ko") ? "제네시스" : "Genesis",
+        });
       case GameModes.ENDLESS:
         return i18next.t("gameMode:endless");
       case GameModes.SPLICED_ENDLESS:
@@ -840,6 +904,7 @@ export class GameMode implements GameModeConfig {
     switch (this.modeId) {
       case GameModes.CLASSIC:
       case GameModes.ANOTHER:
+      case GameModes.GENESIS:
         return CLASSIC_MODE_MYSTERY_ENCOUNTER_WAVES;
 
       case GameModes.CHALLENGE:
@@ -870,6 +935,10 @@ export class GameMode implements GameModeConfig {
         return i18next.t("gameMode:classic");
       case GameModes.ANOTHER:
         return i18next.t("gameMode:another");
+      case GameModes.GENESIS:
+        return i18next.t("gameMode:genesis", {
+          defaultValue: i18next.language?.startsWith("ko") ? "제네시스" : "Genesis",
+        });
       case GameModes.ENDLESS:
         return i18next.t("gameMode:endless");
       case GameModes.SPLICED_ENDLESS:
@@ -923,11 +992,25 @@ export function getGameMode(gameMode: GameModes): GameMode {
         theOtherFixedBattles,
       );
     case GameModes.ANOTHER:
-      return new GameMode(GameModes.ANOTHER, {
-        isClassic: false,
-        hasTrainers: true,
-        hasMysteryEncounters: true,
-      }, anotherFixedBattles);
+      return new GameMode(
+        GameModes.ANOTHER,
+        {
+          isClassic: false,
+          hasTrainers: true,
+          hasMysteryEncounters: true,
+        },
+        anotherFixedBattles,
+      );
+    case GameModes.GENESIS:
+      return new GameMode(
+        GameModes.GENESIS,
+        {
+          isClassic: false,
+          hasTrainers: true,
+          hasMysteryEncounters: true,
+        },
+        genesisFixedBattles,
+      );
     case GameModes.ENDLESS: {
       const mode = new GameMode(GameModes.ENDLESS, {
         isEndless: true,

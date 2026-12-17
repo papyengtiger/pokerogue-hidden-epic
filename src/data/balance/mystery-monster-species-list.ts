@@ -96,6 +96,21 @@ export const allMysteryMonsters: MysteryMonsterSpecies[] = [
   "demonstery",
   128,
 ),
+  // Genesis test values: balance and final abilities are not yet confirmed.
+  new MysteryMonsterSpecies(
+    MysteryMonsterId.MYSTERIUS, "Mysterius",
+    PokemonType.MYSTERY, null,
+    AbilityId.PRESSURE, AbilityId.NONE, AbilityId.NONE,
+    150, 120, 140, 180, 160, 150, // BST 900 (provisional)
+    "mysterius", 47, // verified non-empty atlas frames
+  ),
+  new MysteryMonsterSpecies(
+    MysteryMonsterId.MEW20, "M.E.W.2.0",
+    PokemonType.MYSTERY, null,
+    AbilityId.PRESSURE, AbilityId.NONE, AbilityId.NONE,
+    200, 180, 200, 240, 200, 180, // BST 1200 (provisional)
+    "mew_2_0", 33,
+  ),
 ];
 
 export function getMysteryMonster(

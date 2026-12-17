@@ -1,0 +1,58 @@
+{
+  "rookie": {
+    "name": "Rookie",
+    "description": "Slots: Battle 1 / Growth 1 / Friend 0 / Epic 0 (2 total). No additional strategy effects."
+  },
+  "battler": {
+    "name": "Battler",
+    "description": "Slots: Battle 2 / Growth 1 / Friend 0 / Epic 1 (4 total). Allied Pokémon deal 10% more damage and take 10% less damage."
+  },
+  "breeder": {
+    "name": "Breeder",
+    "description": "Slots: Battle 0 / Growth 2 / Friend 1 / Epic 1 (4 total). Experience and money gained are increased by 10%."
+  },
+  "friendly": {
+    "name": "Friendly",
+    "description": "Slots: Battle 1 / Growth 0 / Friend 2 / Epic 1 (4 total). Pokémon catch rates and companion recruitment rates are multiplied by 1.5."
+  },
+  "common": {
+    "name": "Common",
+    "description": "Slots: Battle 1 / Growth 1 / Friend 1 / Epic 1 (4 total). Rogue Points gained are increased by 30%."
+  },
+  "elite": {
+    "name": "Elite",
+    "description": "Slots: Battle 2 / Growth 1 / Friend 1 / Epic 2 (6 total). Allied Pokémon stats are multiplied by 1.2. The power of not very effective attacks (0.5× effectiveness) is multiplied by 1.5."
+  },
+  "expert": {
+    "name": "Expert",
+    "description": "Slots: Battle 1 / Growth 2 / Friend 1 / Epic 2 (6 total). Experience, money and Rogue Points gained are increased by 20%. The count required to hatch Eggs is reduced by 10%."
+  },
+  "persuader": {
+    "name": "Persuader",
+    "description": "Slots: Battle 1 / Growth 1 / Friend 2 / Epic 2 (6 total). Pokémon catch rates and companion recruitment rates are doubled. Used Poké Balls have a 40% chance to be returned."
+  },
+  "veteran": {
+    "name": "Veteran",
+    "description": "Slots: Battle 3 / Growth 1 / Friend 1 / Epic 3 (8 total). Allied Pokémon stats are multiplied by 1.5. The power of attacks with 0.5× effectiveness is doubled, attacks with 0.25× effectiveness have quadruple power, and super effective attacks have 1.5× power."
+  },
+  "medic": {
+    "name": "Medic",
+    "description": "Slots: Battle 1 / Growth 3 / Friend 1 / Epic 3 (8 total). Pokémon Candies gained are doubled. Experience, money and Rogue Points gained are multiplied by 1.5. Allied Pokémon with a base stat total below 580 have 1.3× stats."
+  },
+  "leader": {
+    "name": "Leader",
+    "description": "Slots: Battle 1 / Growth 1 / Friend 3 / Epic 3 (8 total). Pokémon catch rates and companion recruitment rates are tripled. Used Poké Balls have a 50% chance to be returned. At the end of each turn, allied Pokémon recover 1/16 of their maximum HP and are cured of status conditions."
+  },
+  "battleMaster": {
+    "name": "Battle Master",
+    "description": "Slots: Battle 4 / Growth 2 / Friend 2 / Epic 4 (12 total). Allied Pokémon stats are doubled and damaging moves have 1.5× power. Additionally, attacks with 0.5× effectiveness have double power, attacks with 0.25× effectiveness have quadruple power, and super effective attacks have double power. When a move misses or fails, the highest stat is raised by two stages. Catch rates (except for Master Balls) and companion recruitment rates are halved."
+  },
+  "growthMaster": {
+    "name": "Growth Master",
+    "description": "Slots: Battle 2 / Growth 4 / Friend 2 / Epic 4 (12 total). Pokémon Candies gained are quadrupled. Experience, money and Rogue Points gained are tripled. Allied Pokémon with a base stat total of 580 or less have 1.5× stats. Friendship-related effects are multiplied by 1.5. Direct damaging moves have half power (reflected damage excluded)."
+  },
+  "masterLeader": {
+    "name": "Master Leader",
+    "description": "Slots: Battle 2 / Growth 2 / Friend 4 / Epic 4 (12 total). Catchable Pokémon with a base catch rate of 45 or less are guaranteed to be caught, and eligible companions with a base recruitment chance of 50% or less are guaranteed to be recruited. At the end of each turn, allied Pokémon recover 1/4 of their maximum HP, are cured of status conditions, have lowered stat stages restored and fully recover PP. Experience and money gained and the power of direct damaging moves are halved."
+  }
+}

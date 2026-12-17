@@ -517,7 +517,7 @@ export const speciesStarterCosts = {
   [SpeciesId.DREEPY]: 4,
   [SpeciesId.ZACIAN]: 9,
   [SpeciesId.ZAMAZENTA]: 8,
-  [SpeciesId.ETERNATUS]: 10,
+  [SpeciesId.ETERNATUS]: 8,
   [SpeciesId.KUBFU]: 6,
   [SpeciesId.ZARUDE]: 5,
   [SpeciesId.REGIELEKI]: 6,
@@ -600,7 +600,7 @@ export const speciesStarterCosts = {
   [SpeciesId.CHIEN_PAO]: 6,
   [SpeciesId.TING_LU]: 6,
   [SpeciesId.CHI_YU]: 6,
-  [SpeciesId.ROARING_MOON]: 7,
+  [SpeciesId.ROARING_MOON]: 6,
   [SpeciesId.IRON_VALIANT]: 6,
   [SpeciesId.KORAIDON]: 9,
   [SpeciesId.MIRAIDON]: 9,
@@ -619,7 +619,7 @@ export const speciesStarterCosts = {
   [SpeciesId.PECHARUNT]: 6,
   [SpeciesId.PALDEA_TAUROS]: 5,
   [SpeciesId.PALDEA_WOOPER]: 3,
-  [SpeciesId.BLOODMOON_URSALUNA]: 4,
+  [SpeciesId.BLOODMOON_URSALUNA]: 5,
 };
 
 interface StarterCandyCosts {

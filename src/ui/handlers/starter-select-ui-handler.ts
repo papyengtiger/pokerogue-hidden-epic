@@ -20,8 +20,7 @@ import { allAbilities, allMoves, allSpecies } from "#data/data-lists";
 import { Egg, getEggTierForSpecies } from "#data/egg";
 import { GrowthRate, getGrowthRateColor } from "#data/exp";
 import { Gender, getGenderColor, getGenderSymbol } from "#data/gender";
-import { getMarkTitle, getMarkTier } from "#data/mark";
-import { MarkTier } from "#enums/mark-tier";
+import { getMarkTier, getMarkTitle } from "#data/mark";
 import { getNatureName } from "#data/nature";
 import { pokemonFormChanges } from "#data/pokemon-forms";
 import type { PokemonSpecies } from "#data/pokemon-species";
@@ -36,6 +35,7 @@ import { DropDownColumn } from "#enums/drop-down-column";
 import { EggSourceType } from "#enums/egg-source-types";
 import { GameModes } from "#enums/game-modes";
 import { MarkId } from "#enums/mark-id";
+import { MarkTier } from "#enums/mark-tier";
 import type { MoveId } from "#enums/move-id";
 import type { Nature } from "#enums/nature";
 import { Passive as PassiveAttr } from "#enums/passive";
@@ -729,7 +729,7 @@ export class StarterSelectUiHandler extends MessageUiHandler {
 
       const formIndex = starterAttributes.form ?? 0;
 
-      const passiveData = starterPassiveAbilities[speciesId];
+      const passiveData = starterPassiveAbilities[passiveSpeciesId];
 
       const rawPassives = passiveData?.[formIndex] ?? passiveData?.[0];
 
@@ -755,15 +755,7 @@ export class StarterSelectUiHandler extends MessageUiHandler {
           label: `${selected ? "● " : ""}${passiveAbility.name}`,
 
           handler: () => {
-            starterAttributes.passive = passiveIndex;
-
-            originalStarterAttributes.passive = passiveIndex;
-
-            this.passiveCursor = passiveIndex;
-
-            starterData.passiveIndex = passiveIndex;
-
-            globalScene.gameData.starterData[passiveSpeciesId].passiveIndex = passiveIndex;
+            this.applySelectedStarterPassive(this.lastSpecies, passiveIndex);
 
             this.setSpeciesDetails(this.lastSpecies);
 
@@ -771,10 +763,10 @@ export class StarterSelectUiHandler extends MessageUiHandler {
 
             console.log("[PASSIVE_UNLOCK_BEFORE_SAVE]", {
               speciesId: this.lastSpecies.speciesId,
-              keySpeciesId,
-              passiveUnlocks: persistentStarterData.passiveUnlocks,
-              passiveIndex: persistentStarterData.passiveIndex,
-              passiveAttr: persistentStarterData.passiveAttr,
+              keySpeciesId: passiveSpeciesId,
+              passiveUnlocks: starterData.passiveUnlocks,
+              passiveIndex: starterData.passiveIndex,
+              passiveAttr: starterData.passiveAttr,
             });
 
             globalScene.gameData.saveSystem().then(success => {
@@ -792,10 +784,6 @@ export class StarterSelectUiHandler extends MessageUiHandler {
             this.moveInfoOverlay.clear();
           },
         });
-      }
-
-      if (options.length <= 1) {
-        return;
       }
 
       if (options.length <= 1) {
@@ -2281,83 +2269,89 @@ export class StarterSelectUiHandler extends MessageUiHandler {
               this.blockInput = true;
 
               ui.setMode(UiMode.STARTER_SELECT).then(() => {
-                ui.showText("증표를 선택해주세요.", null, () => {
-                  const marks = starterData.marks ?? [];
-                  const availableMarks = [MarkId.NONE, ...marks];
+                ui.showText(
+                  `증표를 선택해주세요. (최대 증표값: ${globalScene.gameData.getStarterMarkLuck(this.lastSpecies.speciesId)})`,
+                  null,
+                  () => {
+                    const marks = starterData.marks ?? [];
+                    const availableMarks = [MarkId.NONE, ...marks];
 
-                  ui.setModeWithoutClear(UiMode.OPTION_SELECT, {
-                    options: availableMarks
-                      .map((m: MarkId) => {
-                        const option: OptionSelectItem = {
-                          label: m === MarkId.NONE ? "증표 없음" : getMarkTitle(m),
-                          ...(m === MarkId.NONE ? {} : (() => {
-                            const tier = getMarkTier(m);
-                            const icons: Partial<Record<MarkTier, string>> = {
-                              [MarkTier.COMMON]: "icon_mark_common",
-                              [MarkTier.RARE]: "icon_mark_super",
-                              [MarkTier.ROGUE]: "icon_mark_rogue",
-                              [MarkTier.EPIC]: "icon_mark_ultra",
-                              [MarkTier.LEGENDARY]: "icon_mark_master",
-                              [MarkTier.MYSTERY]: "icon_mark_master",
-                              [MarkTier.SPECIAL]: "icon_mark_master",
-                            };
-                            const colors: Partial<Record<MarkTier, string>> = {
-                              [MarkTier.COMMON]: "#FFFFFF",
-                              [MarkTier.RARE]: "#63B7FF",
-                              [MarkTier.ROGUE]: "#B58AFF",
-                              [MarkTier.EPIC]: "#FFD65A",
-                              [MarkTier.LEGENDARY]: "#FF7272",
-                              [MarkTier.MYSTERY]: "#5FE5D3",
-                              [MarkTier.SPECIAL]: "#FF9AD6",
-                            };
-                            return { iconTexture: icons[tier], textColor: colors[tier] };
-                          })()),
+                    ui.setModeWithoutClear(UiMode.OPTION_SELECT, {
+                      options: availableMarks
+                        .map((m: MarkId) => {
+                          const option: OptionSelectItem = {
+                            label: m === MarkId.NONE ? "증표 없음" : getMarkTitle(m),
+                            ...(m === MarkId.NONE
+                              ? {}
+                              : (() => {
+                                  const tier = getMarkTier(m);
+                                  const icons: Partial<Record<MarkTier, string>> = {
+                                    [MarkTier.COMMON]: "icon_mark_common",
+                                    [MarkTier.RARE]: "icon_mark_super",
+                                    [MarkTier.ROGUE]: "icon_mark_rogue",
+                                    [MarkTier.EPIC]: "icon_mark_ultra",
+                                    [MarkTier.LEGENDARY]: "icon_mark_master",
+                                    [MarkTier.MYSTERY]: "icon_mark_master",
+                                    [MarkTier.SPECIAL]: "icon_mark_master",
+                                  };
+                                  const colors: Partial<Record<MarkTier, string>> = {
+                                    [MarkTier.COMMON]: "#FFFFFF",
+                                    [MarkTier.RARE]: "#63B7FF",
+                                    [MarkTier.ROGUE]: "#B58AFF",
+                                    [MarkTier.EPIC]: "#FFD65A",
+                                    [MarkTier.LEGENDARY]: "#FF7272",
+                                    [MarkTier.MYSTERY]: "#5FE5D3",
+                                    [MarkTier.SPECIAL]: "#FF9AD6",
+                                  };
+                                  return { iconTexture: icons[tier], textColor: colors[tier] };
+                                })()),
+                            handler: () => {
+                              starterAttributes.mark = m;
+                              originalStarterAttributes.mark = m;
+
+                              this.clearText();
+                              ui.setMode(UiMode.STARTER_SELECT);
+
+                              this.setSpeciesDetails(this.lastSpecies, {
+                                mark: m,
+                              });
+
+                              const baseName = starterAttributes.nickname
+                                ? decodeURIComponent(escape(atob(starterAttributes.nickname)))
+                                : this.lastSpecies.name;
+
+                              if (m !== MarkId.NONE) {
+                                const title = getMarkTitle(m);
+
+                                this.pokemonNameText.setText(title ? `${title} ${baseName}` : baseName);
+                              } else {
+                                this.pokemonNameText.setText(baseName);
+                              }
+
+                              this.truncateName(m !== MarkId.NONE);
+
+                              this.blockInput = false;
+                              return true;
+                            },
+                          };
+
+                          return option;
+                        })
+                        .concat({
+                          label: i18next.t("menu:cancel"),
                           handler: () => {
-                            starterAttributes.mark = m;
-                            originalStarterAttributes.mark = m;
-
                             this.clearText();
                             ui.setMode(UiMode.STARTER_SELECT);
-
-                            this.setSpeciesDetails(this.lastSpecies, {
-                              mark: m,
-                            });
-
-                            const baseName = starterAttributes.nickname
-                              ? decodeURIComponent(escape(atob(starterAttributes.nickname)))
-                              : this.lastSpecies.name;
-
-                            if (m !== MarkId.NONE) {
-                              const title = getMarkTitle(m);
-
-                              this.pokemonNameText.setText(title ? `${title} ${baseName}` : baseName);
-                            } else {
-                              this.pokemonNameText.setText(baseName);
-                            }
-
-                            this.truncateName(m !== MarkId.NONE);
-
                             this.blockInput = false;
                             return true;
                           },
-                        };
+                        }),
 
-                        return option;
-                      })
-                      .concat({
-                        label: i18next.t("menu:cancel"),
-                        handler: () => {
-                          this.clearText();
-                          ui.setMode(UiMode.STARTER_SELECT);
-                          this.blockInput = false;
-                          return true;
-                        },
-                      }),
-
-                    maxOptions: 8,
-                    yOffset: 19,
-                  });
-                });
+                      maxOptions: 8,
+                      yOffset: 19,
+                    });
+                  },
+                );
               });
             };
 
@@ -2455,15 +2449,7 @@ export class StarterSelectUiHandler extends MessageUiHandler {
                       label: `${currentPassiveIndex === passiveIndex ? "● " : ""}` + passiveAbility.name,
 
                       handler: () => {
-                        starterAttributes.passive = passiveIndex;
-
-                        originalStarterAttributes.passive = passiveIndex;
-
-                        this.passiveCursor = passiveIndex;
-
-                        starterData.passiveIndex = passiveIndex;
-
-                        persistentStarterData.passiveIndex = passiveIndex;
+                        this.applySelectedStarterPassive(this.lastSpecies, passiveIndex);
 
                         this.clearText();
 
@@ -3685,6 +3671,8 @@ export class StarterSelectUiHandler extends MessageUiHandler {
     );
 
     const { dexEntry, starterDataEntry } = this.getSpeciesData(species.speciesId);
+    const passiveRootId = this.getStarterKeySpeciesId(species);
+    const passiveStarterData = globalScene.gameData.starterData[passiveRootId] ?? starterDataEntry;
 
     const starter = {
       speciesId: species.speciesId,
@@ -3693,8 +3681,14 @@ export class StarterSelectUiHandler extends MessageUiHandler {
       formIndex: practiceFormIndex,
       female: props.female,
       abilityIndex,
-      passive: !(starterDataEntry.passiveAttr ^ (PassiveAttr.ENABLED | PassiveAttr.UNLOCKED)),
-      passiveIndex: this.starterPreferences[species.speciesId]?.passive ?? starterDataEntry.passiveIndex ?? 0,
+      passive:
+        (passiveStarterData.passiveAttr & (PassiveAttr.ENABLED | PassiveAttr.UNLOCKED))
+        === (PassiveAttr.ENABLED | PassiveAttr.UNLOCKED),
+      passiveIndex:
+        this.starterPreferences[species.speciesId]?.passive
+        ?? this.starterPreferences[passiveRootId]?.passive
+        ?? passiveStarterData.passiveIndex
+        ?? 0,
       nature,
       moveset,
       pokerus: this.pokerusSpecies.includes(species),
@@ -4390,12 +4384,16 @@ export class StarterSelectUiHandler extends MessageUiHandler {
       };
       const ownedMarks = (starterDataEntry.marks ?? []).filter(mark => mark !== MarkId.NONE);
       const topMark = ownedMarks.reduce<MarkId | undefined>((best, mark) => {
-        if (!best) return mark;
+        if (!best) {
+          return mark;
+        }
         return (markPriority[getMarkTier(mark)] ?? 0) > (markPriority[getMarkTier(best)] ?? 0) ? mark : best;
       }, undefined);
       const markTexture = topMark === undefined ? undefined : markIconByTier[getMarkTier(topMark)];
       container.markIcon.setVisible(!!markTexture);
-      if (markTexture) container.markIcon.setTexture(markTexture);
+      if (markTexture) {
+        container.markIcon.setTexture(markTexture);
+      }
 
       container.starterPassiveBgs.setVisible(!!starterDataEntry.passiveAttr);
       container.hiddenAbilityIcon.setVisible(!!dexEntry.caughtAttr && !!(starterDataEntry.abilityAttr & 4));
@@ -5791,6 +5789,37 @@ export class StarterSelectUiHandler extends MessageUiHandler {
     }
 
     return ret;
+  }
+
+  /** Keep the UI, root-species save data, and already selected starters in sync. */
+  private applySelectedStarterPassive(species: PokemonSpecies, passiveIndex: number): void {
+    const speciesId = species.speciesId;
+    const rootId = this.getStarterKeySpeciesId(species);
+    const rootData = globalScene.gameData.starterData[rootId];
+    if (!rootData || !(rootData.passiveUnlocks & (1 << passiveIndex))) {
+      return;
+    }
+
+    for (const id of new Set([speciesId, rootId])) {
+      this.starterPreferences[id] ??= {};
+      this.originalStarterPreferences[id] ??= {};
+      this.starterPreferences[id].passive = passiveIndex;
+      this.originalStarterPreferences[id].passive = passiveIndex;
+    }
+
+    rootData.passiveIndex = passiveIndex;
+    if (speciesId !== rootId && globalScene.gameData.starterData[speciesId]) {
+      globalScene.gameData.starterData[speciesId].passiveIndex = passiveIndex;
+    }
+    this.passiveCursor = passiveIndex;
+
+    this.starters.forEach((starter, index) => {
+      if (this.getStarterKeySpeciesId(this.starterSpecies[index]) === rootId) {
+        starter.passiveIndex = passiveIndex;
+      }
+    });
+
+    saveStarterPreferences(this.originalStarterPreferences);
   }
 
   private getStarterKeySpeciesId(species: PokemonSpecies): SpeciesId {

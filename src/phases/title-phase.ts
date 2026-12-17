@@ -11,6 +11,7 @@ import { getMonthlyRunSeed, getMonthlyRunStarters } from "#data/daily-seed/month
 import { getWeeklyRunSeed, getWeeklyRunStarters } from "#data/daily-seed/weekly-run";
 import { modifierTypes } from "#data/data-lists";
 import { Gender } from "#data/gender";
+import { GENESIS_PUBLIC_ENABLED } from "#data/genesis/genesis-battles";
 import { BattleType } from "#enums/battle-type";
 import { GameDifficulty } from "#enums/game-difficulty";
 import { GameModes } from "#enums/game-modes";
@@ -74,7 +75,56 @@ export class TitlePhase extends Phase {
       }
     }
 
+    await this.restoreStoryUnlocksFromHistory();
+
     await this.showOptions(lastSlot);
+  }
+
+  /** Recover completed story runs from local history, independently of developer overrides. */
+  private async restoreStoryUnlocksFromHistory(): Promise<void> {
+    const data = globalScene.gameData;
+    const needsAnother = data.unlocks[Unlockables.ANOTHER_GATE_MODE] !== true;
+    const needsGenesis = data.unlocks[Unlockables.GENESIS_MODE] !== true;
+    if (!needsAnother && !needsGenesis) {
+      return;
+    }
+
+    try {
+      const history = Object.values((await data.getRunHistoryData()) ?? {});
+      if (
+        needsAnother
+        && history.some(
+          run =>
+            run?.isVictory === true
+            && run.entry?.gameMode === GameModes.THEOTHER
+            && run.entry.waveIndex === 300
+            && run.entry.battleType === BattleType.CLEAR,
+        )
+      ) {
+        const saved = await data.unlockAnotherGateOnTheOtherClear();
+        console.log("[ANOTHER_GATE_HISTORY_RECOVERY]", { saved });
+      }
+
+      // Older history entries do not include another400Stage. The completed
+      // 400F CLEAR record is sufficient; if a stage is explicitly recorded,
+      // it must be the final Necrozma stage (2).
+      if (
+        needsGenesis
+        && history.some(
+          run =>
+            run?.isVictory === true
+            && run.entry?.gameMode === GameModes.ANOTHER
+            && run.entry.waveIndex === 400
+            && run.entry.battleType === BattleType.CLEAR
+            && (run.entry.another400Stage == null || run.entry.another400Stage === 2),
+        )
+      ) {
+        const saved = await data.unlockGenesisOnAnotherClear();
+        console.log("[GENESIS_HISTORY_RECOVERY]", { saved });
+      }
+    } catch (error) {
+      console.error("[STORY_UNLOCK_HISTORY_RECOVERY_FAILED]", error);
+    }
   }
 
   /**
@@ -143,10 +193,13 @@ export class TitlePhase extends Phase {
 
             const difficultyOptions: OptionSelectItem[] = difficulties.map(difficulty => ({
               label:
-                difficulty === GameDifficulty.EASY ? "이지"
-                : difficulty === GameDifficulty.NORMAL ? "노말"
-                : difficulty === GameDifficulty.HARD ? "하드"
-                : "익스트림",
+                difficulty === GameDifficulty.EASY
+                  ? "이지"
+                  : difficulty === GameDifficulty.NORMAL
+                    ? "노말"
+                    : difficulty === GameDifficulty.HARD
+                      ? "하드"
+                      : "익스트림",
 
               handler: () => {
                 console.log("[DIFFICULTY_SELECTED]", gameMode, difficulty);
@@ -219,11 +272,21 @@ export class TitlePhase extends Phase {
           // ========================================
           // 어나더 게이트: 디 아더 최종 클리어 이후 개방
           // ========================================
-          if (true) {
+          if (gameData.isUnlocked(Unlockables.ANOTHER_GATE_MODE)) {
             options.push({
               label: "어나더 (Another)",
               handler: () => {
                 setModeAndEnd(GameModes.ANOTHER);
+                return true;
+              },
+            });
+          }
+
+          if (GENESIS_PUBLIC_ENABLED && gameData.isUnlocked(Unlockables.GENESIS_MODE)) {
+            options.push({
+              label: GameMode.getModeName(GameModes.GENESIS),
+              handler: () => {
+                setModeAndEnd(GameModes.GENESIS);
                 return true;
               },
             });

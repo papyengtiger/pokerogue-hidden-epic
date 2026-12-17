@@ -1,13 +1,18 @@
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { globalScene } from "#app/global-scene";
+import { grantAnotherWaveRewards } from "#data/another/another-wave-rewards";
+import { isNaturalCombatTrapTag } from "#data/battler-tags";
+import { grantGenesisWaveRewards } from "#data/genesis/genesis-wave-rewards";
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
+import { clearTrapChanges } from "#data/trap/trap-change-state";
+import { trapManager } from "#data/trap/trap-manager";
+import { clearTrapCombatSeals } from "#data/trap/trap-seal-state";
 import {
   LapsingPersistentModifier,
   LapsingPokemonHeldItemModifier,
   PostBattleLootItemModifier,
 } from "#modifiers/modifier";
 import { BattlePhase } from "#phases/battle-phase";
-import { grantAnotherWaveRewards } from "#data/another/another-wave-rewards";
 
 export class BattleEndPhase extends BattlePhase {
   public readonly phaseName = "BattleEndPhase";
@@ -54,17 +59,10 @@ export class BattleEndPhase extends BattlePhase {
     );
     globalScene.phaseManager.removeAllPhasesOfType("BattleEndPhase");
 
-    // 어나더 게이트 확정 보상: 해당 층 승리 시 한 번만 지급합니다.
+    // 스토리 게이트 확정 보상: 해당 층 승리 시 한 번만 지급합니다.
     if (this.isVictory && !this.isQuestRescue) {
       grantAnotherWaveRewards();
-    }
-
-    globalScene.gameData.gameStats.battles++;
-    if (
-      globalScene.gameMode.isEndless
-      && globalScene.currentBattle.waveIndex + 1 > globalScene.gameData.gameStats.highestEndlessWave
-    ) {
-      globalScene.gameData.gameStats.highestEndlessWave = globalScene.currentBattle.waveIndex + 1;
+      grantGenesisWaveRewards();
     }
 
     if (!this.isQuestRescue) {
@@ -107,7 +105,7 @@ export class BattleEndPhase extends BattlePhase {
 
       // 🔹 새로 추가: PostBattleLootItemModifier 처리
       const postBattleLootItem = globalScene
-        .getModifiers(PostBattleLootItemModifier)
+        .getActiveModifiers(PostBattleLootItemModifier)
         .find(mod => mod.pokemonId === pokemon.id);
 
       if (postBattleLootItem instanceof PostBattleLootItemModifier) {
@@ -121,6 +119,14 @@ export class BattleEndPhase extends BattlePhase {
 
     if (globalScene.currentBattle.moneyScattered) {
       globalScene.currentBattle.pickUpScatteredMoney();
+    }
+
+    // 현재 웨이브의 자연함정만 종료합니다. 일반 기술이 부여한 태그 및 주요 상태이상은 유지.
+    trapManager.clearActivePokemonTrap();
+    clearTrapCombatSeals();
+    clearTrapChanges();
+    for (const pokemon of [...globalScene.getPlayerParty(), ...globalScene.getCompanionParty()]) {
+      pokemon.findAndRemoveTags(isNaturalCombatTrapTag);
     }
 
     globalScene.clearEnemyHeldItemModifiers();

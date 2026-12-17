@@ -53,7 +53,7 @@
   "infielder": "야구선수",
   "interviewers": "인터뷰어",
   "janitor": "청소부",
-  "lady": "아기씨",
+  "lady": "아가씨",
   "lass": "짧은 치마",
   "linebacker": "미식축구선수",
   "maid": "메이드",
@@ -147,5 +147,17 @@
   "macroGrunts": "매크로코스모스 직원들",
   "starGrunt": "스타단 조무래기",
   "starGruntFemale": "스타단 조무래기",
-  "starGrunts": "스타단 조무래기들"
+  "starGrunts": "스타단 조무래기들",
+  "hikerFemale": "등산가",
+  "hikerDuo": "등산가 콤비",
+  "unknown": "포켓몬 트레이너",
+  "pokefan": "애호가클럽",
+  "pokefanFemale": "애호가클럽",
+  "pokefanFamily": "애호가부부",
+  "pokemonRanger": "포켓몬 레인저",
+  "pokemonRangerFemale": "포켓몬 레인저",
+  "pokemonRangers": "포켓몬 레인저",
+  "pokéfan": "애호가클럽",
+  "pokéfanFemale": "애호가클럽",
+  "pokéfanFamily": "애호가부부"
 }

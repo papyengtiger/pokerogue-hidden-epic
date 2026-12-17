@@ -31,7 +31,13 @@ export function getUnlockableName(unlockable: Unlockables): string {
       return GameMode.getModeName(GameModes.MONTHLY);
 
     case Unlockables.ANOTHER_MODE:
+      return GameMode.getModeName(GameModes.THEOTHER);
+
+    case Unlockables.ANOTHER_GATE_MODE:
       return GameMode.getModeName(GameModes.ANOTHER);
+
+    case Unlockables.GENESIS_MODE:
+      return GameMode.getModeName(GameModes.GENESIS);
 
     default:
       return "";

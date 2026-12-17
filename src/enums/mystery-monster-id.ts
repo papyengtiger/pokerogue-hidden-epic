@@ -10,4 +10,7 @@ export enum MysteryMonsterId {
   // 디 아더 폭주형: 기존 ID의 숫자값을 유지하려고 마지막에 추가
   ROBOKID_BERSERK,
   MNO248_BERSERK,
+  // Genesis: append only, to preserve existing saved IDs.
+  MYSTERIUS,
+  MEW20,
 }

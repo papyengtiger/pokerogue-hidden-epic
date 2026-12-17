@@ -114,6 +114,7 @@ export class SummaryUiHandler extends UiHandler {
   private friendshipOverlay: Phaser.GameObjects.Sprite;
   private permStatsContainer: Phaser.GameObjects.Container;
   private ivContainer: Phaser.GameObjects.Container;
+  private evContainer?: Phaser.GameObjects.Container;
   private statsContainer: Phaser.GameObjects.Container;
   private statsContainerItemTitle: Phaser.GameObjects.Image;
   private statsContainerStatsTitle: Phaser.GameObjects.Image;
@@ -359,20 +360,20 @@ export class SummaryUiHandler extends UiHandler {
     ],
   ): boolean;
   show(
-  args: [
-    pokemon: PlayerPokemon,
-    uiMode?: SummaryUiMode,
-    startPage?: Page | Move,
-    callback?: (cursor: number) => void,
-    player?: boolean,
-  ],
-): boolean {
-  if (!args[0]) {
-    console.error("[SUMMARY_SHOW_NO_POKEMON]", args);
-    return false;
-  }
+    args: [
+      pokemon: PlayerPokemon,
+      uiMode?: SummaryUiMode,
+      startPage?: Page | Move,
+      callback?: (cursor: number) => void,
+      player?: boolean,
+    ],
+  ): boolean {
+    if (!args[0]) {
+      console.error("[SUMMARY_SHOW_NO_POKEMON]", args);
+      return false;
+    }
 
-  super.show(args);
+    super.show(args);
 
     /* args[] information
      * args[0] : the Pokemon displayed in the Summary-UI
@@ -402,80 +403,66 @@ export class SummaryUiHandler extends UiHandler {
     );
     const spriteKey = this.pokemon.getSpriteKey(true);
 
-const playPokemonSprite = () => {
-  if (globalScene.anims.exists(spriteKey)) {
-    this.pokemonSprite.play(spriteKey);
-  } else {
-    console.warn(
-      "[SUMMARY_SPRITE_ANIM_MISSING]",
-      {
-        pokemon: this.pokemon?.getName(),
-        spriteKey,
-      },
-    );
-  }
-};
-
-const shownPokemon = this.pokemon;
-
-const playSummaryPokemon = () => {
-  if (!shownPokemon) {
-    return;
-  }
-
-  if (this.pokemon !== shownPokemon) {
-    return;
-  }
-
-  const currentSpriteKey =
-    shownPokemon.getSpriteKey(true);
-
-  if (globalScene.anims.exists(currentSpriteKey)) {
-    this.pokemonSprite.play(currentSpriteKey);
-  } else {
-    console.warn(
-      "[SUMMARY_SPRITE_ANIM_MISSING]",
-      {
-        pokemon: shownPokemon.getName(),
-        spriteKey: currentSpriteKey,
-      },
-    );
-  }
-
-  try {
-    shownPokemon.cry();
-  } catch (err) {
-    console.warn(
-      "[SUMMARY_CRY_FAILED]",
-      {
-        pokemon: shownPokemon.getName(),
-        speciesId:
-          shownPokemon.species.speciesId,
-        err,
-      },
-    );
-  }
-};
-
-if (globalScene.anims.exists(spriteKey)) {
-  playSummaryPokemon();
-} else {
-  shownPokemon
-    .loadAssets(true)
-    .then(() => {
-      playSummaryPokemon();
-    })
-    .catch(err => {
-      console.error(
-        "[SUMMARY_ASSET_LOAD_FAILED]",
-        {
-          pokemon: shownPokemon.getName(),
+    const playPokemonSprite = () => {
+      if (globalScene.anims.exists(spriteKey)) {
+        this.pokemonSprite.play(spriteKey);
+      } else {
+        console.warn("[SUMMARY_SPRITE_ANIM_MISSING]", {
+          pokemon: this.pokemon?.getName(),
           spriteKey,
+        });
+      }
+    };
+
+    const shownPokemon = this.pokemon;
+
+    const playSummaryPokemon = () => {
+      if (!shownPokemon) {
+        return;
+      }
+
+      if (this.pokemon !== shownPokemon) {
+        return;
+      }
+
+      const currentSpriteKey = shownPokemon.getSpriteKey(true);
+
+      if (globalScene.anims.exists(currentSpriteKey)) {
+        this.pokemonSprite.play(currentSpriteKey);
+      } else {
+        console.warn("[SUMMARY_SPRITE_ANIM_MISSING]", {
+          pokemon: shownPokemon.getName(),
+          spriteKey: currentSpriteKey,
+        });
+      }
+
+      try {
+        shownPokemon.cry();
+      } catch (err) {
+        console.warn("[SUMMARY_CRY_FAILED]", {
+          pokemon: shownPokemon.getName(),
+          speciesId: shownPokemon.species.speciesId,
           err,
-        },
-      );
-    });
-}
+        });
+      }
+    };
+
+    if (globalScene.anims.exists(spriteKey)) {
+      playSummaryPokemon();
+    } else {
+      shownPokemon
+        .loadAssets(true)
+        .then(() => {
+          playSummaryPokemon();
+        })
+        .catch(err => {
+          console.error("[SUMMARY_ASSET_LOAD_FAILED]", {
+            pokemon: shownPokemon.getName(),
+            spriteKey,
+            err,
+          });
+        });
+    }
 
     this.pokemonSprite
       .setPipelineData("teraColor", getTypeRgb(this.pokemon.getTeraType()))
@@ -708,9 +695,16 @@ if (globalScene.anims.exists(spriteKey)) {
         this.passiveContainer.descriptionText?.setVisible(!this.passiveContainer.descriptionText.visible);
         this.passiveContainer.labelImage.setVisible(!this.passiveContainer.labelImage.visible);
       } else if (this.cursor === Page.STATS) {
-        //Show IVs
-        this.permStatsContainer.setVisible(!this.permStatsContainer.visible);
-        this.ivContainer.setVisible(!this.ivContainer.visible);
+        // Cycle actual stats -> IVs -> EVs -> actual stats.
+        if (this.evContainer) {
+          const showIvs = this.permStatsContainer.visible;
+          const showEvs = this.ivContainer.visible;
+          this.permStatsContainer.setVisible(!showIvs && !showEvs);
+          this.ivContainer.setVisible(showIvs);
+          this.evContainer.setVisible(showEvs);
+          this.statsContainerStatsTitle.setVisible(!showEvs);
+          success = true;
+        }
       }
     } else if (button === Button.CANCEL) {
       if (this.summaryUiMode === SummaryUiMode.LEARN_MOVE) {
@@ -733,63 +727,53 @@ if (globalScene.anims.exists(spriteKey)) {
       const pages = getEnumValues(Page);
       switch (button) {
         case Button.UP:
-case Button.DOWN: {
-  if (this.summaryUiMode === SummaryUiMode.LEARN_MOVE) {
-    break;
-  }
+        case Button.DOWN: {
+          if (this.summaryUiMode === SummaryUiMode.LEARN_MOVE) {
+            break;
+          }
 
-  if (!fromPartyMode || !this.pokemon) {
-    break;
-  }
+          if (!fromPartyMode || !this.pokemon) {
+            break;
+          }
 
-  const playerParty = globalScene.getPlayerParty();
-  const companionParty = globalScene.getCompanionParty();
+          const playerParty = globalScene.getPlayerParty();
+          const companionParty = globalScene.getCompanionParty();
 
-  const party = companionParty.includes(this.pokemon)
-    ? companionParty
-    : playerParty;
+          const party = companionParty.includes(this.pokemon) ? companionParty : playerParty;
 
-  const partyMemberIndex = party.indexOf(this.pokemon);
+          const partyMemberIndex = party.indexOf(this.pokemon);
 
-  if (partyMemberIndex < 0) {
-    console.warn("[SUMMARY_PARTY_MEMBER_NOT_FOUND]", {
-      pokemon: this.pokemon.getName(),
-      id: this.pokemon.id,
-    });
-    break;
-  }
+          if (partyMemberIndex < 0) {
+            console.warn("[SUMMARY_PARTY_MEMBER_NOT_FOUND]", {
+              pokemon: this.pokemon.getName(),
+              id: this.pokemon.id,
+            });
+            break;
+          }
 
-  const isDown = button === Button.DOWN;
+          const isDown = button === Button.DOWN;
 
-  const nextIndex =
-    partyMemberIndex + (isDown ? 1 : -1);
+          const nextIndex = partyMemberIndex + (isDown ? 1 : -1);
 
-  if (
-    nextIndex < 0
-    || nextIndex >= party.length
-  ) {
-    break;
-  }
+          if (nextIndex < 0 || nextIndex >= party.length) {
+            break;
+          }
 
-  const nextPokemon = party[nextIndex];
+          const nextPokemon = party[nextIndex];
 
-  if (!nextPokemon) {
-    break;
-  }
+          if (!nextPokemon) {
+            break;
+          }
 
-  const page = this.cursor;
+          const page = this.cursor;
 
-  this.clear();
+          this.clear();
 
-  this.show([
-    nextPokemon,
-    this.summaryUiMode,
-    page,
-  ]);
+          this.show([nextPokemon, this.summaryUiMode, page]);
 
-  success = true;
-  break;
-}
+          success = true;
+          break;
+        }
         case Button.LEFT:
           if (this.cursor) {
             success = this.setCursor(this.cursor - 1);
@@ -933,6 +917,128 @@ case Button.DOWN: {
     }
 
     return changed;
+  }
+
+  /** Draw the current Pokemon's EVs without modifying its stats or save data. */
+  private createEvContainer(): Phaser.GameObjects.Container {
+    const container = globalScene.add.container(0, 0);
+    const maxEv = 255;
+    const pokemon = this.pokemon;
+    const getEv = (stat: Stat): number => {
+      const value = pokemon?.evs?.[stat] ?? 0;
+      return Number.isFinite(value) ? Math.max(0, Math.min(maxEv, Math.floor(value))) : 0;
+    };
+
+    // Clockwise from the upper-left axis, matching the positions of the labels.
+    const axes = [
+      { stat: Stat.HP, angle: -120, x: 5, y: 57, right: false },
+      { stat: Stat.ATK, angle: -60, x: 209, y: 57, right: true },
+      { stat: Stat.DEF, angle: 0, x: 209, y: 73, right: true },
+      { stat: Stat.SPD, angle: 60, x: 209, y: 89, right: true },
+      { stat: Stat.SPDEF, angle: 120, x: 5, y: 89, right: false },
+      { stat: Stat.SPATK, angle: 180, x: 5, y: 73, right: false },
+    ];
+    const totalEv = axes.reduce((total, axis) => total + getEv(axis.stat), 0);
+    const allMaxed = axes.every(axis => getEv(axis.stat) === maxEv);
+    const korean = i18next.language?.toLowerCase().startsWith("ko");
+    const header = korean
+      ? `노력치 ${totalEv}/${maxEv * axes.length} · (+) Lv.100 기준`
+      : `EV ${totalEv}/${maxEv * axes.length} · (+) Lv.100`;
+
+    // Keep the existing button prompt, item icons and EXP area visible.
+    const addFittedText = (
+      x: number,
+      y: number,
+      value: string,
+      style: TextStyle,
+      maxWidth: number,
+      maxHeight: number,
+      right = false,
+      middle = false,
+    ): void => {
+      const label = addTextObject(x, y, value, style);
+      label.setOrigin(right ? 1 : 0, middle ? 0.5 : 0);
+      const scale = Math.min(
+        1,
+        maxWidth / Math.max(1, label.displayWidth),
+        maxHeight / Math.max(1, label.displayHeight),
+      );
+      label.setScale(label.scaleX * scale, label.scaleY * scale);
+      container.add(label);
+    };
+
+    addFittedText(24, 51, header, TextStyle.SUMMARY_STATS, 184, 10, false, true);
+
+    // The stats panel is only 48px high. A compact six-axis chart leaves room
+    // on either side for the exact EV and its raw level-100 stat contribution.
+    const graph = globalScene.add.graphics();
+    container.add(graph);
+    const cx = 107;
+    const cy = 79;
+    const radius = 24;
+    const point = (angle: number, fraction: number): Phaser.Geom.Point => {
+      const radians = Phaser.Math.DegToRad(angle);
+      return new Phaser.Geom.Point(
+        cx + Math.cos(radians) * radius * fraction,
+        cy + Math.sin(radians) * radius * fraction,
+      );
+    };
+    const polygon = (fractions: number[], fill: boolean, stroke: boolean): void => {
+      graph.beginPath();
+      axes.forEach((axis, index) => {
+        const p = point(axis.angle, fractions[index]);
+        if (index === 0) {
+          graph.moveTo(p.x, p.y);
+        } else {
+          graph.lineTo(p.x, p.y);
+        }
+      });
+      graph.closePath();
+      if (fill) {
+        graph.fillPath();
+      }
+      if (stroke) {
+        graph.strokePath();
+      }
+    };
+
+    // Four grid rings; a fully trained stat reaches the outer hexagon.
+    graph.lineStyle(0.65, 0x77949a, 0.8);
+    for (const fraction of [0.25, 0.5, 0.75, 1]) {
+      polygon(
+        axes.map(() => fraction),
+        false,
+        true,
+      );
+    }
+    axes.forEach(axis => {
+      const p = point(axis.angle, 1);
+      graph.lineBetween(cx, cy, p.x, p.y);
+    });
+
+    const color = allMaxed ? 0xf7cf55 : 0x25be91;
+    graph.fillStyle(color, 0.38);
+    graph.lineStyle(1.2, color, 1);
+    polygon(
+      axes.map(axis => getEv(axis.stat) / maxEv),
+      true,
+      true,
+    );
+
+    axes.forEach(axis => {
+      const ev = getEv(axis.stat);
+      const p = point(axis.angle, ev / maxEv);
+      graph.fillStyle(ev === maxEv ? 0xf7cf55 : color, 1);
+      graph.fillCircle(p.x, p.y, 1.5);
+
+      const style = ev === maxEv ? TextStyle.SUMMARY_STATS_GOLD : TextStyle.SUMMARY_STATS;
+      const name = i18next.t(getStatKey(axis.stat));
+      addFittedText(axis.x, axis.y, name, style, 75, 7.5, axis.right);
+      // calculateStats() uses floor(EV / 5), before level/nature/item modifiers.
+      addFittedText(axis.x, axis.y + 7.5, `${ev}/${maxEv} (+${Math.floor(ev / 5)})`, style, 75, 7.5, axis.right);
+    });
+
+    return container.setVisible(false);
   }
 
   populatePageContainer(pageContainer: Phaser.GameObjects.Container, page?: Page) {
@@ -1230,6 +1336,8 @@ case Button.DOWN: {
           this.ivContainer.add(ivValue);
         });
         this.ivContainer.setVisible(false);
+        this.evContainer = this.createEvContainer();
+        this.statsContainer.add(this.evContainer);
 
         const itemModifiers = globalScene.findModifiers(
           m => m instanceof PokemonHeldItemModifier && m.pokemonId === this.pokemon?.id,
@@ -1646,6 +1754,7 @@ case Button.DOWN: {
     // 4) 보조 컨테이너들도 같이 정리
     this.permStatsContainer = undefined;
     this.ivContainer = undefined;
+    this.evContainer = undefined;
     this.statsContainerItemIcons = undefined;
     if (this.expOverlay) {
       // mask 먼저 해제

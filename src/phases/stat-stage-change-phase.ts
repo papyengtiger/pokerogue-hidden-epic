@@ -33,6 +33,14 @@ export type StatStageChangeCallback = (
   relativeChanges: number[],
 ) => void;
 
+type StatMessageEntry = { stat: BattleStat; delta: number; attempted: number };
+type StatMessageBatch = {
+  pokemon: Pokemon;
+  remaining: number;
+  entries: StatMessageEntry[][];
+};
+type StatMessageBatchSlot = { batch: StatMessageBatch; index: number };
+
 export class StatStageChangePhase extends PokemonPhase {
   public readonly phaseName = "StatStageChangePhase";
   private stats: BattleStat[];
@@ -49,6 +57,12 @@ export class StatStageChangePhase extends PokemonPhase {
   private groupEntryBoost: boolean;
   private statList?: BattleStat[];
   private stage?: number;
+  /** Keep the requested amount for each stat in the object-based constructor. */
+  private individualStages?: number[];
+  /** Shared only by child phases created from one explicit stat-change request. */
+  private messageBatchSlot?: StatMessageBatchSlot;
+  /** A phase instance must never apply its stat changes twice. */
+  private started = false;
 
   constructor(
     optionsOrBattlerIndex: StatStageChangePhaseOptions | BattlerIndex,
@@ -63,6 +77,7 @@ export class StatStageChangePhase extends PokemonPhase {
     comingFromStickyWeb = false,
     expectedPokemonId?: number,
     groupEntryBoost = false,
+    messageBatchSlot?: StatMessageBatchSlot,
   ) {
     if (typeof optionsOrBattlerIndex === "object") {
       const options = optionsOrBattlerIndex;
@@ -73,6 +88,9 @@ export class StatStageChangePhase extends PokemonPhase {
       this.selfTarget = options.sourcePokemon != null && options.sourcePokemon === this.getPokemon();
       this.stats = changes.map(c => c.stat);
       this.stages = changes[0]?.stages ?? 0;
+      if (changes.some(c => c.stages !== this.stages)) {
+        this.individualStages = changes.map(c => c.stages);
+      }
       this.showMessage = true;
       this.ignoreAbilities = !!options.ignoreAbilities;
       this.canBeCopied = true;
@@ -98,7 +116,7 @@ export class StatStageChangePhase extends PokemonPhase {
     super(optionsOrBattlerIndex);
 
     this.selfTarget = selfTarget;
-    this.stats = stats;
+    this.stats = [...stats];
     this.stages = stages;
     this.showMessage = showMessage;
     this.ignoreAbilities = ignoreAbilities;
@@ -108,39 +126,53 @@ export class StatStageChangePhase extends PokemonPhase {
     this.comingFromStickyWeb = comingFromStickyWeb;
     this.expectedPokemonId = expectedPokemonId;
     this.groupEntryBoost = groupEntryBoost;
+    this.messageBatchSlot = messageBatchSlot;
 
-    this.statList = stats;
+    this.statList = this.stats;
     this.stage = stages;
   }
 
   start() {
+    if (this.started) {
+      return;
+    }
+    this.started = true;
     console.log("StatStageChangePhase start", this.battlerIndex);
 
     const pokemon = this.getPokemon();
     if (!pokemon || !pokemon.isActive(true)) {
+      this.finishStatMessageBatch([]);
       return this.end();
     }
 
     if (this.expectedPokemonId != null && pokemon.id !== this.expectedPokemonId) {
       console.log("[SSCP] target mismatch", { expected: this.expectedPokemonId, got: pokemon.id });
+      this.finishStatMessageBatch([]);
       return this.end();
     }
 
     if (this.stats.length > 1 && !this.groupEntryBoost) {
+      // Keep the original per-stat battle processing and callbacks, but share one message.
+      // Never group unrelated requests merely because they target the same Pokémon.
+      const batch: StatMessageBatch | undefined = this.showMessage
+        ? { pokemon, remaining: this.stats.length, entries: this.stats.map(() => []) }
+        : undefined;
       for (let i = 0; i < this.stats.length; i++) {
-        const stat = [this.stats[i]];
-        console.log("Unshifting phase for stat:", stat);
         globalScene.phaseManager.unshiftNew(
           "StatStageChangePhase",
           this.battlerIndex,
           this.selfTarget,
-          stat,
-          this.stages,
+          [this.stats[i]],
+          this.individualStages?.[i] ?? this.stages,
           this.showMessage,
           this.ignoreAbilities,
           this.canBeCopied,
           this.onChange,
           this.comingFromMirrorArmorUser,
+          this.comingFromStickyWeb,
+          this.expectedPokemonId ?? pokemon.id,
+          false,
+          batch ? { batch, index: i } : undefined,
         );
       }
       return this.end();
@@ -180,6 +212,7 @@ export class StatStageChangePhase extends PokemonPhase {
     }
 
     if (!pokemon.isActive(true)) {
+      this.finishStatMessageBatch([]);
       return this.end();
     }
 
@@ -294,10 +327,9 @@ export class StatStageChangePhase extends PokemonPhase {
 
         // Mirror Armor와 반사 능력치 변경 (Octolock에 의한 변화 제외)
         if (
-          opponentPokemon !== undefined
-          && // TODO: investigate whether this is stoping mirror armor from applying to non-octolock
+          opponentPokemon !== undefined // TODO: investigate whether this is stoping mirror armor from applying to non-octolock
           // reasons for stat drops if the user has the Octolock tag
-          !pokemon.findTag(t => t instanceof OctolockTag)
+          && !pokemon.findTag(t => t instanceof OctolockTag)
           && !this.comingFromMirrorArmorUser
         ) {
           applyAbAttrs("ReflectStatStageChangeAbAttr", {
@@ -344,26 +376,23 @@ export class StatStageChangePhase extends PokemonPhase {
 
     this.onChange && this.onChange(this.getPokemon(), filteredStats, relLevels);
 
+    let applied = false;
     const end = () => {
-      if (this.showMessage) {
-        if (this.groupEntryBoost && filteredStats.length > 1) {
-          const changedStats = filteredStats.filter((_, index) => relLevels[index] !== 0);
-          const changedLevels = relLevels.filter(delta => delta !== 0);
-          if (changedStats.length > 0) {
-            const messages = this.getStatStageChangeMessages(changedStats, stages.value, changedLevels);
-            if (messages.length === 1) {
-              globalScene.phaseManager.queueMessage(messages[0]);
-            } else if (messages.length > 1) {
-              globalScene.phaseManager.queueMessage(
-                `${getPokemonNameWithAffix(pokemon)}의 일부 능력치가 ${stages.value > 0 ? "올랐다" : "내려갔다"}!`,
-              );
-            }
-          }
-        } else {
-          const messages = this.getStatStageChangeMessages(filteredStats, stages.value, relLevels);
-          for (const message of messages) {
-            globalScene.phaseManager.queueMessage(message);
-          }
+      if (applied) {
+        return;
+      }
+      applied = true;
+      const entries = filteredStats.map((stat, index) => ({
+        stat,
+        delta: relLevels[index],
+        attempted: stages.value,
+      }));
+      if (this.messageBatchSlot) {
+        this.finishStatMessageBatch(this.showMessage ? entries : []);
+      } else if (this.showMessage) {
+        const message = this.getCombinedStatMessage(pokemon, entries);
+        if (message) {
+          globalScene.phaseManager.queueMessage(message);
         }
       }
 
@@ -528,7 +557,89 @@ export class StatStageChangePhase extends PokemonPhase {
     }
   }
 
+  private finishStatMessageBatch(entries: StatMessageEntry[]): void {
+    const slot = this.messageBatchSlot;
+    if (!slot) {
+      return;
+    }
+    this.messageBatchSlot = undefined;
+    const { batch, index } = slot;
+    batch.entries[index] = entries;
+    if (--batch.remaining === 0) {
+      const message = this.getCombinedStatMessage(batch.pokemon, batch.entries.flat());
+      if (message) {
+        globalScene.phaseManager.queueMessage(message);
+      }
+    }
+  }
+
+  /** Compose one message using actual, capped rank changes. */
+  private getCombinedStatMessage(pokemon: Pokemon, entries: StatMessageEntry[]): string {
+    const groups = new Map<string, StatMessageEntry[]>();
+    for (const entry of entries) {
+      // At +6/-6, preserve the original "cannot go higher/lower" message.
+      if (entry.delta === 0 && entry.attempted === 0) {
+        continue;
+      }
+      const key = entry.delta === 0 ? `0:${Math.sign(entry.attempted)}` : String(entry.delta);
+      const group = groups.get(key) ?? [];
+      group.push(entry);
+      groups.set(key, group);
+    }
+    const grouped = [...groups.values()];
+    const localized = (group: StatMessageEntry[]): string => {
+      const first = group[0];
+      const direction = (first.delta || first.attempted) > 0;
+      return i18next.t(getStatStageChangeDescriptionKey(Math.abs(first.delta), direction), {
+        pokemonNameWithAffix: getPokemonNameWithAffix(pokemon),
+        stats: this.formatStatNames(group.map(entry => entry.stat)),
+        count: group.length,
+      });
+    };
+    if (grouped.length <= 1) {
+      return grouped.length > 0 ? localized(grouped[0]) : "";
+    }
+
+    // The existing localization keys describe a single magnitude/direction.
+    // Korean mixed changes use one connected sentence; other languages reuse their translations.
+    if (!(i18next.resolvedLanguage ?? i18next.language ?? "").toLowerCase().startsWith("ko")) {
+      return grouped.map(localized).join(" ");
+    }
+    const actual = grouped.filter(group => group[0].delta !== 0);
+    const blocked = grouped.filter(group => group[0].delta === 0);
+    const clauses = actual.map((group, index) => {
+      const delta = group[0].delta;
+      const names = group.map(entry => i18next.t(getStatKey(entry.stat))).join("·");
+      const lastCode = names.charCodeAt(names.length - 1);
+      const particle = lastCode >= 0xac00 && lastCode <= 0xd7a3 && (lastCode - 0xac00) % 28 !== 0 ? "이" : "가";
+      const degree = Math.abs(delta) >= 3 ? " 매우 크게" : Math.abs(delta) === 2 ? " 크게" : "";
+      const last = index === actual.length - 1;
+      const verb = delta > 0 ? (last ? "올라갔다!" : "올라가고") : last ? "떨어졌다!" : "떨어지고";
+      return `${names}${particle}${degree} ${verb}`;
+    });
+    const changed = clauses.length > 0 ? `${getPokemonNameWithAffix(pokemon)}의 ${clauses.join(", ")}` : "";
+    return [changed, ...blocked.map(localized)].filter(Boolean).join(" ");
+  }
+
+  private formatStatNames(stats: BattleStat[]): string {
+    const names = stats.map(stat => i18next.t(getStatKey(stat)));
+    if (names.length === 1) {
+      return names[0];
+    }
+    if (
+      names.length === 5
+      && [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD].every(stat => stats.includes(stat))
+    ) {
+      return i18next.t("battle:stats");
+    }
+    return `${names.slice(0, -1).join(", ")}${names.length > 2 ? "," : ""} ${i18next.t("battle:statsAnd")} ${names[names.length - 1]}`;
+  }
+
   aggregateStatStageChanges(): void {
+    // Do not merge these child phases into unrelated effects or lose mixed amounts.
+    if (this.messageBatchSlot || this.individualStages) {
+      return;
+    }
     // The project runtime supports predicate searches/removals. Its public TS signatures
     // currently expose a narrower overload, so keep this local compatibility adapter.
     const phaseQueue = globalScene.phaseManager as unknown as {
@@ -543,6 +654,8 @@ export class StatStageChangePhase extends PokemonPhase {
         (existingPhase = phaseQueue.hasPhaseOfType(
           p =>
             p.is("StatStageChangePhase")
+            && !p.messageBatchSlot
+            && !p.individualStages
             && p.battlerIndex === this.battlerIndex
             && p.stats.length === 1
             && p.stats[0] === this.stats[0]
@@ -562,6 +675,8 @@ export class StatStageChangePhase extends PokemonPhase {
       (existingPhase = phaseQueue.hasPhaseOfType(
         p =>
           p.is("StatStageChangePhase")
+          && !p.messageBatchSlot
+          && !p.individualStages
           && p.battlerIndex === this.battlerIndex
           && p.selfTarget === this.selfTarget
           && accEva.some(s => p.stats.includes(s)) === isAccEva

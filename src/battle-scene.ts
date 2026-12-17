@@ -22,8 +22,8 @@ import { GrayscalePostFX } from "#app/pipelines/grayscale";
 import { InvertPostFX } from "#app/pipelines/invert";
 import { SpritePipeline } from "#app/pipelines/sprite";
 import { SceneBase } from "#app/scene-base";
-import { updateTheOtherDiagnostics } from "#app/the-other-diagnostics";
 import { startingWave } from "#app/starting-wave";
+import { updateTheOtherDiagnostics } from "#app/the-other-diagnostics";
 import { TimedEventManager } from "#app/timed-event-manager";
 import { UiInputs } from "#app/ui-inputs";
 import { pokemonPrevolutions } from "#balance/pokemon-evolutions";
@@ -34,6 +34,7 @@ import { battleSpecDialogue } from "#data/dialogue";
 import type { SpeciesFormChangeTrigger } from "#data/form-change-triggers";
 import { SpeciesFormChangeManualTrigger, SpeciesFormChangeTimeOfDayTrigger } from "#data/form-change-triggers";
 import { Gender } from "#data/gender";
+import { isGenesisClassicTrainerWave, isGenesisStoryWave } from "#data/genesis/genesis-battles";
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
 import type { MysteryMonsterSpecies } from "#data/mystery-monster-species";
@@ -41,6 +42,9 @@ import { mysteryTimeManager } from "#data/mystery-time/mystery-time-manager";
 import type { SpeciesFormChange } from "#data/pokemon-forms";
 import { pokemonFormChanges } from "#data/pokemon-forms";
 import type { PokemonSpecies, PokemonSpeciesFilter } from "#data/pokemon-species";
+import { isTheOtherLeagueWave } from "#data/theother/theother-league-waves";
+import { isTrapItemBanned, isTrapItemSealed } from "#data/trap/trap-seal-state";
+import { getTrapWarpDestination } from "#data/trap/trap-warp-state";
 import { getTypeRgb } from "#data/type";
 import { BattleSpec } from "#enums/battle-spec";
 import { BattleStyle } from "#enums/battle-style";
@@ -83,11 +87,13 @@ import { Trainer } from "#field/trainer";
 import type { Modifier, ModifierPredicate, TurnHeldItemTransferModifier } from "#modifiers/modifier";
 import {
   AtkStatModifier,
+  BaseStatModifier,
   ConsumableModifier,
   ConsumablePokemonModifier,
   DoubleBattleChanceBoosterModifier,
   ExpBalanceModifier,
   ExpShareModifier,
+  FreshStartMochiModifier,
   FusePokemonModifier,
   GigantamaxAccessModifier,
   HealingBoosterModifier,
@@ -95,6 +101,7 @@ import {
   ModifierBar,
   PersistentModifier,
   PokemonDefensiveStatModifier,
+  PokemonEvBoostModifier,
   PokemonExpBoosterModifier,
   PokemonFormChangeItemModifier,
   PokemonHeldItemModifier,
@@ -110,9 +117,9 @@ import {
   getEnemyModifierTypesForWave,
   getLuckString,
   getLuckTextTint,
+  getMarkLuckDisplayValue,
   getPartyLuckValue,
   getPartyMarkLuckValue,
-  getMarkLuckDisplayValue,
   type ModifierType,
   PokemonHeldItemModifierType,
 } from "#modifiers/modifier-type";
@@ -640,7 +647,9 @@ export class BattleScene extends SceneBase {
     this.markLuckText.setVisible(false);
     this.fieldUI.add(this.markLuckText);
 
-    this.markLuckLabelText = addTextObject(this.scaledCanvas.width - 2, 0, "증표 행운", TextStyle.PARTY, { fontSize: "54px" });
+    this.markLuckLabelText = addTextObject(this.scaledCanvas.width - 2, 0, "증표 행운", TextStyle.PARTY, {
+      fontSize: "54px",
+    });
     this.markLuckLabelText.setName("text-mark-luck-label");
     this.markLuckLabelText.setOrigin(1, 0.5);
     this.markLuckLabelText.setVisible(false);
@@ -893,11 +902,11 @@ export class BattleScene extends SceneBase {
   }
 
   public canCompanionUseMega(): boolean {
-    return this.getModifiers(MegaEvolutionAccessModifier).length > 0;
+    return this.getActiveModifiers(MegaEvolutionAccessModifier).length > 0;
   }
 
   public canCompanionUseGigantamax(): boolean {
-    return this.getModifiers(GigantamaxAccessModifier).length > 0;
+    return this.getActiveModifiers(GigantamaxAccessModifier).length > 0;
   }
 
   public refreshActiveFieldPositions(): void {
@@ -1794,6 +1803,10 @@ export class BattleScene extends SceneBase {
   }
 
   isNewBiome(currentBattle = this.currentBattle) {
+    // 워프는 기존 바이옴 전환 페이즈를 사용하며 웨이브 증가 규칙은 유지합니다.
+    if (getTrapWarpDestination(currentBattle) !== undefined) {
+      return true;
+    }
     const isWaveIndexMultipleOfTen = !(currentBattle.waveIndex % 10);
 
     const isEndlessOrDaily = this.gameMode.hasShortBiomes || this.gameMode.isDaily;
@@ -1880,11 +1893,48 @@ export class BattleScene extends SceneBase {
     const isTheOtherMonsterWave =
       this.gameMode.modeId === GameModes.THEOTHER && [8, 95, 145, 195].includes(newWaveIndex);
 
+    const isGenesisFixed = this.gameMode.modeId === GameModes.GENESIS && isGenesisStoryWave(newWaveIndex);
+    if (this.gameMode.modeId === GameModes.THEOTHER && isTheOtherLeagueWave(newWaveIndex)) {
+      if (kecleonShopManager.isTheftBattleActive()) {
+        kecleonShopManager.finishTheftChase();
+      }
+      kecleonShopManager.clearShop();
+      if (mysteryTimeManager.isActive()) {
+        mysteryTimeManager.reset();
+      }
+      if (monsterHouseManager.isActive()) {
+        monsterHouseManager.reset();
+      }
+    }
     this.resetSeed(newWaveIndex);
 
     const playerField = this.getPlayerField();
 
-    if (this.gameMode.modeId === GameModes.ANOTHER && newWaveIndex === 400) {
+    if (isGenesisFixed) {
+      // A restored legacy event must never override a scripted legion battle.
+      if (kecleonShopManager.isTheftBattleActive()) {
+        kecleonShopManager.finishTheftChase();
+      }
+      kecleonShopManager.clearShop();
+      if (mysteryTimeManager.isActive()) {
+        mysteryTimeManager.reset();
+      }
+      if (monsterHouseManager.isActive()) {
+        monsterHouseManager.reset();
+      }
+      battleConfig = this.gameMode.getFixedBattle(newWaveIndex);
+      newBattleType = battleConfig.battleType;
+      newDouble = false;
+      if (newBattleType === BattleType.TRAINER) {
+        this.executeWithSeedOffset(
+          () => (newTrainer = trainerData?.toTrainer() ?? battleConfig!.getTrainer()),
+          (battleConfig.seedOffsetWaveIndex || newWaveIndex) << 8,
+        );
+        if (newTrainer) {
+          this.field.add(newTrainer);
+        }
+      }
+    } else if (this.gameMode.modeId === GameModes.ANOTHER && newWaveIndex === 400) {
       newBattleType = BattleType.WILD;
       newDouble = false;
     } else if (isTheOtherRayquaza) {
@@ -2048,8 +2098,10 @@ export class BattleScene extends SceneBase {
       newDouble = !!double;
     }
 
-    if (kecleonShopManager.isTheftChaseWave(newWaveIndex)
-      || (this.gameMode.modeId === GameModes.ANOTHER && newWaveIndex === 400)) {
+    if (
+      kecleonShopManager.isTheftChaseWave(newWaveIndex)
+      || (this.gameMode.modeId === GameModes.ANOTHER && newWaveIndex === 400)
+    ) {
       newDouble = false;
     }
 
@@ -2086,6 +2138,10 @@ export class BattleScene extends SceneBase {
       if (newBattleType !== BattleType.TRAINER && doubleOverrideForWave === "single") {
         newDouble = false;
       }
+    }
+
+    if (isGenesisFixed) {
+      newDouble = isGenesisClassicTrainerWave(newWaveIndex) && newTrainer?.variant === TrainerVariant.DOUBLE;
     }
 
     const lastBattle = this.currentBattle;
@@ -2286,6 +2342,15 @@ export class BattleScene extends SceneBase {
     }
 
     if (!waveIndex && lastBattle) {
+      // One completed floor, regardless of how many battle turns were used.
+      // Same-floor multi-stage bosses and explicit load/restart calls grant nothing.
+      if (
+        newWaveIndex > lastBattle.waveIndex
+        && trainerStrategyManager.isEnabled()
+        && !(lastBattle as { isPracticeBattle?: boolean }).isPracticeBattle
+      ) {
+        trainerStrategyManager.creditFloor(lastBattle.waveIndex, getPartyMarkLuckValue(this.getPlayerParty()));
+      }
       const isNewBiome = this.isNewBiome(lastBattle);
       /** Whether to reset and recall pokemon */
       const resetArenaState =
@@ -2353,7 +2418,7 @@ export class BattleScene extends SceneBase {
     );
   }
 
-  newArena(biome: BiomeId, playerFaints = 0): Arena {
+  newArena(biome: BiomeId, playerFaints = 0, waveIndex = this.currentBattle?.waveIndex ?? 0): Arena {
     console.log("[NEW_ARENA_INPUT]", {
       biome,
       biomeType: typeof biome,
@@ -2363,19 +2428,20 @@ export class BattleScene extends SceneBase {
 
     const fallbackBiome = Overrides.STARTING_BIOME_OVERRIDE ?? this.gameMode.getStartingBiome();
 
-    const currentWave = this.currentBattle?.waveIndex ?? 0;
-    // 어나더 게이트 391~400층은 아더 바이옴 고정. 다른 게이트와 저장값은 변경하지 않습니다.
-    // 390층 전투 뒤 일반 바이옴 전환 로직이 newArena()를 호출할 때 적용됩니다.
-    const isAnotherOtherZone =
-      this.gameMode.modeId === GameModes.ANOTHER && currentWave >= 391 && currentWave <= 400;
-    const selectedBiome = isAnotherOtherZone ? BiomeId.OTHER : biome;
+    const currentWave = waveIndex;
+    // 어나더와 제네시스의 최종 구간은 아더 바이옴으로 고정한다.
+    // 세이브 로드 시에는 아직 Battle이 생성되지 않았으므로 저장 층수를 직접 전달받는다.
+    const isAnotherOtherZone = this.gameMode.modeId === GameModes.ANOTHER && currentWave >= 391 && currentWave <= 400;
+    const isGenesisOtherZone = this.gameMode.modeId === GameModes.GENESIS && currentWave >= 391 && currentWave <= 400;
+    const selectedBiome = isAnotherOtherZone || isGenesisOtherZone ? BiomeId.OTHER : biome;
     const safeBiome =
-      typeof selectedBiome === "number" && typeof BiomeId[selectedBiome] === "string"
-        ? selectedBiome
-        : fallbackBiome;
+      typeof selectedBiome === "number" && typeof BiomeId[selectedBiome] === "string" ? selectedBiome : fallbackBiome;
 
     if (isAnotherOtherZone && biome !== BiomeId.OTHER) {
       console.log("[ANOTHER_OTHER_BIOME_FORCED]", { wave: currentWave, requested: BiomeId[biome] });
+    }
+    if (isGenesisOtherZone && biome !== BiomeId.OTHER) {
+      console.log("[GENESIS_OTHER_BIOME_FORCED]", { wave: currentWave, requested: BiomeId[biome] });
     }
 
     console.log("[NEW_ARENA_SAFE]", {
@@ -2915,6 +2981,12 @@ export class BattleScene extends SceneBase {
     const roguePoints = this.gameData?.roguePoints ?? 0;
     this.roguePointText.setText(`RP: ${Math.trunc(Number(roguePoints) || 0).toLocaleString("en-US")}`);
     this.roguePointText.setVisible(true);
+  }
+
+  /** Wild shiny/mark quality scales continuously with raw party mark luck (0–30). */
+  public getMarkQualityBonus(): number {
+    const markLuck = getPartyMarkLuckValue(this.getPlayerParty());
+    return Math.max(0, Math.min(30, markLuck)) / 30;
   }
 
   /**
@@ -3775,9 +3847,8 @@ export class BattleScene extends SceneBase {
 
     const rawFinalMoney = Math.floor((moneyValue * difficultyMultiplier) / 10) * 10;
     // Invalid/negative reward calculations must not turn a Nugget into a gold penalty.
-    const finalMoney = !Number.isNaN(rawFinalMoney) && rawFinalMoney > 0
-      ? Math.min(rawFinalMoney, Number.MAX_SAFE_INTEGER)
-      : 0;
+    const finalMoney =
+      !Number.isNaN(rawFinalMoney) && rawFinalMoney > 0 ? Math.min(rawFinalMoney, Number.MAX_SAFE_INTEGER) : 0;
     if (!Number.isFinite(rawFinalMoney) || rawFinalMoney < 0) {
       console.error("[WAVE_MONEY_INVALID]", {
         waveIndex,
@@ -3807,8 +3878,44 @@ export class BattleScene extends SceneBase {
     instant?: boolean,
     cost?: number,
   ): boolean {
-    if (!modifier || !modifier.type) {
+    if (
+      !modifier
+      || !modifier.type
+      || (modifier instanceof PokemonHeldItemModifier && modifier.isParasiticEffectCopy)
+    ) {
       return false;
+    }
+
+    if (virtual && (modifier instanceof FreshStartMochiModifier || modifier instanceof PokemonEvBoostModifier)) {
+      return this.party.some(pokemon => modifier.shouldApply(pokemon));
+    }
+
+    if (modifier instanceof BaseStatModifier) {
+      const target = this.getPokemonById(modifier.pokemonId);
+      if (!target || !target.isPlayer()) {
+        return false;
+      }
+      // Remove the old bookkeeping entry too, even when the EV was already capped.
+      if (!virtual && modifier.loadedVitaminId && !(this.currentBattle as any)?.isPracticeBattle) {
+        const item = this.gameData.runStorageItems.find(entry => entry.itemId === modifier.loadedVitaminId);
+        if (item) {
+          this.gameData.removeRunStorageItem(item.itemId, Math.min(item.quantity, modifier.stackCount));
+        }
+        modifier.loadedVitaminId = undefined;
+      }
+      if (!modifier.add(this.modifiers, !!virtual)) {
+        return false;
+      }
+      if (!virtual) {
+        this.validateAchvs(ModifierAchv, modifier);
+        if (playSound && !this.sound.get(modifier.type.soundName)) {
+          this.playSound(modifier.type.soundName);
+        }
+        if (!ignoreUpdate) {
+          this.updateModifiers(true, instant);
+        }
+      }
+      return true;
     }
 
     let success = false;
@@ -3909,6 +4016,20 @@ export class BattleScene extends SceneBase {
       return false;
     }
 
+    if (modifier instanceof BaseStatModifier) {
+      if (!enemy) {
+        return this.addModifier(modifier, ignoreUpdate, playSound, virtual, instant, cost);
+      }
+      const target = this.getPokemonById(modifier.pokemonId);
+      if (!target || target.isPlayer() || !modifier.add(this.enemyModifiers, !!virtual)) {
+        return false;
+      }
+      if (!virtual && !ignoreUpdate) {
+        this.updateModifiers(false, instant);
+      }
+      return true;
+    }
+
     let success = false;
     const soundName = modifier.type.soundName;
 
@@ -3960,6 +4081,10 @@ export class BattleScene extends SceneBase {
       return true;
     }
 
+    if (enemy && (modifier instanceof PokemonEvBoostModifier || modifier instanceof FreshStartMochiModifier)) {
+      return false;
+    }
+
     // ConsumableModifier는 “적 풀” 개념이 애매해서(파티 전체 적용 등),
     // TRICK 교환 대상은 PersistentModifier(지닌도구)만 다루는게 안전.
     // 필요하면 여기까지도 enemy 분기 확장 가능.
@@ -3968,7 +4093,10 @@ export class BattleScene extends SceneBase {
 
   addEnemyModifier(modifier?: PersistentModifier, ignoreUpdate?: boolean, instant?: boolean): Promise<void> {
     return new Promise(resolve => {
-      if (!modifier) {
+      if (
+        !(modifier instanceof PersistentModifier)
+        || (modifier instanceof PokemonHeldItemModifier && modifier.isParasiticEffectCopy)
+      ) {
         // ✅ null/undefined면 그냥 아무 것도 안 하고 종료
         return resolve();
       }
@@ -4018,6 +4146,9 @@ export class BattleScene extends SceneBase {
     ignoreUpdate?: boolean,
     itemLost = true,
   ): boolean {
+    if (itemModifier.isParasiticEffectCopy) {
+      return false;
+    }
     const source = itemModifier.pokemonId ? itemModifier.getPokemon() : null;
     const cancelled = new BooleanHolder(false);
 
@@ -4046,10 +4177,20 @@ export class BattleScene extends SceneBase {
         itemModifier.stackCount,
         maxStackCount - matchingModifier.stackCount,
       );
+      if (countTaken <= 0) {
+        return false;
+      }
       itemModifier.stackCount -= countTaken;
       newItemModifier.stackCount = matchingModifier.stackCount + countTaken;
     } else {
-      const countTaken = Math.min(transferQuantity, itemModifier.stackCount);
+      const countTaken = Math.min(
+        transferQuantity,
+        itemModifier.stackCount,
+        newItemModifier.getMaxHeldItemCount(target),
+      );
+      if (countTaken <= 0) {
+        return false;
+      }
       itemModifier.stackCount -= countTaken;
       newItemModifier.stackCount = countTaken;
     }
@@ -4097,6 +4238,9 @@ export class BattleScene extends SceneBase {
     ignoreUpdate?: boolean,
     itemLost = true,
   ): boolean {
+    if (aItem.isParasiticEffectCopy || bItem.isParasiticEffectCopy) {
+      return false;
+    }
     const aSource = aItem.pokemonId ? aItem.getPokemon() : null;
     const bSource = bItem.pokemonId ? bItem.getPokemon() : null;
 
@@ -4131,7 +4275,7 @@ export class BattleScene extends SceneBase {
       ) as PokemonHeldItemModifier;
 
       if (!matching) {
-        return true;
+        return Math.min(transferQuantity, incoming.stackCount, incoming.getMaxHeldItemCount(receiver)) > 0;
       }
 
       const max = matching.getMaxStackCount();
@@ -4188,7 +4332,7 @@ export class BattleScene extends SceneBase {
         newItem.stackCount = matching.stackCount + countTaken;
         return { removeOld: itemModifier.stackCount === 0, matchingModifier: matching };
       }
-      const countTaken = Math.min(transferQuantity, itemModifier.stackCount);
+      const countTaken = Math.min(transferQuantity, itemModifier.stackCount, newItem.getMaxHeldItemCount(receiver));
       if (countTaken <= 0) {
         return null;
       }
@@ -4306,9 +4450,15 @@ export class BattleScene extends SceneBase {
         return false;
       }
       const countTaken = Math.min(transferQuantity, mod.stackCount, maxStackCount - matchingModifier.stackCount);
+      if (countTaken <= 0) {
+        return false;
+      }
       mod.stackCount -= countTaken;
     } else {
-      const countTaken = Math.min(transferQuantity, mod.stackCount);
+      const countTaken = Math.min(transferQuantity, mod.stackCount, mod.getMaxHeldItemCount(target));
+      if (countTaken <= 0) {
+        return false;
+      }
       mod.stackCount -= countTaken;
     }
 
@@ -4359,7 +4509,11 @@ export class BattleScene extends SceneBase {
             if (mt.modifier instanceof PokemonHeldItemModifierType) {
               modifier = mt.modifier.newModifier(enemyPokemon);
             } else {
-              modifier = mt.modifier as PokemonHeldItemModifier;
+              if (!(mt.modifier instanceof PokemonHeldItemModifier)) {
+                // Configured training consumables are not enemy held items.
+                continue;
+              }
+              modifier = mt.modifier;
               modifier.pokemonId = enemyPokemon.id;
             }
             modifier.stackCount = mt.stackCount ?? 1;
@@ -4419,7 +4573,7 @@ export class BattleScene extends SceneBase {
    */
   clearEnemyHeldItemModifiers(pokemon?: Pokemon): void {
     const modifiersToRemove = this.enemyModifiers.filter(
-      m => m instanceof PokemonHeldItemModifier && (!pokemon || m.getPokemon() === pokemon),
+      m => m instanceof PokemonHeldItemModifier && (!pokemon || m.pokemonId === pokemon.id),
     );
     for (const m of modifiersToRemove) {
       this.enemyModifiers.splice(this.enemyModifiers.indexOf(m), 1);
@@ -4437,6 +4591,21 @@ export class BattleScene extends SceneBase {
     const modifiers = player ? this.modifiers : (this.enemyModifiers as PersistentModifier[]);
     for (let m = 0; m < modifiers.length; m++) {
       const modifier = modifiers[m];
+      // Legacy direct insertions must be converted and removed exactly once.
+      if (modifier instanceof BaseStatModifier) {
+        if (!(this.currentBattle as any)?.isPracticeBattle || modifier.isPracticeRental) {
+          modifiers.splice(m--, 1);
+          if (player && modifier.loadedVitaminId && !modifier.isPracticeRental) {
+            const item = this.gameData.runStorageItems.find(entry => entry.itemId === modifier.loadedVitaminId);
+            if (item) {
+              this.gameData.removeRunStorageItem(item.itemId, Math.min(item.quantity, modifier.stackCount));
+            }
+            modifier.loadedVitaminId = undefined;
+          }
+          modifier.add(modifiers, false);
+        }
+        continue;
+      }
       if (
         modifier instanceof PokemonHeldItemModifier
         && !(modifier as any).isPracticeRental
@@ -4511,6 +4680,10 @@ export class BattleScene extends SceneBase {
    * @returns `true` if the item exists and was successfully removed, `false` otherwise
    */
   removeModifier(modifier: PersistentModifier, enemy = false): boolean {
+    if (modifier instanceof PokemonHeldItemModifier && modifier.isParasiticEffectCopy) {
+      modifier.stackCount = 0;
+      return true;
+    }
     const modifiers = !enemy ? this.modifiers : this.enemyModifiers;
     const modifierIndex = modifiers.indexOf(modifier);
     if (modifierIndex > -1) {
@@ -4558,6 +4731,41 @@ export class BattleScene extends SceneBase {
     return (player ? this.modifiers : this.enemyModifiers).find(modifierFilter);
   }
 
+  /** Detached Parasitic effects are visible only to battle-effect queries. */
+  private getEffectModifierCandidates(player: boolean): PersistentModifier[] {
+    const owned = player ? this.modifiers : this.enemyModifiers;
+    if (isTrapItemBanned(player)) {
+      return [];
+    }
+    const usable = owned.filter(m => !isTrapItemSealed(m));
+    if (!this.currentBattle || !this.field) {
+      return usable;
+    }
+    const borrowers = player ? this.getPlayerField() : this.getEnemyField();
+    return [...usable, ...borrowers.flatMap(p => p?.getParasiticHeldItems?.() ?? [])];
+  }
+
+  /** Effect-only lookup: keep the normal inventory methods unfiltered. */
+  getActiveModifiers<T extends PersistentModifier>(modifierType: Constructor<T>, player = true): T[] {
+    return this.getEffectModifierCandidates(player).filter(
+      (m): m is T =>
+        m instanceof modifierType
+        && (!(m instanceof PokemonHeldItemModifier) || (!m.isSuppressedByCoercive() && m.isParasiticEffectAvailable())),
+    );
+  }
+
+  findActiveModifiers(modifierFilter: ModifierPredicate, player = true): PersistentModifier[] {
+    return this.getEffectModifierCandidates(player).filter(
+      m =>
+        modifierFilter(m)
+        && (!(m instanceof PokemonHeldItemModifier) || (!m.isSuppressedByCoercive() && m.isParasiticEffectAvailable())),
+    );
+  }
+
+  findActiveModifier(modifierFilter: ModifierPredicate, player = true): PersistentModifier | undefined {
+    return this.findActiveModifiers(modifierFilter, player)[0];
+  }
+
   /**
    * Apply all modifiers that match `modifierType` in a random order
    * @param modifierType The type of modifier to apply; must extend {@linkcode PersistentModifier}
@@ -4570,8 +4778,14 @@ export class BattleScene extends SceneBase {
     player = true,
     ...args: Parameters<T["apply"]>
   ): T[] {
-    let modifiers = (player ? this.modifiers : this.enemyModifiers).filter(
-      (m): m is T => m instanceof modifierType && m.shouldApply(...args),
+    let modifiers = this.getEffectModifierCandidates(player).filter(
+      (m): m is T =>
+        m instanceof modifierType
+        && (!(m instanceof PokemonHeldItemModifier)
+          || (!m.isSuppressedByCoercive()
+            && m.isParasiticEffectAvailable()
+            && (!m.isParasiticEffectCopy || PokemonHeldItemModifier.prototype.shouldApply.call(m, ...(args as any[])))))
+        && m.shouldApply(...args),
     );
     this.executeWithSeedOffset(
       () => {
@@ -4602,7 +4816,7 @@ export class BattleScene extends SceneBase {
     player = true,
     ...args: Parameters<T["apply"]>
   ): T[] {
-    const modifiers = (player ? this.modifiers : this.enemyModifiers).filter((m): m is T => {
+    const modifiers = this.getEffectModifierCandidates(player).filter((m): m is T => {
       if (!(m instanceof modifierType)) {
         return false;
       }
@@ -4628,8 +4842,21 @@ export class BattleScene extends SceneBase {
     args: Parameters<T["apply"]>,
   ): T[] {
     const appliedModifiers: T[] = [];
+    if (isTrapItemBanned(player)) {
+      return appliedModifiers;
+    }
 
     for (const modifier of modifiers) {
+      if (isTrapItemSealed(modifier)) {
+        continue;
+      }
+      // Re-check immediately before applying; a previous effect could change the field.
+      if (
+        modifier instanceof PokemonHeldItemModifier
+        && (modifier.isSuppressedByCoercive() || !modifier.isParasiticEffectAvailable())
+      ) {
+        continue;
+      }
       if (typeof (modifier as any)?.apply !== "function") {
         console.error("[BAD_MODIFIER] no apply():", modifier, "ctor=", (modifier as any)?.constructor?.name);
         continue;
@@ -4680,7 +4907,7 @@ export class BattleScene extends SceneBase {
     player = true,
     ...args: Parameters<T["apply"]>
   ): T | null {
-    const modifiers = (player ? this.modifiers : this.enemyModifiers).filter((m): m is T => {
+    const modifiers = this.getEffectModifierCandidates(player).filter((m): m is T => {
       if (!(m instanceof modifierType)) {
         return false;
       }
@@ -4696,6 +4923,9 @@ export class BattleScene extends SceneBase {
     });
 
     for (const modifier of modifiers) {
+      if (modifier instanceof PokemonHeldItemModifier && !modifier.isParasiticEffectAvailable()) {
+        continue;
+      }
       if (modifier.apply(...args)) {
         console.log("Applied", modifier.type.name, !player ? "(enemy)" : "");
         return modifier;
@@ -4959,8 +5189,8 @@ export class BattleScene extends SceneBase {
       }
     }
 
-    const expShareModifier = this.findModifier(m => m instanceof ExpShareModifier) as ExpShareModifier;
-    const expBalanceModifier = this.findModifier(m => m instanceof ExpBalanceModifier) as ExpBalanceModifier;
+    const expShareModifier = this.findActiveModifier(m => m instanceof ExpShareModifier) as ExpShareModifier;
+    const expBalanceModifier = this.findActiveModifier(m => m instanceof ExpBalanceModifier) as ExpBalanceModifier;
     const nonFaintedPartyMembers = party.filter(p => p.hp);
     const expPartyMembers = nonFaintedPartyMembers.filter(p => p.level < this.getMaxExpLevel());
     const partyMemberExp: number[] = [];
@@ -5323,9 +5553,9 @@ export class BattleScene extends SceneBase {
     // biome-ignore format: biome sucks at formatting this line
     for (const seenEncounterData of this.mysteryEncounterSaveData.encounteredEvents) {
       if (seenEncounterData.tier === MysteryEncounterTier.COMMON) {
-        tierWeights[0] -= 6;
+        tierWeights[0] = Math.max(0, tierWeights[0] - 6);
       } else if (seenEncounterData.tier === MysteryEncounterTier.GREAT) {
-        tierWeights[1] -= 4;
+        tierWeights[1] = Math.max(0, tierWeights[1] - 4);
       }
     }
 
@@ -5335,11 +5565,11 @@ export class BattleScene extends SceneBase {
     const greatThreshold = totalWeight - tierWeights[0] - tierWeights[1];
     const ultraThreshold = totalWeight - tierWeights[0] - tierWeights[1] - tierWeights[2];
     let tier: MysteryEncounterTier | null =
-      tierValue > commonThreshold
+      tierValue >= commonThreshold
         ? MysteryEncounterTier.COMMON
-        : tierValue > greatThreshold
+        : tierValue >= greatThreshold
           ? MysteryEncounterTier.GREAT
-          : tierValue > ultraThreshold
+          : tierValue >= ultraThreshold
             ? MysteryEncounterTier.ULTRA
             : MysteryEncounterTier.ROGUE;
 
@@ -5356,66 +5586,68 @@ export class BattleScene extends SceneBase {
     const disabledEncounters = this.eventManager.getEventMysteryEncountersDisabled();
     const biomeMysteryEncounters =
       mysteryEncountersByBiome.get(this.arena.biomeType)?.filter(enc => !disabledEncounters.includes(enc)) ?? [];
-    // If no valid encounters exist at tier, checks next tier down, continuing until there are some encounters available
-    while (availableEncounters.length === 0 && tier !== null) {
-      availableEncounters = biomeMysteryEncounters
-        .filter(encounterType => {
-          const encounterCandidate = allMysteryEncounters[encounterType];
-          if (!encounterCandidate) {
-            return false;
-          }
-          if (
-            this.eventManager.getMysteryEncounterTierForEvent(encounterType, encounterCandidate.encounterTier) !== tier
-          ) {
-            return false;
-          }
-          const disallowedGameModes = encounterCandidate.disallowedGameModes;
-          if (
-            disallowedGameModes
-            && disallowedGameModes.length > 0
-            && disallowedGameModes.includes(this.gameMode.modeId)
-          ) {
-            return false;
-          }
-          if (encounterCandidate.disallowedChallenges?.some(challenge => this.gameMode.hasChallenge(challenge))) {
-            return false;
-          }
-          if (!encounterCandidate.meetsRequirements()) {
-            return false;
-          }
-          if (previousEncounter !== null && encounterType === previousEncounter) {
-            return false;
-          }
-          return !(
-            this.mysteryEncounterSaveData.encounteredEvents.length > 0
-            && encounterCandidate.maxAllowedEncounters
-            && encounterCandidate.maxAllowedEncounters > 0
-            && this.mysteryEncounterSaveData.encounteredEvents.filter(e => e.type === encounterType).length
-              >= encounterCandidate.maxAllowedEncounters
-          );
-        })
-        .map(m => allMysteryEncounters[m]);
-      // Decrement tier
-      if (tier === MysteryEncounterTier.ROGUE) {
-        tier = MysteryEncounterTier.ULTRA;
-      } else if (tier === MysteryEncounterTier.ULTRA) {
-        tier = MysteryEncounterTier.GREAT;
-      } else if (tier === MysteryEncounterTier.GREAT) {
-        tier = MysteryEncounterTier.COMMON;
-      } else {
-        tier = null; // Ends loop
+    // Prefer the rolled tier and lower tiers as before. If those are exhausted,
+    // consider eligible higher tiers before falling back to the generic encounter.
+    const tiers = [
+      MysteryEncounterTier.COMMON,
+      MysteryEncounterTier.GREAT,
+      MysteryEncounterTier.ULTRA,
+      MysteryEncounterTier.ROGUE,
+    ];
+    const tierIndex = tiers.indexOf(tier);
+    const searchTiers =
+      tierIndex < 0 ? [tier, ...tiers] : [...tiers.slice(0, tierIndex + 1).reverse(), ...tiers.slice(tierIndex + 1)];
+    for (const searchTier of searchTiers) {
+      availableEncounters = [];
+      for (const encounterType of biomeMysteryEncounters) {
+        const template = allMysteryEncounters[encounterType];
+        if (
+          !template
+          || this.eventManager.getMysteryEncounterTierForEvent(encounterType, template.encounterTier) !== searchTier
+        ) {
+          continue;
+        }
+        if (template.disallowedGameModes?.includes(this.gameMode.modeId)) {
+          continue;
+        }
+        if (template.disallowedChallenges?.some(challenge => this.gameMode.hasChallenge(challenge))) {
+          continue;
+        }
+        // Requirement checks assign Pokemon to the encounter, so never run on the shared template.
+        const candidate = new MysteryEncounter(template);
+        if (!candidate.meetsRequirements()) {
+          continue;
+        }
+        if (encounterType === previousEncounter) {
+          continue;
+        }
+        if (
+          candidate.maxAllowedEncounters > 0
+          && this.mysteryEncounterSaveData.encounteredEvents.filter(e => e.type === encounterType).length
+            >= candidate.maxAllowedEncounters
+        ) {
+          continue;
+        }
+        availableEncounters.push(candidate);
+      }
+      if (availableEncounters.length > 0) {
+        break;
       }
     }
 
-    // If absolutely no encounters are available, spawn 0th encounter
+    // Retain the original last-resort encounter, but never hand the shared template to gameplay.
     if (availableEncounters.length === 0) {
-      console.log("No Mystery Encounters found, falling back to Mysterious Challengers.");
-      return allMysteryEncounters[MysteryEncounterType.MYSTERIOUS_CHALLENGERS];
+      console.log("No Mystery Encounters found, falling back to Mysterious Challengers.", {
+        biome: this.arena.biomeType,
+        candidates: biomeMysteryEncounters.length,
+      });
+      const fallback = new MysteryEncounter(allMysteryEncounters[MysteryEncounterType.MYSTERIOUS_CHALLENGERS]);
+      fallback.populateDialogueTokensFromRequirements();
+      return fallback;
     }
     // TODO: should this use `randSeedItem`?
     encounter = availableEncounters[randSeedInt(availableEncounters.length)];
-    // New encounter object to not dirty flags
-    encounter = new MysteryEncounter(encounter);
+    // Candidate is already an isolated runtime instance.
     encounter.populateDialogueTokensFromRequirements();
     return encounter;
   }

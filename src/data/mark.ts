@@ -518,6 +518,9 @@ const personalityMarks: readonly MarkId[] = [
   MarkId.SLUMP,
 ];
 
+/** Naturally obtainable RARE marks in Hidden Epic. DESTINY remains birthday-only. */
+const rareWildMarks: readonly MarkId[] = [MarkId.ITEMFINDER, MarkId.PARTNER];
+
 const timeMarks: Record<NonNullable<MarkRollContext["time"]>, MarkId> = {
   dawn: MarkId.DAWN,
   day: MarkId.LUNCHTIME,
@@ -537,7 +540,7 @@ const weatherMarks: Record<NonNullable<MarkRollContext["weather"]>, MarkId> = {
 };
 
 /**
- * Wild encounter marks only. Normal rates use main-series category odds.
+ * Wild encounter marks only. Hidden Epic includes all five ordinary rarity tiers.
  * Special, event and achievement marks are granted by their own systems.
  * An omitted context keeps legacy callers working without inventing time/weather.
  */
@@ -551,9 +554,17 @@ export function rollRandomMark(rateMultiplier = 1, context: MarkRollContext = {}
   if (roll(1000)) {
     return MarkId.RARE_MARK;
   }
+  // Epic: 1/500; Legendary is checked first.
+  if (roll(500)) {
+    return MarkId.MIRACLE;
+  }
   // 1/100 for the entire personality category; 1/2800 for any one personality.
   if (roll(100)) {
     return personalityMarks[randSeedInt(personalityMarks.length)];
+  }
+  // Rare: 1/75 for the whole category, not per individual mark.
+  if (roll(75)) {
+    return rareWildMarks[randSeedInt(rareWildMarks.length)];
   }
   if (roll(50)) {
     return MarkId.UNCOMMON;
@@ -568,6 +579,77 @@ export function rollRandomMark(rateMultiplier = 1, context: MarkRollContext = {}
     return MarkId.FISHING;
   }
   return MarkId.NONE;
+}
+
+/**
+ * Promote a naturally rolled wild encounter mark without changing mark incidence.
+ * Conditional, special, achievement and mystery marks are never replaced.
+ */
+export function upgradeWildMark(mark: MarkId, qualityBonus: number): MarkId {
+  const quality = Number.isFinite(qualityBonus) ? Math.max(0, Math.min(1, qualityBonus)) : 0;
+
+  if (quality <= 0 || mark === MarkId.NONE) {
+    return mark;
+  }
+
+  const isCommon = mark === MarkId.UNCOMMON;
+  const isRare = rareWildMarks.includes(mark);
+  const isPersonality = personalityMarks.includes(mark);
+
+  if (!isCommon && !isRare && !isPersonality) {
+    return mark;
+  }
+
+  const roll = randSeedInt(10000);
+
+  // Legendary: up to 2%.
+  if (roll < Math.round(200 * quality)) {
+    return MarkId.RARE_MARK;
+  }
+
+  // Epic: up to 8% (excluding the legendary interval above).
+  if (roll < Math.round(1000 * quality)) {
+    return MarkId.MIRACLE;
+  }
+
+  // Common / Rare -> Rogue: up to 30%, preserving the old Common interval.
+  if ((isCommon || isRare) && roll < Math.round(4000 * quality)) {
+    return personalityMarks[randSeedInt(personalityMarks.length)];
+  }
+
+  // Common -> Rare: up to 20%, taken from the previously unchanged interval.
+  if (isCommon && roll < Math.round(6000 * quality)) {
+    return rareWildMarks[randSeedInt(rareWildMarks.length)];
+  }
+
+  return mark;
+}
+
+/** Mark luck is independent of the selected title. Mystery and absent marks give 0. */
+const MARK_LUCK_POINTS: Partial<Record<MarkTier, number>> = {
+  [MarkTier.COMMON]: 1,
+  [MarkTier.RARE]: 2,
+  [MarkTier.ROGUE]: 3,
+  [MarkTier.EPIC]: 4,
+  [MarkTier.LEGENDARY]: 5,
+  [MarkTier.SPECIAL]: 4,
+};
+
+export function getMarkLuckPoints(id: MarkId | undefined | null): number {
+  if (id == null || id === MarkId.NONE || id === MarkId.MYSTERY) {
+    return 0;
+  }
+  const tier = markData[id]?.tier;
+  return tier == null ? 0 : (MARK_LUCK_POINTS[tier] ?? 0);
+}
+
+/** A single component can contribute at most 5 points; undefined means a legacy save. */
+export function normalizeMarkLuck(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(5, Math.floor(value))) : undefined;
+}
+
+export function getMaxMarkLuck(marks: readonly MarkId[] | null | undefined): number {
+  return Array.isArray(marks) ? marks.reduce((best, mark) => Math.max(best, getMarkLuckPoints(mark)), 0) : 0;
 }
 
 export function getMarkData(mark: MarkId): MarkData {

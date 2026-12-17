@@ -1,17 +1,25 @@
 import { globalScene } from "#app/global-scene";
 import { getPokeballAtlasKey } from "#data/pokeball";
-import { getPartyLuckValue, getPartyMarkLuckValue, getMarkLuckDisplayValue, getLuckString, getLuckTextTint } from "#modifiers/modifier-type";
 import { Button } from "#enums/buttons";
+import { ModifierTier } from "#enums/modifier-tier";
 import type { PokeballType } from "#enums/pokeball";
 import { TextStyle } from "#enums/text-style";
 import { TrainerCardCategory } from "#enums/trainer-card-id";
-import { ModifierTier } from "#enums/modifier-tier";
 import { UiMode } from "#enums/ui-mode";
+import {
+  getLuckString,
+  getLuckTextTint,
+  getMarkLuckDisplayValue,
+  getPartyLuckValue,
+  getPartyMarkLuckValue,
+} from "#modifiers/modifier-type";
 import { trainerCardManager } from "#system/trainer-card-manager";
+import { trainerStrategyManager } from "#system/trainer-strategy-manager";
 import { allTrainerCards, type TrainerCard } from "#trainers/trainer-card/trainer-card";
 import { addTextObject, getModifierTierTextTint } from "#ui/text";
 import { UiHandler } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
+import i18next from "i18next";
 
 const VISIBLE_ROWS = 7;
 
@@ -24,12 +32,20 @@ const cardTierLabels: Partial<Record<ModifierTier, string>> = {
   [ModifierTier.MASTER]: "MASTER",
 };
 
-const categoryNames: Record<TrainerCardCategory, string> = {
-  [TrainerCardCategory.BATTLE]: "배틀",
-  [TrainerCardCategory.GROWTH]: "육성",
-  [TrainerCardCategory.FRIEND]: "프렌드",
-  [TrainerCardCategory.EPIC]: "에픽",
-};
+function getCategoryName(category: TrainerCardCategory): string {
+  switch (category) {
+    case TrainerCardCategory.BATTLE:
+      return i18next.t("trainerCard:ui.categoryBattle", { defaultValue: "배틀" });
+    case TrainerCardCategory.GROWTH:
+      return i18next.t("trainerCard:ui.categoryGrowth", { defaultValue: "육성" });
+    case TrainerCardCategory.FRIEND:
+      return i18next.t("trainerCard:ui.categoryFriend", { defaultValue: "프렌드" });
+    case TrainerCardCategory.EPIC:
+      return i18next.t("trainerCard:ui.categoryEpic", { defaultValue: "에픽" });
+    default:
+      return "";
+  }
+}
 
 const categoryColors: Record<TrainerCardCategory, number> = {
   [TrainerCardCategory.BATTLE]: 0xc44545,
@@ -91,8 +107,8 @@ export class TrainerCardUiHandler extends UiHandler {
   private rewardFlipBacks: Phaser.GameObjects.Container[] = [];
   private rewardSelectedIndex = 0;
   private rewardOnSelect: ((card: TrainerCard) => boolean) | null = null;
-  private rewardTitle = "트레이너 카드 선택";
-  private rewardDescriptionTitle = "카드 설명";
+  private rewardTitle = i18next.t("trainerCard:ui.chooseCard", { defaultValue: "트레이너 카드 선택" });
+  private rewardDescriptionTitle = i18next.t("trainerCard:ui.cardDescription", { defaultValue: "카드 설명" });
   private rewardNoCancel = true;
   private rewardRerollCost = 0;
   private rewardOnReroll: ((lockTiers: boolean) => TrainerCardRerollResult | null) | null = null;
@@ -158,7 +174,9 @@ export class TrainerCardUiHandler extends UiHandler {
   private showReward(config: TrainerCardRewardConfig): boolean {
     this.screen = "reward";
     this.rewardCards = config.cards ?? [];
-    this.rewardUpgradeCounts = this.rewardCards.map((_, index) => Math.max(0, Math.floor(config.upgradeCounts?.[index] ?? 0)));
+    this.rewardUpgradeCounts = this.rewardCards.map((_, index) =>
+      Math.max(0, Math.floor(config.upgradeCounts?.[index] ?? 0)),
+    );
     this.rewardUpgradeProgress = 0;
     this.rewardRevealComplete = false;
     this.rewardAnimating = true;
@@ -166,8 +184,9 @@ export class TrainerCardUiHandler extends UiHandler {
     const maxUpgrades = Math.max(0, ...this.rewardUpgradeCounts);
     this.rewardSelectedIndex = 0;
     this.rewardOnSelect = config.onSelect;
-    this.rewardTitle = config.title ?? "트레이너 카드 선택";
-    this.rewardDescriptionTitle = config.descriptionTitle ?? "카드 설명";
+    this.rewardTitle = config.title ?? i18next.t("trainerCard:ui.chooseCard", { defaultValue: "트레이너 카드 선택" });
+    this.rewardDescriptionTitle =
+      config.descriptionTitle ?? i18next.t("trainerCard:ui.cardDescription", { defaultValue: "카드 설명" });
     this.rewardNoCancel = config.noCancel ?? true;
     this.rewardRerollCost = config.rerollCost ?? 0;
     this.rewardOnReroll = config.onReroll ?? null;
@@ -176,13 +195,17 @@ export class TrainerCardUiHandler extends UiHandler {
     this.rewardOnToggleLock = config.onToggleLock ?? null;
     this.rewardRerollSelected = false;
 
-    if (this.rewardCards.length === 0 || !this.rewardOnSelect) return false;
+    if (this.rewardCards.length === 0 || !this.rewardOnSelect) {
+      return false;
+    }
 
     this.container.setVisible(true);
     this.render();
 
     const advance = () => {
-      if (generation !== this.rewardUpgradeGeneration || this.screen !== "reward") return;
+      if (generation !== this.rewardUpgradeGeneration || this.screen !== "reward") {
+        return;
+      }
       if (this.rewardUpgradeProgress < maxUpgrades) {
         this.rewardUpgradeProgress++;
         // Only rarity balls change during this phase. All card faces stay hidden.
@@ -198,15 +221,22 @@ export class TrainerCardUiHandler extends UiHandler {
 
   /** Perform a horizontal 'card flip' after the tier balls finish upgrading. */
   private revealRewardCards(generation: number): void {
-    if (generation !== this.rewardUpgradeGeneration || this.screen !== "reward") return;
+    if (generation !== this.rewardUpgradeGeneration || this.screen !== "reward") {
+      return;
+    }
     let index = 0;
     const flipNext = () => {
-      if (generation !== this.rewardUpgradeGeneration || this.screen !== "reward") return;
+      if (generation !== this.rewardUpgradeGeneration || this.screen !== "reward") {
+        return;
+      }
       if (index >= this.rewardCards.length) {
         this.rewardRevealComplete = true;
         this.rewardAnimating = false;
         this.render();
-        console.log("[TRAINER_CARD_REVEALED]", this.rewardCards.map(card => card.id));
+        console.log(
+          "[TRAINER_CARD_REVEALED]",
+          this.rewardCards.map(card => card.id),
+        );
         return;
       }
       const root = this.rewardFlipRoots[index];
@@ -223,7 +253,9 @@ export class TrainerCardUiHandler extends UiHandler {
         duration: 170,
         ease: "Sine.In",
         onComplete: () => {
-          if (generation !== this.rewardUpgradeGeneration || this.screen !== "reward") return;
+          if (generation !== this.rewardUpgradeGeneration || this.screen !== "reward") {
+            return;
+          }
           back.setVisible(false);
           front.setVisible(true);
           globalScene.tweens.add({
@@ -256,7 +288,7 @@ export class TrainerCardUiHandler extends UiHandler {
   }
 
   private formatCardName(card: Pick<TrainerCard, "name" | "category" | "tier">): string {
-    return `${card.name}(${categoryNames[card.category]})`;
+    return `${card.name}(${getCategoryName(card.category)})`;
   }
 
   private getCardTierLabel(card: TrainerCard): string {
@@ -303,7 +335,11 @@ export class TrainerCardUiHandler extends UiHandler {
         }
 
         return {
-          text: `${index + 1}. 비어 있음(${categoryNames[type]} 슬롯)`,
+          text: i18next.t("trainerCard:ui.emptySlot", {
+            defaultValue: "{{index}}. 비어 있음({{category}} 슬롯)",
+            index: index + 1,
+            category: getCategoryName(type),
+          }),
           color: this.getCategoryColor(type),
         };
       });
@@ -316,8 +352,10 @@ export class TrainerCardUiHandler extends UiHandler {
         color: this.getCategoryColor(card.category),
         tier: card.tier,
       })),
-      ...(trainerCardManager.getEquipped()[this.slotIndex] ? [{ text: "장착 해제" }] : []),
-      { text: "뒤로" },
+      ...(trainerCardManager.getEquipped()[this.slotIndex]
+        ? [{ text: i18next.t("trainerCard:ui.unequip", { defaultValue: "장착 해제" }) }]
+        : []),
+      { text: i18next.t("trainerCard:ui.back", { defaultValue: "뒤로" }) },
     ];
   }
 
@@ -334,18 +372,78 @@ export class TrainerCardUiHandler extends UiHandler {
     const rows = this.getRows();
     const slotType = trainerCardManager.getSlotTypes()[this.slotIndex];
     const titleText =
-      this.view === "slots" ? "트레이닝 카드 / 장착 슬롯" : `슬롯 ${this.slotIndex + 1} / ${categoryNames[slotType]}`;
+      this.view === "slots"
+        ? i18next.t("trainerCard:ui.loadoutTitle", { defaultValue: "트레이닝 카드 / 장착 슬롯" })
+        : i18next.t("trainerCard:ui.slotTitle", {
+            defaultValue: "슬롯 {{index}} / {{category}}",
+            index: this.slotIndex + 1,
+            category: getCategoryName(slotType),
+          });
     const title = addTextObject(13, 13, titleText, TextStyle.WINDOW);
     if (this.view === "cards") {
       this.applyTextTint(title, this.getCategoryColor(slotType));
     }
     this.contents.add(title);
+    if (this.view === "slots") {
+      const progress = trainerStrategyManager.getProgress(
+        trainerCardManager.exportSaveData().owned.length,
+        allTrainerCards.length,
+        getPartyMarkLuckValue(globalScene.getPlayerParty()),
+      );
+      const cardText = progress.cardsComplete
+        ? i18next.t("trainerCard:ui.allCardsCollected", { defaultValue: "카드 연구 완료" })
+        : i18next.t("trainerCard:ui.researchRemaining", {
+            defaultValue: "카드 연구 {{floors}}층",
+            floors: progress.cardFloorsLeft,
+          });
+      const strategyText =
+        progress.nextSlotCount === 12 && trainerStrategyManager.currentStrategy.tier === 4
+          ? i18next.t("trainerCard:ui.strategyReselectRemaining", {
+              defaultValue: "전략 재선택 {{floors}}층",
+              floors: progress.strategyFloorsLeft,
+            })
+          : i18next.t("trainerCard:ui.strategyRemaining", {
+              defaultValue: "{{slots}}슬롯 해금 {{floors}}층",
+              slots: progress.nextSlotCount,
+              floors: progress.strategyFloorsLeft,
+            });
+      this.fitRewardText(`${cardText} / ${strategyText}`, 13, 25, globalScene.scaledCanvas.width - 26, 8);
+      const { filled, total, complete } = trainerCardManager.getStrategyLoadoutStatus();
+      const strategy = trainerStrategyManager.currentStrategy;
+      const status =
+        strategy.effects.length === 0
+          ? i18next.t("trainerCard:ui.strategyNoEffect", {
+              defaultValue: "전략 효과 없음 · {{filled}}/{{total}}",
+              filled,
+              total,
+            })
+          : complete
+            ? i18next.t("trainerCard:ui.strategyEffectActive", {
+                defaultValue: "전략 효과 활성화 · {{filled}}/{{total}}",
+                filled,
+                total,
+              })
+            : i18next.t("trainerCard:ui.strategyEffectInactive", {
+                defaultValue: "전략 효과 비활성화 · {{filled}}/{{total}} (모든 슬롯 장착 필요)",
+                filled,
+                total,
+              });
+      this.fitRewardText(
+        status,
+        13,
+        35,
+        globalScene.scaledCanvas.width - 26,
+        8,
+        strategy.effects.length === 0 ? undefined : complete ? 0x55cc77 : 0xffd66b,
+      );
+    }
 
-    const start = Math.max(0, Math.min(this.selectedRow - VISIBLE_ROWS + 1, rows.length - VISIBLE_ROWS));
-    const first = Math.min(start, Math.max(0, rows.length - VISIBLE_ROWS));
+    const visibleRows = this.view === "slots" ? VISIBLE_ROWS - 1 : VISIBLE_ROWS;
+    const start = Math.max(0, Math.min(this.selectedRow - visibleRows + 1, rows.length - visibleRows));
+    const first = Math.min(start, Math.max(0, rows.length - visibleRows));
 
-    for (let i = first; i < Math.min(rows.length, first + VISIBLE_ROWS); i++) {
-      const y = 34 + (i - first) * 17;
+    for (let i = first; i < Math.min(rows.length, first + visibleRows); i++) {
+      const y = (this.view === "slots" ? 45 : 34) + (i - first) * 17;
       const prefix = i === this.selectedRow ? "▶ " : "   ";
       const row = rows[i];
       if (row.tier !== undefined) {
@@ -369,10 +467,24 @@ export class TrainerCardUiHandler extends UiHandler {
     }
 
     if (rows.length === 0) {
-      this.contents.add(addTextObject(15, 43, "장착할 카드가 없습니다.", TextStyle.WINDOW));
+      this.contents.add(
+        addTextObject(
+          15,
+          43,
+          i18next.t("trainerCard:ui.noCards", { defaultValue: "장착할 카드가 없습니다." }),
+          TextStyle.WINDOW,
+        ),
+      );
     }
 
-    this.contents.add(addTextObject(13, 159, "↑↓ 선택   Z/Enter 확인   X/Esc 뒤로", TextStyle.WINDOW));
+    this.contents.add(
+      addTextObject(
+        13,
+        159,
+        i18next.t("trainerCard:ui.loadoutControls", { defaultValue: "↑↓ 선택   Z/Enter 확인   X/Esc 뒤로" }),
+        TextStyle.WINDOW,
+      ),
+    );
 
     if (this.view === "cards") {
       const current = this.getCardChoices()[this.selectedRow];
@@ -454,7 +566,6 @@ export class TrainerCardUiHandler extends UiHandler {
     parent.add(fallback);
   }
 
-
   private getRewardGridColumns(): number {
     return Math.min(3, Math.max(1, this.rewardCards.length));
   }
@@ -497,8 +608,22 @@ export class TrainerCardUiHandler extends UiHandler {
     const mark = getMarkLuckDisplayValue(getPartyMarkLuckValue(party));
     const width = globalScene.scaledCanvas.width;
     // Reserve the right side of the title/instruction area for two compact lines.
-    this.fitRewardText(`행운 ${getLuckString(shiny)}`, width - 74, 9, 62, 9, getLuckTextTint(shiny));
-    this.fitRewardText(`증표 ${getLuckString(mark)}`, width - 74, 19, 62, 9, getLuckTextTint(mark));
+    this.fitRewardText(
+      i18next.t("trainerCard:ui.luck", { defaultValue: "행운 {{grade}}", grade: getLuckString(shiny) }),
+      width - 74,
+      9,
+      62,
+      9,
+      getLuckTextTint(shiny),
+    );
+    this.fitRewardText(
+      i18next.t("trainerCard:ui.markLuck", { defaultValue: "증표 {{grade}}", grade: getLuckString(mark) }),
+      width - 74,
+      19,
+      62,
+      9,
+      getLuckTextTint(mark),
+    );
   }
 
   private renderRewardSelection(): void {
@@ -512,8 +637,12 @@ export class TrainerCardUiHandler extends UiHandler {
     this.renderRewardLuck();
     this.fitRewardText(
       this.rewardRevealComplete
-        ? (this.rewardRerollSelected ? "▶ 카드 섞기  ↓ 카드로 돌아가기" : "←→ 카드 선택  ↑ 카드 섞기  Z 확인")
-        : "등급 확인 중 · 카드 공개를 기다리세요",
+        ? this.rewardRerollSelected
+          ? i18next.t("trainerCard:ui.rerollControls", { defaultValue: "▶ 카드 섞기  ↓ 카드로 돌아가기" })
+          : this.rewardOnReroll
+            ? i18next.t("trainerCard:ui.rewardControls", { defaultValue: "←→ 카드 선택  ↑ 카드 섞기  Z 확인" })
+            : i18next.t("trainerCard:ui.rewardControlsNoReroll", { defaultValue: "←→ 카드 선택  Z 확인" })
+        : i18next.t("trainerCard:ui.revealing", { defaultValue: "등급 확인 중 · 카드 공개를 기다리세요" }),
       13,
       25,
       width - 95,
@@ -579,7 +708,13 @@ export class TrainerCardUiHandler extends UiHandler {
     }
 
     if (count > 0) {
-      this.fitRewardText(`${count}장`, width - 34, 25, 24, 8);
+      this.fitRewardText(
+        i18next.t("trainerCard:ui.cardCount", { defaultValue: "{{count}}장", count }),
+        width - 34,
+        25,
+        24,
+        8,
+      );
     }
 
     const panelHeight = Math.max(40, height - panelTop - 10);
@@ -588,33 +723,65 @@ export class TrainerCardUiHandler extends UiHandler {
     this.contents.add(panel);
 
     if (!this.rewardRevealComplete) {
-      this.fitRewardText("등급 상승 및 카드 공개 중...", 17, panelTop + 12, width - 34, 12);
+      this.fitRewardText(
+        i18next.t("trainerCard:ui.revealingDetail", { defaultValue: "등급 상승 및 카드 공개 중..." }),
+        17,
+        panelTop + 12,
+        width - 34,
+        12,
+      );
       globalScene.ui.hideTooltip();
       return;
     }
 
     if (this.rewardOnReroll) {
       const costText = `${this.rewardRerollCost.toLocaleString("ko-KR")}G`;
-      const label = this.rewardRerollSelected ? `▶ 카드 섞기  ${costText}` : `↑ 카드 섞기  ${costText}`;
+      const label = this.rewardRerollSelected
+        ? i18next.t("trainerCard:ui.rerollSelected", { defaultValue: "▶ 카드 섞기  {{cost}}", cost: costText })
+        : i18next.t("trainerCard:ui.reroll", { defaultValue: "↑ 카드 섞기  {{cost}}", cost: costText });
       this.fitRewardText(label, 17, panelTop + 4, width - 34, 11, this.rewardRerollSelected ? 0xffd66b : undefined);
     }
     if (this.rewardRerollSelected) {
       if (this.rewardLockAvailable) {
         this.fitRewardText(
-          `←→ 등급 고정: ${this.rewardLockEnabled ? "ON" : "OFF"} (카드 기록)`,
-          17, panelTop + 18, width - 34, 10, this.rewardLockEnabled ? 0xffd66b : undefined,
+          i18next.t("trainerCard:ui.lockTiers", {
+            defaultValue: "←→ 등급 고정: {{state}} (카드 기록)",
+            state: this.rewardLockEnabled
+              ? i18next.t("trainerCard:ui.lockOn", { defaultValue: "ON" })
+              : i18next.t("trainerCard:ui.lockOff", { defaultValue: "OFF" }),
+          }),
+          17,
+          panelTop + 18,
+          width - 34,
+          10,
+          this.rewardLockEnabled ? 0xffd66b : undefined,
         );
       }
-      this.fitRewardText("현재 카드 후보를 버리고 다시 추첨합니다.", 17, panelTop + 22, width - 34, 10);
       this.fitRewardText(
-        this.rewardLockEnabled ? "각 위치의 등급은 유지하고 카드만 다시 섞습니다." : "등급 및 상승 판정도 새로 진행됩니다.",
-        17, panelTop + 34, width - 34, 10,
+        i18next.t("trainerCard:ui.rerollHint", { defaultValue: "현재 카드 후보를 버리고 다시 추첨합니다." }),
+        17,
+        panelTop + 22,
+        width - 34,
+        10,
+      );
+      this.fitRewardText(
+        this.rewardLockEnabled
+          ? i18next.t("trainerCard:ui.lockedRerollHint", {
+              defaultValue: "각 위치의 등급은 유지하고 카드만 다시 섞습니다.",
+            })
+          : i18next.t("trainerCard:ui.unlockedRerollHint", { defaultValue: "등급 및 상승 판정도 새로 진행됩니다." }),
+        17,
+        panelTop + 34,
+        width - 34,
+        10,
       );
       globalScene.ui.hideTooltip();
       return;
     }
     const selectedCard = this.rewardCards[this.rewardSelectedIndex];
-    if (!selectedCard) return;
+    if (!selectedCard) {
+      return;
+    }
     const color = this.getCategoryColor(selectedCard.category);
     const rarityName = this.getCardTierLabel(selectedCard);
     const rarityColor = getModifierTierTextTint(selectedCard.tier);
@@ -793,7 +960,9 @@ export class TrainerCardUiHandler extends UiHandler {
 
     if (this.rewardRerollSelected && this.rewardOnReroll) {
       const result = this.rewardOnReroll(this.rewardLockEnabled);
-      if (!result) return false;
+      if (!result) {
+        return false;
+      }
       return this.showReward({
         screen: "reward",
         cards: result.cards,

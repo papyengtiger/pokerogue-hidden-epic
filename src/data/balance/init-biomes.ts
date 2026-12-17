@@ -20,26 +20,46 @@ import { getEnumValues } from "#utils/enums";
 export function initBiomes() {
   const pokemonBiomes = [
     [ SpeciesId.BULBASAUR, PokemonType.GRASS, PokemonType.POISON, [
-      [ BiomeId.GRASS, BiomePoolTier.RARE ]
+      [ BiomeId.GRASS, BiomePoolTier.RARE ],
+      [ BiomeId.JUNGLE, BiomePoolTier.RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.RARE ],
+      [ BiomeId.LOG_CAVE, BiomePoolTier.RARE ],
+      [ BiomeId.DRAGON_FOREST, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.IVYSAUR, PokemonType.GRASS, PokemonType.POISON, [
-      [ BiomeId.GRASS, BiomePoolTier.RARE ]
+      [ BiomeId.GRASS, BiomePoolTier.RARE ],
+      [ BiomeId.JUNGLE, BiomePoolTier.RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.RARE ],
+      [ BiomeId.LOG_CAVE, BiomePoolTier.RARE ],
+      [ BiomeId.DRAGON_FOREST, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.VENUSAUR, PokemonType.GRASS, PokemonType.POISON, [
       [ BiomeId.GRASS, BiomePoolTier.RARE ],
-      [ BiomeId.GRASS, BiomePoolTier.BOSS_RARE ]
+      [ BiomeId.JUNGLE, BiomePoolTier.RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.RARE ],
+      [ BiomeId.LOG_CAVE, BiomePoolTier.RARE ],
+      [ BiomeId.DRAGON_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.GRASS, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.JUNGLE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.LOG_CAVE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.DRAGON_FOREST, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.CHARMANDER, PokemonType.FIRE, -1, [
       [ BiomeId.VOLCANO, BiomePoolTier.RARE ],
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.RARE ],
+      [ BiomeId.MAGMA_CAVERN, BiomePoolTier.RARE ],
       [ BiomeId.DRAGON_TEMPLE, BiomePoolTier.SUPER_RARE ],
       [ BiomeId.DRAGON_FOREST, BiomePoolTier.SUPER_RARE ]
     ]
     ],
     [ SpeciesId.CHARMELEON, PokemonType.FIRE, -1, [
       [ BiomeId.VOLCANO, BiomePoolTier.RARE ],
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.RARE ],
+      [ BiomeId.MAGMA_CAVERN, BiomePoolTier.RARE ],
       [ BiomeId.DRAGON_TEMPLE, BiomePoolTier.SUPER_RARE ],
       [ BiomeId.DRAGON_FOREST, BiomePoolTier.SUPER_RARE ]
     ]
@@ -47,6 +67,10 @@ export function initBiomes() {
     [ SpeciesId.CHARIZARD, PokemonType.FIRE, PokemonType.FLYING, [
       [ BiomeId.VOLCANO, BiomePoolTier.RARE ],
       [ BiomeId.VOLCANO, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.RARE ],
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.MAGMA_CAVERN, BiomePoolTier.RARE ],
+      [ BiomeId.MAGMA_CAVERN, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.DRAGON_TEMPLE, BiomePoolTier.SUPER_RARE ],
       [ BiomeId.DRAGON_TEMPLE, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.DRAGON_FOREST, BiomePoolTier.SUPER_RARE ],
@@ -55,17 +79,29 @@ export function initBiomes() {
     ],
     [ SpeciesId.SQUIRTLE, PokemonType.WATER, -1, [
       [ BiomeId.LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.SWAMP, BiomePoolTier.RARE ],
+      [ BiomeId.BEACH, BiomePoolTier.RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.RARE ],
       [ BiomeId.DRAKE_LAKE, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.WARTORTLE, PokemonType.WATER, -1, [
       [ BiomeId.LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.SWAMP, BiomePoolTier.RARE ],
+      [ BiomeId.BEACH, BiomePoolTier.RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.RARE ],
       [ BiomeId.DRAKE_LAKE, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.BLASTOISE, PokemonType.WATER, -1, [
       [ BiomeId.LAKE, BiomePoolTier.RARE ],
       [ BiomeId.LAKE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.SWAMP, BiomePoolTier.RARE ],
+      [ BiomeId.SWAMP, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.BEACH, BiomePoolTier.RARE ],
+      [ BiomeId.BEACH, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.DRAKE_LAKE, BiomePoolTier.RARE ],
       [ BiomeId.DRAKE_LAKE, BiomePoolTier.BOSS_RARE ]
     ]
@@ -1660,44 +1696,92 @@ export function initBiomes() {
     ]
     ],
     [ SpeciesId.CHIKORITA, PokemonType.GRASS, -1, [
-      [ BiomeId.TALL_GRASS, BiomePoolTier.RARE ]
+      [ BiomeId.TALL_GRASS, BiomePoolTier.RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.FAIRY_FOREST, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.BAYLEEF, PokemonType.GRASS, -1, [
-      [ BiomeId.TALL_GRASS, BiomePoolTier.RARE ]
+      [ BiomeId.TALL_GRASS, BiomePoolTier.RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.FAIRY_FOREST, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.MEGANIUM, PokemonType.GRASS, -1, [
       [ BiomeId.TALL_GRASS, BiomePoolTier.RARE ],
-      [ BiomeId.TALL_GRASS, BiomePoolTier.BOSS_RARE ]
+      [ BiomeId.TALL_GRASS, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.FAIRY_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.FAIRY_FOREST, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.CYNDAQUIL, PokemonType.FIRE, -1, [
-      [ BiomeId.VOLCANO, BiomePoolTier.RARE ]
+      [ BiomeId.VOLCANO, BiomePoolTier.RARE ],
+      [ BiomeId.MAGMA_CAVERN, BiomePoolTier.RARE ],
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.LAVA_LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.GRAVEYARD, BiomePoolTier.RARE ],
+      [ BiomeId.DESERTED_HOUSE, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.QUILAVA, PokemonType.FIRE, -1, [
-      [ BiomeId.VOLCANO, BiomePoolTier.RARE ]
+      [ BiomeId.VOLCANO, BiomePoolTier.RARE ],
+      [ BiomeId.MAGMA_CAVERN, BiomePoolTier.RARE ],
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.LAVA_LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.GRAVEYARD, BiomePoolTier.RARE ],
+      [ BiomeId.DESERTED_HOUSE, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.TYPHLOSION, PokemonType.FIRE, -1, [
       [ BiomeId.VOLCANO, BiomePoolTier.RARE ],
-      [ BiomeId.VOLCANO, BiomePoolTier.BOSS_RARE ]
+      [ BiomeId.VOLCANO, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.MAGMA_CAVERN, BiomePoolTier.RARE ],
+      [ BiomeId.MAGMA_CAVERN, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.RARE ],
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.LAVA_LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.LAVA_LAKE, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.TOTODILE, PokemonType.WATER, -1, [
       [ BiomeId.SWAMP, BiomePoolTier.RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.RARE ],
+      [ BiomeId.BEACH, BiomePoolTier.RARE ],
+      [ BiomeId.DRAKE_LAKE, BiomePoolTier.RARE ],
       [ BiomeId.DRAGON_TEMPLE, BiomePoolTier.SUPER_RARE ]
     ]
     ],
     [ SpeciesId.CROCONAW, PokemonType.WATER, -1, [
       [ BiomeId.SWAMP, BiomePoolTier.RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.RARE ],
+      [ BiomeId.BEACH, BiomePoolTier.RARE ],
+      [ BiomeId.DRAKE_LAKE, BiomePoolTier.RARE ],
       [ BiomeId.DRAGON_TEMPLE, BiomePoolTier.SUPER_RARE ]
     ]
     ],
     [ SpeciesId.FERALIGATR, PokemonType.WATER, -1, [
       [ BiomeId.SWAMP, BiomePoolTier.RARE ],
       [ BiomeId.SWAMP, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.BEACH, BiomePoolTier.RARE ],
+      [ BiomeId.BEACH, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.DRAKE_LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.DRAKE_LAKE, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.DRAGON_TEMPLE, BiomePoolTier.SUPER_RARE ],
       [ BiomeId.DRAGON_TEMPLE, BiomePoolTier.BOSS_RARE ]
     ]
@@ -2670,12 +2754,16 @@ export function initBiomes() {
     ],
     [ SpeciesId.TREECKO, PokemonType.GRASS, -1, [
       [ BiomeId.FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.JUNGLE, BiomePoolTier.RARE ],
+      [ BiomeId.DARK_FOREST, BiomePoolTier.RARE ],
       [ BiomeId.DRAGON_TEMPLE, BiomePoolTier.SUPER_RARE ],
       [ BiomeId.DRAGON_FOREST, BiomePoolTier.SUPER_RARE ]
     ]
     ],
     [ SpeciesId.GROVYLE, PokemonType.GRASS, -1, [
       [ BiomeId.FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.JUNGLE, BiomePoolTier.RARE ],
+      [ BiomeId.DARK_FOREST, BiomePoolTier.RARE ],
       [ BiomeId.DRAGON_TEMPLE, BiomePoolTier.SUPER_RARE ],
       [ BiomeId.DRAGON_FOREST, BiomePoolTier.SUPER_RARE ]
     ]
@@ -2683,6 +2771,10 @@ export function initBiomes() {
     [ SpeciesId.SCEPTILE, PokemonType.GRASS, -1, [
       [ BiomeId.FOREST, BiomePoolTier.RARE ],
       [ BiomeId.FOREST, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.JUNGLE, BiomePoolTier.RARE ],
+      [ BiomeId.JUNGLE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.DARK_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.DARK_FOREST, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.DRAGON_TEMPLE, BiomePoolTier.SUPER_RARE ],
       [ BiomeId.DRAGON_TEMPLE, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.DRAGON_FOREST, BiomePoolTier.SUPER_RARE ],
@@ -2690,29 +2782,61 @@ export function initBiomes() {
     ]
     ],
     [ SpeciesId.TORCHIC, PokemonType.FIRE, -1, [
-      [ BiomeId.MOUNTAIN, BiomePoolTier.RARE ]
+      [ BiomeId.MOUNTAIN, BiomePoolTier.RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.RARE ],
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.COMBUSKEN, PokemonType.FIRE, PokemonType.FIGHTING, [
-      [ BiomeId.MOUNTAIN, BiomePoolTier.RARE ]
+      [ BiomeId.MOUNTAIN, BiomePoolTier.RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.RARE ],
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.BLAZIKEN, PokemonType.FIRE, PokemonType.FIGHTING, [
       [ BiomeId.MOUNTAIN, BiomePoolTier.RARE ],
-      [ BiomeId.MOUNTAIN, BiomePoolTier.BOSS_RARE ]
+      [ BiomeId.MOUNTAIN, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.RARE ],
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.MUDKIP, PokemonType.WATER, -1, [
-      [ BiomeId.SWAMP, BiomePoolTier.RARE ]
+      [ BiomeId.SWAMP, BiomePoolTier.RARE ],
+      [ BiomeId.SEWER, BiomePoolTier.RARE ],
+      [ BiomeId.POLLUTED_RIVER, BiomePoolTier.RARE ],
+      [ BiomeId.LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.SPA, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.MARSHTOMP, PokemonType.WATER, PokemonType.GROUND, [
-      [ BiomeId.SWAMP, BiomePoolTier.RARE ]
+      [ BiomeId.SWAMP, BiomePoolTier.RARE ],
+      [ BiomeId.SEWER, BiomePoolTier.RARE ],
+      [ BiomeId.POLLUTED_RIVER, BiomePoolTier.RARE ],
+      [ BiomeId.LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.SPA, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.SWAMPERT, PokemonType.WATER, PokemonType.GROUND, [
       [ BiomeId.SWAMP, BiomePoolTier.RARE ],
-      [ BiomeId.SWAMP, BiomePoolTier.BOSS_RARE ]
+      [ BiomeId.SWAMP, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.SEWER, BiomePoolTier.RARE ],
+      [ BiomeId.SEWER, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.POLLUTED_RIVER, BiomePoolTier.RARE ],
+      [ BiomeId.POLLUTED_RIVER, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.LAKE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.SPA, BiomePoolTier.RARE ],
+      [ BiomeId.SPA, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.POOCHYENA, PokemonType.DARK, -1, [
@@ -2741,14 +2865,21 @@ export function initBiomes() {
     [ SpeciesId.ZIGZAGOON, PokemonType.NORMAL, -1, [
       [ BiomeId.TOWN, BiomePoolTier.COMMON ],
       [ BiomeId.PLAINS, BiomePoolTier.COMMON ],
-      [ BiomeId.METROPOLIS, BiomePoolTier.COMMON ]
+      [ BiomeId.METROPOLIS, BiomePoolTier.COMMON ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.COMMON ],
+      [ BiomeId.SNOWY_FOREST, BiomePoolTier.COMMON ]
     ]
     ],
     [ SpeciesId.LINOONE, PokemonType.NORMAL, -1, [
       [ BiomeId.TOWN, BiomePoolTier.COMMON ],
       [ BiomeId.PLAINS, BiomePoolTier.COMMON ],
       [ BiomeId.PLAINS, BiomePoolTier.BOSS ],
-      [ BiomeId.METROPOLIS, BiomePoolTier.COMMON ]
+      [ BiomeId.METROPOLIS, BiomePoolTier.COMMON ],
+      [ BiomeId.METROPOLIS, BiomePoolTier.BOSS ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.COMMON ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.BOSS ],
+      [ BiomeId.SNOWY_FOREST, BiomePoolTier.COMMON ],
+      [ BiomeId.SNOWY_FOREST, BiomePoolTier.BOSS ]
     ]
     ],
     [ SpeciesId.WURMPLE, PokemonType.BUG, -1, [
@@ -3992,27 +4123,47 @@ export function initBiomes() {
     ]
     ],
     [ SpeciesId.TURTWIG, PokemonType.GRASS, -1, [
-      [ BiomeId.GRASS, BiomePoolTier.RARE ]
+      [ BiomeId.GRASS, BiomePoolTier.RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.RARE ],
+      [ BiomeId.BADLANDS, BiomePoolTier.RARE ], 
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.RARE ],
+      [ BiomeId.LOG_CAVE, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.GROTLE, PokemonType.GRASS, -1, [
-      [ BiomeId.GRASS, BiomePoolTier.RARE ]
+      [ BiomeId.GRASS, BiomePoolTier.RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.RARE ],
+      [ BiomeId.BADLANDS, BiomePoolTier.RARE ], 
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.RARE ],
+      [ BiomeId.LOG_CAVE, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.TORTERRA, PokemonType.GRASS, PokemonType.GROUND, [
       [ BiomeId.GRASS, BiomePoolTier.RARE ],
-      [ BiomeId.GRASS, BiomePoolTier.BOSS_RARE ]
+      [ BiomeId.GRASS, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.BADLANDS, BiomePoolTier.RARE ], 
+      [ BiomeId.BADLANDS, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.LOG_CAVE, BiomePoolTier.RARE ],
+      [ BiomeId.LOG_CAVE, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.CHIMCHAR, PokemonType.FIRE, -1, [
       [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ],
       [ BiomeId.SPA, BiomePoolTier.SUPER_RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ],
       [ BiomeId.VOLCANO, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.MONFERNO, PokemonType.FIRE, PokemonType.FIGHTING, [
       [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ],
       [ BiomeId.SPA, BiomePoolTier.SUPER_RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ],
       [ BiomeId.VOLCANO, BiomePoolTier.RARE ]
     ]
     ],
@@ -4021,6 +4172,10 @@ export function initBiomes() {
       [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.SPA, BiomePoolTier.SUPER_RARE ],
       [ BiomeId.SPA, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.VOLCANO, BiomePoolTier.RARE ],
       [ BiomeId.VOLCANO, BiomePoolTier.BOSS_RARE ]
     ]
@@ -4028,13 +4183,17 @@ export function initBiomes() {
     [ SpeciesId.PIPLUP, PokemonType.WATER, -1, [
       [ BiomeId.SEA, BiomePoolTier.RARE ],
       [ BiomeId.GLACIER, BiomePoolTier.SUPER_RARE ],
-      [ BiomeId.GLACIER_LAKE, BiomePoolTier.RARE ]
+      [ BiomeId.GLACIER_LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ],
+      [ BiomeId.ISLAND, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.PRINPLUP, PokemonType.WATER, -1, [
       [ BiomeId.SEA, BiomePoolTier.RARE ],
       [ BiomeId.GLACIER, BiomePoolTier.SUPER_RARE ],
-      [ BiomeId.GLACIER_LAKE, BiomePoolTier.RARE ]
+      [ BiomeId.GLACIER_LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ],
+      [ BiomeId.ISLAND, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.EMPOLEON, PokemonType.WATER, PokemonType.STEEL, [
@@ -4043,7 +4202,11 @@ export function initBiomes() {
       [ BiomeId.GLACIER, BiomePoolTier.SUPER_RARE ],
       [ BiomeId.GLACIER, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.GLACIER_LAKE, BiomePoolTier.RARE ],
-      [ BiomeId.GLACIER_LAKE, BiomePoolTier.BOSS_RARE ]
+      [ BiomeId.GLACIER_LAKE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.ISLAND, BiomePoolTier.RARE ],
+      [ BiomeId.ISLAND, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.STARLY, PokemonType.NORMAL, PokemonType.FLYING, [
@@ -4103,13 +4266,22 @@ export function initBiomes() {
     ],
     [ SpeciesId.BIDOOF, PokemonType.NORMAL, -1, [
       [ BiomeId.TOWN, BiomePoolTier.COMMON ],
-      [ BiomeId.PLAINS, BiomePoolTier.COMMON ]
+      [ BiomeId.PLAINS, BiomePoolTier.COMMON ],
+      [ BiomeId.RIVER, BiomePoolTier.COMMON ],
+      [ BiomeId.LAKE, BiomePoolTier.COMMON ],
+      [ BiomeId.SWAMP, BiomePoolTier.COMMON ]
     ]
     ],
     [ SpeciesId.BIBAREL, PokemonType.NORMAL, PokemonType.WATER, [
       [ BiomeId.TOWN, BiomePoolTier.COMMON ],
       [ BiomeId.PLAINS, BiomePoolTier.COMMON ],
-      [ BiomeId.PLAINS, BiomePoolTier.BOSS ]
+      [ BiomeId.PLAINS, BiomePoolTier.BOSS ],
+      [ BiomeId.RIVER, BiomePoolTier.COMMON ],
+      [ BiomeId.RIVER, BiomePoolTier.BOSS ],
+      [ BiomeId.LAKE, BiomePoolTier.COMMON ],
+      [ BiomeId.LAKE, BiomePoolTier.BOSS ],
+      [ BiomeId.SWAMP, BiomePoolTier.COMMON ],
+      [ BiomeId.SWAMP, BiomePoolTier.BOSS ]
     ]
     ],
     [ SpeciesId.KRICKETOT, PokemonType.BUG, -1, [
@@ -5083,6 +5255,7 @@ export function initBiomes() {
     [ SpeciesId.SNIVY, PokemonType.GRASS, -1, [
       [ BiomeId.JUNGLE, BiomePoolTier.RARE ],
       [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
       [ BiomeId.DRAGON_TEMPLE, BiomePoolTier.SUPER_RARE ],
       [ BiomeId.DRAGON_FOREST, BiomePoolTier.SUPER_RARE ]
     ]
@@ -5091,6 +5264,7 @@ export function initBiomes() {
       [ BiomeId.JUNGLE, BiomePoolTier.RARE ],
       [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.RARE ],
       [ BiomeId.DRAGON_TEMPLE, BiomePoolTier.SUPER_RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
       [ BiomeId.DRAGON_FOREST, BiomePoolTier.SUPER_RARE ]
     ]
     ],
@@ -5102,39 +5276,69 @@ export function initBiomes() {
       [ BiomeId.DRAGON_TEMPLE, BiomePoolTier.SUPER_RARE ],
       [ BiomeId.DRAGON_TEMPLE, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.DRAGON_FOREST, BiomePoolTier.SUPER_RARE ],
-      [ BiomeId.DRAGON_FOREST, BiomePoolTier.BOSS_RARE ]
+      [ BiomeId.DRAGON_FOREST, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.TEPIG, PokemonType.FIRE, -1, [
       [ BiomeId.MAGMA_CAVERN, BiomePoolTier.RARE ],
-      [ BiomeId.VOLCANO, BiomePoolTier.RARE ]
+      [ BiomeId.VOLCANO, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.RARE ],
+      [ BiomeId.BAMBOO_FOREST, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.PIGNITE, PokemonType.FIRE, PokemonType.FIGHTING, [
       [ BiomeId.MAGMA_CAVERN, BiomePoolTier.RARE ],
-      [ BiomeId.VOLCANO, BiomePoolTier.RARE ]
+      [ BiomeId.VOLCANO, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.RARE ],
+      [ BiomeId.BAMBOO_FOREST, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.EMBOAR, PokemonType.FIRE, PokemonType.FIGHTING, [
       [ BiomeId.MAGMA_CAVERN, BiomePoolTier.RARE ],
       [ BiomeId.MAGMA_CAVERN, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.VOLCANO, BiomePoolTier.RARE ],
-      [ BiomeId.VOLCANO, BiomePoolTier.BOSS_RARE ]
+      [ BiomeId.VOLCANO, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.BAMBOO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.BAMBOO_FOREST, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.OSHAWOTT, PokemonType.WATER, -1, [
       [ BiomeId.LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.SEA, BiomePoolTier.RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.RARE ],
+      [ BiomeId.GHOST_SHIP, BiomePoolTier.RARE ],
+      [ BiomeId.ABYSS, BiomePoolTier.RARE ],
       [ BiomeId.GLACIER_LAKE, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.DEWOTT, PokemonType.WATER, -1, [
       [ BiomeId.LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.SEA, BiomePoolTier.RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.RARE ],
+      [ BiomeId.GHOST_SHIP, BiomePoolTier.RARE ],
+      [ BiomeId.ABYSS, BiomePoolTier.RARE ],
       [ BiomeId.GLACIER_LAKE, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.SAMUROTT, PokemonType.WATER, -1, [
       [ BiomeId.LAKE, BiomePoolTier.RARE ],
       [ BiomeId.LAKE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.SEA, BiomePoolTier.RARE ],
+      [ BiomeId.SEA, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.GLACIER_LAKE, BiomePoolTier.RARE ],
       [ BiomeId.GLACIER_LAKE, BiomePoolTier.BOSS_RARE ]
     ]
@@ -5144,7 +5348,9 @@ export function initBiomes() {
       [ BiomeId.TOWN, BiomePoolTier.COMMON, [ TimeOfDay.DUSK, TimeOfDay.NIGHT ]],
       [ BiomeId.METROPOLIS, BiomePoolTier.UNCOMMON, [ TimeOfDay.DAWN, TimeOfDay.DAY ]],
       [ BiomeId.METROPOLIS, BiomePoolTier.COMMON, [ TimeOfDay.DUSK, TimeOfDay.NIGHT ]],
-      [ BiomeId.SLUM, BiomePoolTier.COMMON, [ TimeOfDay.DUSK, TimeOfDay.NIGHT ]]
+      [ BiomeId.SLUM, BiomePoolTier.COMMON, [ TimeOfDay.DUSK, TimeOfDay.NIGHT ]],
+      [ BiomeId.BADLANDS, BiomePoolTier.COMMON ],
+      [ BiomeId.CANYON, BiomePoolTier.COMMON ]
     ]
     ],
     [ SpeciesId.WATCHOG, PokemonType.NORMAL, -1, [
@@ -5153,24 +5359,38 @@ export function initBiomes() {
       [ BiomeId.METROPOLIS, BiomePoolTier.UNCOMMON, [ TimeOfDay.DAWN, TimeOfDay.DAY ]],
       [ BiomeId.METROPOLIS, BiomePoolTier.COMMON, [ TimeOfDay.DUSK, TimeOfDay.NIGHT ]],
       [ BiomeId.SLUM, BiomePoolTier.COMMON, [ TimeOfDay.DUSK, TimeOfDay.NIGHT ]],
-      [ BiomeId.SLUM, BiomePoolTier.BOSS, [ TimeOfDay.DUSK, TimeOfDay.NIGHT ]]
+      [ BiomeId.SLUM, BiomePoolTier.BOSS, [ TimeOfDay.DUSK, TimeOfDay.NIGHT ]],
+      [ BiomeId.BADLANDS, BiomePoolTier.COMMON ],
+      [ BiomeId.BADLANDS, BiomePoolTier.BOSS ],
+      [ BiomeId.CANYON, BiomePoolTier.COMMON ],
+      [ BiomeId.CANYON, BiomePoolTier.BOSS ]
     ]
     ],
     [ SpeciesId.LILLIPUP, PokemonType.NORMAL, -1, [
       [ BiomeId.TOWN, BiomePoolTier.COMMON ],
       [ BiomeId.METROPOLIS, BiomePoolTier.COMMON ],
+      [ BiomeId.MEADOW, BiomePoolTier.COMMON ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.COMMON ],
       [ BiomeId.CASTLE, BiomePoolTier.UNCOMMON ]
     ]
     ],
     [ SpeciesId.HERDIER, PokemonType.NORMAL, -1, [
       [ BiomeId.TOWN, BiomePoolTier.COMMON ],
       [ BiomeId.METROPOLIS, BiomePoolTier.COMMON ],
+      [ BiomeId.MEADOW, BiomePoolTier.COMMON ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.COMMON ],
       [ BiomeId.CASTLE, BiomePoolTier.UNCOMMON ]
     ]
     ],
     [ SpeciesId.STOUTLAND, PokemonType.NORMAL, -1, [
+      [ BiomeId.TOWN, BiomePoolTier.COMMON ],
+      [ BiomeId.TOWN, BiomePoolTier.BOSSS ],
       [ BiomeId.METROPOLIS, BiomePoolTier.COMMON ],
       [ BiomeId.METROPOLIS, BiomePoolTier.BOSS ],
+      [ BiomeId.MEADOW, BiomePoolTier.COMMON ],
+      [ BiomeId.MEADOW, BiomePoolTier.BOSS ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.COMMON ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.BOSS ],
       [ BiomeId.CASTLE, BiomePoolTier.UNCOMMON ],
       [ BiomeId.CASTLE, BiomePoolTier.BOSS ]
     ]
@@ -6810,25 +7030,47 @@ export function initBiomes() {
     ]
     ],
     [ SpeciesId.CHESPIN, PokemonType.GRASS, -1, [
-      [ BiomeId.FOREST, BiomePoolTier.RARE ]
+      [ BiomeId.FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.BAMBOO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.QUILLADIN, PokemonType.GRASS, -1, [
-      [ BiomeId.FOREST, BiomePoolTier.RARE ]
+      [ BiomeId.FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.BAMBOO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.CHESNAUGHT, PokemonType.GRASS, PokemonType.FIGHTING, [
       [ BiomeId.FOREST, BiomePoolTier.RARE ],
-      [ BiomeId.FOREST, BiomePoolTier.BOSS_RARE ]
+      [ BiomeId.FOREST, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.BAMBOO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.BAMBOO_FOREST, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.FENNEKIN, PokemonType.FIRE, -1, [
       [ BiomeId.VOLCANO, BiomePoolTier.RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.TEMPLE, BiomePoolTier.RARE ],
       [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.BRAIXEN, PokemonType.FIRE, -1, [
       [ BiomeId.VOLCANO, BiomePoolTier.RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.TEMPLE, BiomePoolTier.RARE ],
       [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ]
     ]
     ],
@@ -6836,27 +7078,57 @@ export function initBiomes() {
       [ BiomeId.VOLCANO, BiomePoolTier.RARE ],
       [ BiomeId.VOLCANO, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.TEMPLE, BiomePoolTier.RARE ],
+      [ BiomeId.TEMPLE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ],
       [ BiomeId.INFERNO_FOREST, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.FROAKIE, PokemonType.WATER, -1, [
-      [ BiomeId.LAKE, BiomePoolTier.RARE ]
+      [ BiomeId.LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.ABANDONED_CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.SWAMP, BiomePoolTier.RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.FROGADIER, PokemonType.WATER, -1, [
-      [ BiomeId.LAKE, BiomePoolTier.RARE ]
+      [ BiomeId.LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.ABANDONED_CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.SWAMP, BiomePoolTier.RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.GRENINJA, PokemonType.WATER, PokemonType.DARK, [
       [ BiomeId.LAKE, BiomePoolTier.RARE ],
-      [ BiomeId.LAKE, BiomePoolTier.BOSS_RARE ]
+      [ BiomeId.LAKE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.ABANDONED_CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.ABANDONED_CASTLE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.SWAMP, BiomePoolTier.RARE ],
+      [ BiomeId.SWAMP, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.BUNNELBY, PokemonType.NORMAL, -1, [
+      [ BiomeId.TOWN, BiomePoolTier.COMMON ],
+      [ BiomeId.PLAINS, BiomePoolTier.COMMON ],
+      [ BiomeId.BADLANDS, BiomePoolTier.COMMON ],
+      [ BiomeId.MOUNTAIN, BiomePoolTier.COMMON ],
       [ BiomeId.CAVE, BiomePoolTier.COMMON ]
     ]
     ],
     [ SpeciesId.DIGGERSBY, PokemonType.NORMAL, PokemonType.GROUND, [
+      [ BiomeId.TOWN, BiomePoolTier.COMMON ],
+      [ BiomeId.PLAINS, BiomePoolTier.COMMON ],
+      [ BiomeId.BADLANDS, BiomePoolTier.COMMON ],
+      [ BiomeId.MOUNTAIN, BiomePoolTier.COMMON ],
       [ BiomeId.CAVE, BiomePoolTier.COMMON ],
       [ BiomeId.CAVE, BiomePoolTier.BOSS ]
     ]
@@ -7496,30 +7768,52 @@ export function initBiomes() {
     ],
     [ SpeciesId.ROWLET, PokemonType.GRASS, PokemonType.FLYING, [
       [ BiomeId.FOREST, BiomePoolTier.RARE ],
-      [ BiomeId.CASTLE, BiomePoolTier.RARE ]
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.DARK_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.RARE ],
+      [ BiomeId.ABANDONED_CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.RARE ],
+      [ BiomeId.BAMBOO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.DARTRIX, PokemonType.GRASS, PokemonType.FLYING, [
       [ BiomeId.FOREST, BiomePoolTier.RARE ],
-      [ BiomeId.CASTLE, BiomePoolTier.RARE ]
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.DARK_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.RARE ],
+      [ BiomeId.ABANDONED_CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.RARE ],
+      [ BiomeId.BAMBOO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.DECIDUEYE, PokemonType.GRASS, PokemonType.GHOST, [
       [ BiomeId.FOREST, BiomePoolTier.RARE ],
       [ BiomeId.FOREST, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.CASTLE, BiomePoolTier.RARE ],
-      [ BiomeId.CASTLE, BiomePoolTier.BOSS_RARE ]
+      [ BiomeId.CASTLE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.DARK_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.DARK_FOREST, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.ABANDONED_CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.ABANDONED_CASTLE, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.LITTEN, PokemonType.FIRE, -1, [
       [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ],
       [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.BLACK_FIELD, BiomePoolTier.RARE ],
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.RARE ],
       [ BiomeId.VOLCANO, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.TORRACAT, PokemonType.FIRE, -1, [
       [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ],
       [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.BLACK_FIELD, BiomePoolTier.RARE ],
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.RARE ],
       [ BiomeId.VOLCANO, BiomePoolTier.RARE ]
     ]
     ],
@@ -7528,23 +7822,39 @@ export function initBiomes() {
       [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ],
       [ BiomeId.INFERNO_FOREST, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.BLACK_FIELD, BiomePoolTier.RARE ],
+      [ BiomeId.BLACK_FIELD, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.RARE ],
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.VOLCANO, BiomePoolTier.RARE ],
       [ BiomeId.VOLCANO, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.POPPLIO, PokemonType.WATER, -1, [
       [ BiomeId.SEA, BiomePoolTier.RARE ],
+      [ BiomeId.GLACIER, BiomePoolTier.RARE ],
+      [ BiomeId.ICE_CAVE, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
       [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.BRIONNE, PokemonType.WATER, -1, [
       [ BiomeId.SEA, BiomePoolTier.RARE ],
+      [ BiomeId.GLACIER, BiomePoolTier.RARE ],
+      [ BiomeId.ICE_CAVE, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
       [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.PRIMARINA, PokemonType.WATER, PokemonType.FAIRY, [
       [ BiomeId.SEA, BiomePoolTier.RARE ],
       [ BiomeId.SEA, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.GLACIER, BiomePoolTier.RARE ],
+      [ BiomeId.GLACIER, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.ICE_CAVE, BiomePoolTier.RARE ],
+      [ BiomeId.ICE_CAVE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ],
       [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.BOSS_RARE ]
     ]
@@ -7572,13 +7882,22 @@ export function initBiomes() {
     ],
     [ SpeciesId.YUNGOOS, PokemonType.NORMAL, -1, [
       [ BiomeId.TOWN, BiomePoolTier.COMMON, [ TimeOfDay.DAWN, TimeOfDay.DAY ]],
-      [ BiomeId.PLAINS, BiomePoolTier.COMMON, [ TimeOfDay.DAWN, TimeOfDay.DAY ]]
+      [ BiomeId.PLAINS, BiomePoolTier.COMMON, [ TimeOfDay.DAWN, TimeOfDay.DAY ]],
+      [ BiomeId.JUNGLE, BiomePoolTier.COMMON ],
+      [ BiomeId.BADLANDS, BiomePoolTier.COMMON ],
+      [ BiomeId.CANYON, BiomePoolTier.COMMON ]
     ]
     ],
     [ SpeciesId.GUMSHOOS, PokemonType.NORMAL, -1, [
       [ BiomeId.TOWN, BiomePoolTier.COMMON, [ TimeOfDay.DAWN, TimeOfDay.DAY ]],
       [ BiomeId.PLAINS, BiomePoolTier.COMMON, [ TimeOfDay.DAWN, TimeOfDay.DAY ]],
-      [ BiomeId.PLAINS, BiomePoolTier.BOSS, [ TimeOfDay.DAWN, TimeOfDay.DAY ]]
+      [ BiomeId.PLAINS, BiomePoolTier.BOSS, [ TimeOfDay.DAWN, TimeOfDay.DAY ]],
+      [ BiomeId.JUNGLE, BiomePoolTier.COMMON ],
+      [ BiomeId.JUNGLE, BiomePoolTier.BOSS ],
+      [ BiomeId.BADLANDS, BiomePoolTier.COMMON ],
+      [ BiomeId.BADLANDS, BiomePoolTier.BOSS ],
+      [ BiomeId.CANYON, BiomePoolTier.COMMON ],
+      [ BiomeId.CANYON, BiomePoolTier.BOSS ]
     ]
     ],
     [ SpeciesId.GRUBBIN, PokemonType.BUG, -1, [
@@ -8165,12 +8484,16 @@ export function initBiomes() {
     ],
     [ SpeciesId.GROOKEY, PokemonType.GRASS, -1, [
       [ BiomeId.JUNGLE, BiomePoolTier.RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.RARE ],
+      [ BiomeId.LOG_CAVE, BiomePoolTier.RARE ],
       [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.SUPER_RARE ],
       [ BiomeId.CASTLE, BiomePoolTier.SUPER_RARE ]
     ]
     ],
     [ SpeciesId.THWACKEY, PokemonType.GRASS, -1, [
       [ BiomeId.JUNGLE, BiomePoolTier.RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.RARE ],
+      [ BiomeId.LOG_CAVE, BiomePoolTier.RARE ],
       [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.SUPER_RARE ],
       [ BiomeId.CASTLE, BiomePoolTier.SUPER_RARE ]
     ]
@@ -8178,6 +8501,10 @@ export function initBiomes() {
     [ SpeciesId.RILLABOOM, PokemonType.GRASS, -1, [
       [ BiomeId.JUNGLE, BiomePoolTier.RARE ],
       [ BiomeId.JUNGLE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.LOG_CAVE, BiomePoolTier.RARE ],
+      [ BiomeId.LOG_CAVE, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.SUPER_RARE ],
       [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.CASTLE, BiomePoolTier.SUPER_RARE ],
@@ -8186,43 +8513,80 @@ export function initBiomes() {
     ],
     [ SpeciesId.SCORBUNNY, PokemonType.FIRE, -1, [
       [ BiomeId.VOLCANO, BiomePoolTier.RARE ],
-      [ BiomeId.BLAZE_FIELD, BiomePoolTier.RARE ]
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.MEADOW, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.RABOOT, PokemonType.FIRE, -1, [
       [ BiomeId.VOLCANO, BiomePoolTier.RARE ],
-      [ BiomeId.BLAZE_FIELD, BiomePoolTier.RARE ]
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.MEADOW, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.CINDERACE, PokemonType.FIRE, -1, [
       [ BiomeId.VOLCANO, BiomePoolTier.RARE ],
       [ BiomeId.VOLCANO, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.BLAZE_FIELD, BiomePoolTier.RARE ],
-      [ BiomeId.BLAZE_FIELD, BiomePoolTier.BOSS_RARE ]
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.INFERNO_FOREST, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.MEADOW, BiomePoolTier.RARE ],
+      [ BiomeId.MEADOW, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.SOBBLE, PokemonType.WATER, -1, [
-      [ BiomeId.LAKE, BiomePoolTier.RARE ]
+      [ BiomeId.LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.METROPOLIS, BiomePoolTier.RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.DRIZZILE, PokemonType.WATER, -1, [
-      [ BiomeId.LAKE, BiomePoolTier.RARE ]
+      [ BiomeId.LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.METROPOLIS, BiomePoolTier.RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.INTELEON, PokemonType.WATER, -1, [
       [ BiomeId.LAKE, BiomePoolTier.RARE ],
-      [ BiomeId.LAKE, BiomePoolTier.BOSS_RARE ]
+      [ BiomeId.LAKE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.METROPOLIS, BiomePoolTier.RARE ],
+      [ BiomeId.METROPOLIS, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.SKWOVET, PokemonType.NORMAL, -1, [
       [ BiomeId.TOWN, BiomePoolTier.COMMON, [ TimeOfDay.DAWN, TimeOfDay.DAY ]],
-      [ BiomeId.PLAINS, BiomePoolTier.COMMON, [ TimeOfDay.DAWN, TimeOfDay.DAY ]]
+      [ BiomeId.PLAINS, BiomePoolTier.COMMON, [ TimeOfDay.DAWN, TimeOfDay.DAY ]],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.COMMON ],
+      [ BiomeId.FOREST, BiomePoolTier.COMMON ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.COMMON ]
     ]
     ],
     [ SpeciesId.GREEDENT, PokemonType.NORMAL, -1, [
       [ BiomeId.TOWN, BiomePoolTier.COMMON, [ TimeOfDay.DAWN, TimeOfDay.DAY ]],
       [ BiomeId.PLAINS, BiomePoolTier.COMMON, [ TimeOfDay.DAWN, TimeOfDay.DAY ]],
-      [ BiomeId.PLAINS, BiomePoolTier.BOSS, [ TimeOfDay.DAWN, TimeOfDay.DAY ]]
+      [ BiomeId.PLAINS, BiomePoolTier.BOSS, [ TimeOfDay.DAWN, TimeOfDay.DAY ]],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.COMMON ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.BOSS ],
+      [ BiomeId.FOREST, BiomePoolTier.COMMON ],
+      [ BiomeId.FOREST, BiomePoolTier.BOSS ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.COMMON ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.BOSS ]
     ]
     ],
     [ SpeciesId.ROOKIDEE, PokemonType.FLYING, -1, [
@@ -8336,13 +8700,22 @@ export function initBiomes() {
     ],
     [ SpeciesId.WOOLOO, PokemonType.NORMAL, -1, [
       [ BiomeId.TOWN, BiomePoolTier.COMMON ],
-      [ BiomeId.MEADOW, BiomePoolTier.COMMON ]
+      [ BiomeId.MEADOW, BiomePoolTier.COMMON ],
+      [ BiomeId.MOUNTAIN, BiomePoolTier.COMMON ],
+      [ BiomeId.SNOWY_FIELD, BiomePoolTier.COMMON ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.COMMON ]
     ]
     ],
     [ SpeciesId.DUBWOOL, PokemonType.NORMAL, -1, [
       [ BiomeId.TOWN, BiomePoolTier.COMMON ],
       [ BiomeId.MEADOW, BiomePoolTier.COMMON ],
-      [ BiomeId.MEADOW, BiomePoolTier.BOSS ]
+      [ BiomeId.MEADOW, BiomePoolTier.BOSS ],
+      [ BiomeId.MOUNTAIN, BiomePoolTier.COMMON ],
+      [ BiomeId.MOUNTAIN, BiomePoolTier.BOSS ],
+      [ BiomeId.SNOWY_FIELD, BiomePoolTier.COMMON ],
+      [ BiomeId.SNOWY_FIELD, BiomePoolTier.BOSS ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.COMMON ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.BOSS ]
     ]
     ],
     [ SpeciesId.CHEWTLE, PokemonType.WATER, -1, [
@@ -9081,57 +9454,107 @@ export function initBiomes() {
     ]
     ],
     [ SpeciesId.SPRIGATITO, PokemonType.GRASS, -1, [
-      [ BiomeId.MEADOW, BiomePoolTier.RARE ]
+      [ BiomeId.MEADOW, BiomePoolTier.RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.DARK_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.FAIRY_FOREST, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.FLORAGATO, PokemonType.GRASS, -1, [
-      [ BiomeId.MEADOW, BiomePoolTier.RARE ]
+      [ BiomeId.MEADOW, BiomePoolTier.RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.DARK_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.FAIRY_FOREST, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.MEOWSCARADA, PokemonType.GRASS, PokemonType.DARK, [
       [ BiomeId.MEADOW, BiomePoolTier.RARE ],
-      [ BiomeId.MEADOW, BiomePoolTier.BOSS_RARE ]
+      [ BiomeId.MEADOW, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.DARK_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.DARK_FOREST, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.FAIRY_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.FAIRY_FOREST, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.FUECOCO, PokemonType.FIRE, -1, [
       [ BiomeId.LAVA_LAKE, BiomePoolTier.RARE ],
-      [ BiomeId.GRAVEYARD, BiomePoolTier.RARE ]
+      [ BiomeId.GRAVEYARD, BiomePoolTier.RARE ],
+      [ BiomeId.SPA, BiomePoolTier.RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ],
+      [ BiomeId.ABANDONED_CASTLE, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.CROCALOR, PokemonType.FIRE, -1, [
       [ BiomeId.LAVA_LAKE, BiomePoolTier.RARE ],
-      [ BiomeId.GRAVEYARD, BiomePoolTier.RARE ]
+      [ BiomeId.GRAVEYARD, BiomePoolTier.RARE ],
+      [ BiomeId.SPA, BiomePoolTier.RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ],
+      [ BiomeId.ABANDONED_CASTLE, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.SKELEDIRGE, PokemonType.FIRE, PokemonType.GHOST, [
       [ BiomeId.LAVA_LAKE, BiomePoolTier.RARE ],
       [ BiomeId.LAVA_LAKE, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.GRAVEYARD, BiomePoolTier.RARE ],
-      [ BiomeId.GRAVEYARD, BiomePoolTier.BOSS_RARE ]
+      [ BiomeId.GRAVEYARD, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.SPA, BiomePoolTier.RARE ],
+      [ BiomeId.SPA, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.ABANDONED_CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.ABANDONED_CASTLE, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.QUAXLY, PokemonType.WATER, -1, [
-      [ BiomeId.BEACH, BiomePoolTier.RARE ]
+      [ BiomeId.BEACH, BiomePoolTier.RARE ],
+      [ BiomeId.LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.QUAXWELL, PokemonType.WATER, -1, [
-      [ BiomeId.BEACH, BiomePoolTier.RARE ]
+      [ BiomeId.BEACH, BiomePoolTier.RARE ],
+      [ BiomeId.LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ]
     ]
     ],
     [ SpeciesId.QUAQUAVAL, PokemonType.WATER, PokemonType.FIGHTING, [
       [ BiomeId.BEACH, BiomePoolTier.RARE ],
-      [ BiomeId.BEACH, BiomePoolTier.BOSS_RARE ]
+      [ BiomeId.BEACH, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.LAKE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.RARE ],
+      [ BiomeId.RIVER, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.RARE ],
+      [ BiomeId.DOJO, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.RARE ],
+      [ BiomeId.AMUSEMENT_PARK, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.LECHONK, PokemonType.NORMAL, -1, [
       [ BiomeId.TOWN, BiomePoolTier.COMMON ],
-      [ BiomeId.PLAINS, BiomePoolTier.COMMON ]
+      [ BiomeId.PLAINS, BiomePoolTier.COMMON ],
+      [ BiomeId.SWAMP, BiomePoolTier.COMMON ],
+      [ BiomeId.FOREST, BiomePoolTier.COMMON ],
+      [ BiomeId.JUNGLE, BiomePoolTier.COMMON ]
     ]
     ],
     [ SpeciesId.OINKOLOGNE, PokemonType.NORMAL, -1, [
       [ BiomeId.TOWN, BiomePoolTier.COMMON ],
       [ BiomeId.PLAINS, BiomePoolTier.COMMON ],
-      [ BiomeId.PLAINS, BiomePoolTier.BOSS ]
+      [ BiomeId.PLAINS, BiomePoolTier.BOSS ],
+      [ BiomeId.SWAMP, BiomePoolTier.COMMON ],
+      [ BiomeId.FOREST, BiomePoolTier.COMMON ],
+      [ BiomeId.JUNGLE, BiomePoolTier.COMMON ]
     ]
     ],
     [ SpeciesId.TAROUNTULA, PokemonType.BUG, -1, [
@@ -10439,7 +10862,15 @@ export function initBiomes() {
     ]
     ],
     [ SpeciesId.HISUI_TYPHLOSION, PokemonType.FIRE, PokemonType.GHOST, [
+      [ BiomeId.VOLCANO, BiomePoolTier.RARE ],
+      [ BiomeId.VOLCANO, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.MAGMA_CAVERN, BiomePoolTier.RARE ],
+      [ BiomeId.MAGMA_CAVERN, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.RARE ],
+      [ BiomeId.BLAZE_FIELD, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.GRAVEYARD, BiomePoolTier.RARE ],
       [ BiomeId.GRAVEYARD, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.DESERTED_HOUSE, BiomePoolTier.RARE ],
       [ BiomeId.DESERTED_HOUSE, BiomePoolTier.BOSS_RARE ]
     ]
     ],
@@ -10457,7 +10888,14 @@ export function initBiomes() {
     ]
     ],
     [ SpeciesId.HISUI_SAMUROTT, PokemonType.WATER, PokemonType.DARK, [
+      [ BiomeId.ABYSS, BiomePoolTier.RARE ],
       [ BiomeId.ABYSS, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.LAKE, BiomePoolTier.RARE ],
+      [ BiomeId.LAKE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.SEA, BiomePoolTier.RARE ],
+      [ BiomeId.SEA, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.GHOST_SHIP, BiomePoolTier.RARE ],
+      [ BiomeId.GHOST_SHIP, BiomePoolTier.BOSS_RARE ],
       [ BiomeId.GLACIER_LAKE, BiomePoolTier.RARE ],
       [ BiomeId.GLACIER_LAKE, BiomePoolTier.BOSS_RARE ]
     ]
@@ -10554,8 +10992,16 @@ export function initBiomes() {
     ]
     ],
     [ SpeciesId.HISUI_DECIDUEYE, PokemonType.GRASS, PokemonType.FIGHTING, [
+      [ BiomeId.DOJO, BiomePoolTier.RARE ],
       [ BiomeId.DOJO, BiomePoolTier.BOSS_RARE ],
-      [ BiomeId.BAMBOO_FOREST, BiomePoolTier.BOSS_RARE ]
+      [ BiomeId.BAMBOO_FOREST, BiomePoolTier.RARE ],
+      [ BiomeId.BAMBOO_FOREST, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.RARE ],
+      [ BiomeId.CASTLE, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.RARE ],
+      [ BiomeId.GREEN_MOUNTAIN, BiomePoolTier.BOSS_RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.RARE ],
+      [ BiomeId.CANYON, BiomePoolTier.BOSS_RARE ]
     ]
     ],
     [ SpeciesId.PALDEA_TAUROS, PokemonType.FIGHTING, -1, [

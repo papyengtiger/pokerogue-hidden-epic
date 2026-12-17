@@ -44,7 +44,7 @@ export class PhaseTree {
    * @param defer - Whether to defer the execution of this phase by allowing subsequently-added phases to run before it
    *
    * @privateRemarks
-   * Deferral is implemented by moving the queue at {@linkcode currentLevel} up one level and inserting the new phase below it.
+   * Deferral inserts a child level above the running phase and below its already queued children.
    * {@linkcode deferredActive} is set until the moved queue (and anything added to it) is exhausted.
    *
    * If {@linkcode deferredActive} is `true` when a deferred phase is added, the phase will be pushed to the second-highest level queue.
@@ -55,7 +55,10 @@ export class PhaseTree {
   public addPhase(phase: Phase, defer = false): void {
     if (defer && !this.deferredActive) {
       this.deferredActive = true;
-      this.levels.splice(-1, 0, []);
+      // Insert above the running phase, never below its queued siblings.
+      // With no children, splice(-1) moved the remaining turn (including weather)
+      // ahead of the deferred switch or faint phase.
+      this.levels.splice(this.currentLevel + 1, 0, []);
       this.currentLevel += 1;
     }
     this.add(phase, this.currentLevel + 1 - +defer);
@@ -84,6 +87,17 @@ export class PhaseTree {
    */
   public pushPhase(phase: Phase): void {
     this.add(phase, 0);
+  }
+
+  /** Keep an action at root priority, but ahead of already queued turn-end effects. */
+  public pushBefore(phase: Phase, types: readonly PhaseString[]): void {
+    const root = this.levels[0];
+    const index = root.findIndex(p => types.some(type => p.is(type)));
+    if (index === -1) {
+      this.pushPhase(phase);
+    } else {
+      root.splice(index, 0, phase);
+    }
   }
 
   /**
@@ -145,6 +159,7 @@ export class PhaseTree {
   public clear(leaveFirstLevel = false) {
     this.levels = [leaveFirstLevel ? (this.levels.at(-1) ?? []) : []];
     this.currentLevel = 0;
+    this.deferredActive = false;
   }
 
   /**

@@ -1,5 +1,4 @@
 import { globalScene } from "#app/global-scene";
-import { trainerCardManager } from "#system/trainer-card-manager";
 import { getPokemonNameWithAffix } from "#app/messages";
 import { SubstituteTag } from "#data/battler-tags";
 import { allMoves } from "#data/data-lists";
@@ -17,6 +16,8 @@ import type { Pokemon } from "#field/pokemon";
 import { SwitchEffectTransferModifier } from "#modifiers/modifier";
 import { PokemonMove } from "#moves/pokemon-move";
 import { SummonPhase } from "#phases/summon-phase";
+import { isCurrentTurnCommandOwner } from "#phases/turn-start-phase";
+import { trainerCardManager } from "#system/trainer-card-manager";
 import { inSpeedOrder } from "#utils/speed-order-generator";
 import i18next from "i18next";
 
@@ -29,8 +30,8 @@ export class SwitchSummonPhase extends SummonPhase {
   private lastPokemon: Pokemon;
   private skipOnEnd = false;
   private isCompanionSwitch(): boolean {
-  return this.companion;
-}
+    return this.companion;
+  }
 
   /**
    * Constructor for creating a new SwitchSummonPhase
@@ -40,30 +41,15 @@ export class SwitchSummonPhase extends SummonPhase {
    * @param doReturn - Whether to render "comeback" dialogue
    * @param player - Whether the switch came from the player or enemy; default `true`
    */
-  constructor(
-  switchType: SwitchType,
-  fieldIndex: number,
-  slotIndex: number,
-  doReturn: boolean,
-  player = true,
-) {
-  const companion =
-    player
-    && fieldIndex === 1
-    && !!globalScene.currentBattle?.companionTrainer;
+  constructor(switchType: SwitchType, fieldIndex: number, slotIndex: number, doReturn: boolean, player = true) {
+    const companion = player && fieldIndex === 1 && !!globalScene.currentBattle?.companionTrainer;
 
-  super(
-    companion ? 0 : fieldIndex,
-    player,
-    false,
-    fieldIndex,
-    companion,
-  );
+    super(companion ? 0 : fieldIndex, player, false, fieldIndex, companion);
 
-  this.switchType = switchType;
-  this.slotIndex = slotIndex;
-  this.doReturn = doReturn;
-}
+    this.switchType = switchType;
+    this.slotIndex = slotIndex;
+    this.doReturn = doReturn;
+  }
 
   start(): void {
     super.start();
@@ -71,6 +57,23 @@ export class SwitchSummonPhase extends SummonPhase {
 
   preSummon(): void {
     const outgoing = this.getPokemon();
+    if (
+      monsterHouseManager.isActive()
+      && !this.player
+      && !this.doReturn
+      && this.slotIndex === -1
+      && globalScene.getEnemyParty().some(p => p?.isOnField() && !p.isFainted())
+    ) {
+      this.skipOnEnd = true;
+      super.end();
+      return;
+    }
+    if (!outgoing) {
+      console.error("[SWITCH_SUMMON_NO_OUTGOING]", { slotIndex: this.slotIndex, player: this.player });
+      this.skipOnEnd = true;
+      super.end();
+      return;
+    }
     const td: any = outgoing.turnData ?? (outgoing.turnData = {} as any);
 
     // ✅ 디버그
@@ -106,7 +109,7 @@ export class SwitchSummonPhase extends SummonPhase {
 
         // ✅ turnCommands는 battlerIndex로 조회해야 함 (너 로그에서 battler=2가 정답)
         const tc = commands?.[p.getBattlerIndex()];
-        if (!tc || tc.skip) {
+        if (!tc || tc.skip || !isCurrentTurnCommandOwner(p.getBattlerIndex(), p)) {
           return false;
         }
         if (tc.command !== Command.FIGHT) {
@@ -168,6 +171,7 @@ export class SwitchSummonPhase extends SummonPhase {
         && (this.slotIndex === -1
           || !selectedEnemy
           || selectedEnemy.isFainted()
+          || monsterHouseManager.isEnemyProcessed(selectedEnemy.id)
           || selectedEnemy.isOnField()
           || (!monsterHouseManager.isBossReleased() && monsterHouseManager.isBossPokemon(selectedEnemy)));
 
@@ -180,7 +184,12 @@ export class SwitchSummonPhase extends SummonPhase {
           this.slotIndex = globalScene
             .getEnemyParty()
             .findIndex(
-              p => !p.isFainted() && !p.isOnField() && (bossReleased || !monsterHouseManager.isBossPokemon(p)),
+              p =>
+                !!p
+                && !p.isFainted()
+                && !p.isOnField()
+                && !monsterHouseManager.isEnemyProcessed(p.id)
+                && (bossReleased || !monsterHouseManager.isBossPokemon(p)),
             );
 
           console.log("[MONSTER_HOUSE_NEXT_SUMMON]", {
@@ -205,15 +214,12 @@ export class SwitchSummonPhase extends SummonPhase {
     }
 
     const party = this.isCompanionSwitch()
-  ? globalScene.getCompanionParty()
-  : this.player
-    ? globalScene.getPlayerParty()
-    : globalScene.getEnemyParty();
+      ? globalScene.getCompanionParty()
+      : this.player
+        ? globalScene.getPlayerParty()
+        : globalScene.getEnemyParty();
 
-if (
-  !this.doReturn
-  || (this.slotIndex !== -1 && !party[this.slotIndex])
-) {
+    if (!this.doReturn || (this.slotIndex !== -1 && !party[this.slotIndex])) {
       globalScene.time.delayedCall(750, () => this.switchAndSummon());
       return;
     }
@@ -265,15 +271,22 @@ if (
 
   switchAndSummon() {
     const party = this.isCompanionSwitch()
-  ? globalScene.getCompanionParty()
-  : this.player
-    ? globalScene.getPlayerParty()
-    : globalScene.getEnemyParty();
+      ? globalScene.getCompanionParty()
+      : this.player
+        ? globalScene.getPlayerParty()
+        : globalScene.getEnemyParty();
     const switchedInPokemon: Pokemon | undefined = party[this.slotIndex];
 
     this.lastPokemon = this.getPokemon();
 
-    if (!switchedInPokemon) {
+    if (
+      !switchedInPokemon
+      || (monsterHouseManager.isActive()
+        && !this.player
+        && (switchedInPokemon.isFainted()
+          || monsterHouseManager.isLockedBoss(switchedInPokemon)
+          || monsterHouseManager.isEnemyProcessed(switchedInPokemon.id)))
+    ) {
       console.warn("[SWITCH_SUMMON_NO_POKEMON]", {
         player: this.player,
         slotIndex: this.slotIndex,
@@ -283,6 +296,7 @@ if (
         bossReleased: monsterHouseManager.isActive() ? monsterHouseManager.isBossReleased() : undefined,
       });
 
+      this.skipOnEnd = true;
       this.end();
       return;
     }
@@ -343,12 +357,16 @@ if (
     }
 
     if (this.isCompanionSwitch()) {
-  party[this.slotIndex] = this.lastPokemon;
-  party[0] = switchedInPokemon;
-} else {
-  party[this.slotIndex] = this.lastPokemon;
-  party[this.fieldIndex] = switchedInPokemon;
-}
+      party[this.slotIndex] = this.lastPokemon;
+      party[0] = switchedInPokemon;
+    } else if (monsterHouseManager.isActive() && !this.player) {
+      const previous = party[this.fieldIndex];
+      party[this.fieldIndex] = switchedInPokemon;
+      party[this.slotIndex] = previous;
+    } else {
+      party[this.slotIndex] = this.lastPokemon;
+      party[this.fieldIndex] = switchedInPokemon;
+    }
     const showTextAndSummon = () => {
       globalScene.ui.showText(this.getSendOutText(switchedInPokemon));
       /**
@@ -441,34 +459,30 @@ if (
     };
 
     const loadAndSummon = () => {
-  switchedInPokemon.loadAssets(true).then(() => {
-    console.log("[COMPANION_SWITCH_ASSETS_LOADED]", {
-      companion: this.isCompanionSwitch(),
-      pokemon: switchedInPokemon.getName(),
-      spriteKey:
-        switchedInPokemon.getBattleSpriteKey(true),
-    });
+      switchedInPokemon.loadAssets(true).then(() => {
+        console.log("[COMPANION_SWITCH_ASSETS_LOADED]", {
+          companion: this.isCompanionSwitch(),
+          pokemon: switchedInPokemon.getName(),
+          spriteKey: switchedInPokemon.getBattleSpriteKey(true),
+        });
 
-    showTextAndSummon();
-  });
-};
+        showTextAndSummon();
+      });
+    };
 
     if (this.player) {
-  loadAndSummon();
-} else if (
-  kecleonShopManager.isTheftBattleActive()
-  || monsterHouseManager.isActive()
-) {
-  globalScene.time.delayedCall(500, () => {
-    loadAndSummon();
-  });
-} else {
-  globalScene.time.delayedCall(1500, () => {
-    this.hideEnemyTrainer();
-    globalScene.pbTrayEnemy.hide();
-    loadAndSummon();
-  });
-}
+      loadAndSummon();
+    } else if (kecleonShopManager.isTheftBattleActive() || monsterHouseManager.isActive()) {
+      globalScene.time.delayedCall(500, () => {
+        loadAndSummon();
+      });
+    } else {
+      globalScene.time.delayedCall(1500, () => {
+        this.hideEnemyTrainer();
+        globalScene.pbTrayEnemy.hide();
+        loadAndSummon();
+      });
+    }
   }
 
   onEnd(): void {
@@ -515,7 +529,9 @@ if (
       pokemon.turnData.switchedInThisTurn = true;
     }
 
-    this.lastPokemon.resetSummonData();
+    if (this.lastPokemon !== pokemon) {
+      this.lastPokemon.resetSummonData();
+    }
 
     globalScene.triggerPokemonFormChange(pokemon, SpeciesFormChangeActiveTrigger, true);
     // Reverts to weather-based forms when weather suppressors (Cloud Nine/Air Lock) are switched out
@@ -539,14 +555,14 @@ if (
     }
 
     if (this.player) {
-  if (this.isCompanionSwitch()) {
-    return `${globalScene.currentBattle.companionTrainer?.getName()}의 ${switchedInPokemon.getNameToRender()}!`;
-  }
+      if (this.isCompanionSwitch()) {
+        return `${globalScene.currentBattle.companionTrainer?.getName()}의 ${switchedInPokemon.getNameToRender()}!`;
+      }
 
-  return i18next.t("battle:playerGo", {
-    pokemonName: getPokemonNameWithAffix(switchedInPokemon),
-  });
-}
+      return i18next.t("battle:playerGo", {
+        pokemonName: getPokemonNameWithAffix(switchedInPokemon),
+      });
+    }
 
     // 캘리몬 도둑질 추격전
     if (kecleonShopManager.isTheftBattleActive()) {

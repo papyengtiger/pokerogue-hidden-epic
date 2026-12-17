@@ -1,13 +1,15 @@
 import { globalScene } from "#app/global-scene";
 import Overrides from "#app/overrides";
-import { UiMode } from "#enums/ui-mode";
 import { ModifierTier } from "#enums/modifier-tier";
-import { getPartyMarkLuckValue } from "#modifiers/modifier-type";
+import { UiMode } from "#enums/ui-mode";
 import { ExtraTrainerCardModifier, HealShopCostModifier, LockTrainerCardTiersModifier } from "#modifiers/modifier";
+import { getPartyMarkLuckValue } from "#modifiers/modifier-type";
 import { BattlePhase } from "#phases/battle-phase";
 import { trainerCardManager } from "#system/trainer-card-manager";
+import { TRAINER_DEVELOPMENT, trainerStrategyManager } from "#system/trainer-strategy-manager";
 import { allTrainerCards, type TrainerCard } from "#trainers/trainer-card/trainer-card";
 import { NumberHolder, randSeedInt } from "#utils/common";
+import i18next from "i18next";
 
 /** Trainer-card luck uses the same raw mark points as the UI. */
 function getPartyMarkLuck(): number {
@@ -17,9 +19,15 @@ function getPartyMarkLuck(): number {
 /** 아이템 보상과 동일한 1024분율 기본 등급 추첨. */
 function rollBaseCardTier(): ModifierTier {
   const roll = randSeedInt(1024);
-  if (roll > 255) return ModifierTier.COMMON;
-  if (roll > 60) return ModifierTier.GREAT;
-  if (roll > 12) return ModifierTier.ULTRA;
+  if (roll > 255) {
+    return ModifierTier.COMMON;
+  }
+  if (roll > 60) {
+    return ModifierTier.GREAT;
+  }
+  if (roll > 12) {
+    return ModifierTier.ULTRA;
+  }
   return roll > 0 ? ModifierTier.ROGUE : ModifierTier.MASTER;
 }
 
@@ -46,12 +54,18 @@ function rollCardTierUpgrade(initial: ModifierTier, luck: number): { targetTier:
 /** 해당 등급에 카드가 없으면 우선 상위 등급, 없으면 아래 등급에서 선택한다. */
 function findAvailableTier(pool: readonly TrainerCard[], requested: ModifierTier): ModifierTier | null {
   const tiers = new Set(pool.map(card => card.tier));
-  if (!tiers.size) return null;
+  if (tiers.size === 0) {
+    return null;
+  }
   for (let tier = requested; tier <= ModifierTier.MASTER; tier++) {
-    if (tiers.has(tier)) return tier;
+    if (tiers.has(tier)) {
+      return tier;
+    }
   }
   for (let tier = requested - 1; tier >= ModifierTier.COMMON; tier--) {
-    if (tiers.has(tier)) return tier;
+    if (tiers.has(tier)) {
+      return tier;
+    }
   }
   return null;
 }
@@ -73,7 +87,7 @@ function drawTrainerCards(
 ): CardRoll[] {
   const pool = [...available];
   const results: CardRoll[] = [];
-  while (pool.length && results.length < count) {
+  while (pool.length > 0 && results.length < count) {
     const index = results.length;
     const lockedTier = lockedTiers?.[index];
     if (lockedTier !== undefined) {
@@ -83,7 +97,7 @@ function drawTrainerCards(
         // 같은 등급의 카드 수보다 선택 칸이 많으면 동일 카드 재등장은 불가피하다.
         // 등급 고정을 깨뜨리는 것보다는 동일 등급 중복을 허용한다.
         const repeatPool = available.filter(card => card.tier === lockedTier);
-        if (!repeatPool.length) {
+        if (repeatPool.length === 0) {
           console.warn("[TRAINER_CARD_LOCK_TIER_EMPTY]", ModifierTier[lockedTier]);
           break;
         }
@@ -99,7 +113,9 @@ function drawTrainerCards(
     const baseTier = rollBaseCardTier();
     const { targetTier, upgrades } = rollCardTierUpgrade(baseTier, luck);
     const finalTier = findAvailableTier(pool, targetTier);
-    if (finalTier == null) break;
+    if (finalTier == null) {
+      break;
+    }
     const choices = pool.filter(card => card.tier === finalTier);
     const card = choices[randSeedInt(choices.length)];
     pool.splice(pool.indexOf(card), 1);
@@ -111,6 +127,7 @@ function drawTrainerCards(
 export class SelectTrainerCardPhase extends BattlePhase {
   public readonly phaseName = "SelectTrainerCardPhase";
 
+  private resolving = false;
   private rerollCount = 0;
   private currentRolls: CardRoll[] = [];
   private lockCardTiers = false;
@@ -127,9 +144,14 @@ export class SelectTrainerCardPhase extends BattlePhase {
 
   /** Same base reroll fee, wave scaling, difficulty, discounts and fee override as item rewards. */
   private getCardRerollCost(locked = this.lockCardTiers): number {
-    if (Overrides.WAIVE_ROLL_FEE_OVERRIDE) return 0;
+    if (Overrides.WAIVE_ROLL_FEE_OVERRIDE) {
+      return 0;
+    }
     const waveFactor = Math.max(1, Math.ceil(globalScene.currentBattle.waveIndex / 10));
-    const baseCost = Math.min(Number.MAX_SAFE_INTEGER, waveFactor * (locked && this.hasCardRecord() ? this.getLockedRerollBase() : 250) * 2 ** this.rerollCount);
+    const baseCost = Math.min(
+      Number.MAX_SAFE_INTEGER,
+      waveFactor * (locked && this.hasCardRecord() ? this.getLockedRerollBase() : 250) * 2 ** this.rerollCount,
+    );
     const holder = new NumberHolder(baseCost);
     globalScene.applyModifier(HealShopCostModifier, true, holder);
     const difficulty = globalScene.gameMode.difficulty;
@@ -142,7 +164,50 @@ export class SelectTrainerCardPhase extends BattlePhase {
     this.rerollCount = 0;
     this.lockCardTiers = false;
 
-    const availableCards = [...allTrainerCards];
+    if (!trainerStrategyManager.isEnabled()) {
+      this.end();
+      return;
+    }
+    const strategies = trainerStrategyManager.getPendingStrategies();
+    if (strategies.length > 0) {
+      const current = trainerStrategyManager.currentId;
+      globalScene.ui.setMode(UiMode.OPTION_SELECT, {
+        noCancel: true,
+        fixedDetails: true,
+        options: strategies.map(strategy => ({
+          label:
+            strategy.name
+            + (strategy.id === current
+              ? i18next.t("trainerCard:ui.retainStrategy", {
+                  defaultValue: " (유지 +{{rp}}RP)",
+                  rp: TRAINER_DEVELOPMENT.retainStrategyRp,
+                })
+              : ""),
+          keepOpen: true,
+          detail: { title: strategy.name, description: strategy.description },
+          handler: () => {
+            if (this.resolving || !trainerStrategyManager.selectStrategy(strategy.id)) {
+              return false;
+            }
+            this.resolving = true;
+            trainerCardManager.syncSlotsWithStrategy();
+            if (strategy.id === current) {
+              globalScene.gameData.addRoguePoints(TRAINER_DEVELOPMENT.retainStrategyRp);
+              globalScene.updateroguePointText();
+            }
+            void this.finishDevelopment();
+            return true;
+          },
+        })),
+      });
+      return;
+    }
+    const ownedCount = trainerCardManager.exportSaveData().owned.length;
+    if (!trainerStrategyManager.canResearchCard(ownedCount, allTrainerCards.length)) {
+      this.end();
+      return;
+    }
+    const availableCards = allTrainerCards.filter(card => !trainerCardManager.has(card.id));
 
     console.log("[TRAINER_CARD_DEBUG]", {
       registeredCards: allTrainerCards.length,
@@ -174,7 +239,7 @@ export class SelectTrainerCardPhase extends BattlePhase {
         tiersLocked: !!fixedTiers,
         rerollCost: this.getCardRerollCost(),
         markLuck,
-        upgradeChancePerStep: `${(100 * 4 / getCardUpgradeOdds(markLuck)).toFixed(3)}%`,
+        upgradeChancePerStep: `${((100 * 4) / getCardUpgradeOdds(markLuck)).toFixed(3)}%`,
         choices: rolls.map(roll => ({
           id: roll.card.id,
           baseTier: ModifierTier[roll.baseTier],
@@ -194,8 +259,8 @@ export class SelectTrainerCardPhase extends BattlePhase {
     globalScene.ui.setMode(UiMode.TRAINER_CARD, {
       screen: "reward",
       noCancel: true,
-      title: "트레이너 카드를 선택하세요",
-      descriptionTitle: "효과",
+      title: i18next.t("trainerCard:ui.researchComplete", { defaultValue: "카드 연구 완료! 한 장을 선택하세요" }),
+      descriptionTitle: i18next.t("trainerCard:ui.effects", { defaultValue: "효과" }),
       lockAvailable: this.hasCardRecord(),
       lockEnabled: this.lockCardTiers,
       onToggleLock: (locked: boolean) => {
@@ -217,23 +282,47 @@ export class SelectTrainerCardPhase extends BattlePhase {
         }
         globalScene.playSound("se/buy");
         this.rerollCount++;
-        console.log("[TRAINER_CARD_REROLL]", { paid: cost, nextCost: this.getCardRerollCost(), count: this.rerollCount });
+        console.log("[TRAINER_CARD_REROLL]", {
+          paid: cost,
+          nextCost: this.getCardRerollCost(),
+          count: this.rerollCount,
+        });
         return rollOptions(this.lockCardTiers);
       },
       onSelect: card => {
+        if (
+          this.resolving
+          || trainerCardManager.has(card.id)
+          || !trainerStrategyManager.canResearchCard(ownedCount, allTrainerCards.length)
+        ) {
+          return false;
+        }
         const granted = trainerCardManager.grant(card.id);
         if (!granted) {
           globalScene.ui.playError();
           return false;
         }
 
+        this.resolving = true;
+        trainerStrategyManager.consumeCardResearch(ownedCount, allTrainerCards.length);
         console.log("[TRAINER_CARD_GRANTED]", { card: card.id, category: card.category });
-        globalScene.ui.hideTooltip();
-        globalScene.ui.setMode(UiMode.MESSAGE);
-        void globalScene.gameData.saveAll(false, true);
-        this.end();
+        void this.finishDevelopment();
         return true;
       },
     });
+  }
+  private async finishDevelopment(): Promise<void> {
+    globalScene.ui.hideTooltip();
+    try {
+      await globalScene.ui.setMode(UiMode.MESSAGE);
+      const saved = await globalScene.gameData.saveAll(false, true);
+      if (!saved) {
+        console.warn("[TRAINER_DEVELOPMENT_SAVE_FAILED]");
+      }
+    } catch (error) {
+      console.error("[TRAINER_DEVELOPMENT_SAVE_FAILED]", error);
+    } finally {
+      this.end();
+    }
   }
 }

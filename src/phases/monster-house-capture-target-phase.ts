@@ -19,7 +19,7 @@ import type { EnemyPokemon } from "#field/pokemon";
  * - 몬스터소굴은 실제 적 전투 슬롯 1개를 사용한다.
  * - 기존 SwitchSummonPhase가 -1 인덱스일 때
  *   살아 있는 비활성 enemyParty 멤버 중 앞쪽 후보를 고르는 기존 흐름을 재사용한다.
- * - 우두머리는 졸개 선택 포획 대상에서 제외한다.
+ * - 잠긴 우두머리는 포획 대상에서 제외한다.
  */
 export class MonsterHouseCaptureTargetPhase extends Phase {
   public readonly phaseName = "MonsterHouseCaptureTargetPhase";
@@ -56,7 +56,7 @@ export class MonsterHouseCaptureTargetPhase extends Phase {
       return;
     }
 
-    if (target.isFainted()) {
+    if (target.isFainted() || monsterHouseManager.isEnemyProcessed(target.id)) {
       console.warn("[MONSTER_HOUSE_CAPTURE_TARGET_FAINTED]", {
         pokemonId: target.id,
         pokemon: target.name,
@@ -67,11 +67,10 @@ export class MonsterHouseCaptureTargetPhase extends Phase {
     }
 
     /*
-     * 졸개 선택 포획에서는 우두머리를 직접 지정할 수 없다.
-     * 우두머리는 졸개 전멸 후 실제 필드에 등장한 상태에서
-     * 기존 포획 흐름을 사용한다.
+     * 포획 할당량 충족 또는 기존 졸개 전멸 조건으로 해금된
+     * 우두머리는 일반 개체와 동일한 포획 흐름을 사용한다.
      */
-    if (monsterHouseManager.isBossPokemon(target)) {
+    if (monsterHouseManager.isLockedBoss(target)) {
       console.warn("[MONSTER_HOUSE_CAPTURE_TARGET_BOSS_BLOCKED]", {
         pokemonId: target.id,
         pokemon: target.name,
@@ -170,71 +169,63 @@ export class MonsterHouseCaptureTargetPhase extends Phase {
      * SwitchSummonPhase의 slotIndex === -1 자동 탐색을 사용하지 않는다.
      */
 
-    globalScene.phaseManager.unshiftNew(
-  "SwitchSummonPhase",
-  SwitchType.SWITCH,
-  0,
-  targetPartyIndex,
-  false,
-  false,
-);
+    globalScene.phaseManager.unshiftNew("SwitchSummonPhase", SwitchType.SWITCH, 0, targetPartyIndex, false, false);
 
-const waitForCaptureTarget = (attempt = 0): void => {
-  const captureTarget = monsterHouseManager
-    .getMembers()
-    .find(pokemon => pokemon?.id === this.pokemonId) as EnemyPokemon | undefined;
+    const captureBattle = globalScene.currentBattle;
+    const waitForCaptureTarget = (attempt = 0): void => {
+      if (
+        globalScene.currentBattle !== captureBattle
+        || !monsterHouseManager.isActive()
+        || monsterHouseManager.isCleared()
+        || monsterHouseManager.isEnemyProcessed(this.pokemonId)
+      ) {
+        return;
+      }
+      const captureTarget = monsterHouseManager.getMembers().find(pokemon => pokemon?.id === this.pokemonId) as
+        | EnemyPokemon
+        | undefined;
 
-  if (
-    captureTarget
-    && captureTarget.isOnField()
-    && captureTarget.isActive(true)
-    && !captureTarget.isFainted()
-  ) {
-    console.log("[MONSTER_HOUSE_CAPTURE_TARGET_READY]", {
-      pokemonId: captureTarget.id,
-      pokemon: captureTarget.getName?.() ?? captureTarget.name,
-      attempt,
+      if (captureTarget && captureTarget.isOnField() && captureTarget.isActive(true) && !captureTarget.isFainted()) {
+        console.log("[MONSTER_HOUSE_CAPTURE_TARGET_READY]", {
+          pokemonId: captureTarget.id,
+          pokemon: captureTarget.getName?.() ?? captureTarget.name,
+          attempt,
+        });
+
+        globalScene.phaseManager.unshiftNew("AttemptCapturePhase", 0, this.pokeballType, this.pokemonId);
+
+        return;
+      }
+
+      if (attempt >= 30) {
+        console.error("[MONSTER_HOUSE_CAPTURE_TARGET_READY_TIMEOUT]", {
+          pokemonId: this.pokemonId,
+          pokemon: captureTarget?.getName?.() ?? captureTarget?.name,
+          onField: captureTarget?.isOnField?.(),
+          active: captureTarget?.isActive?.(true),
+        });
+
+        return;
+      }
+
+      globalScene.time.delayedCall(100, () => {
+        waitForCaptureTarget(attempt + 1);
+      });
+    };
+
+    globalScene.time.delayedCall(100, () => {
+      waitForCaptureTarget();
     });
 
-    globalScene.phaseManager.unshiftNew(
-      "AttemptCapturePhase",
-      0,
-      this.pokeballType,
-      this.pokemonId,
-    );
-
-    return;
-  }
-
-  if (attempt >= 30) {
-    console.error("[MONSTER_HOUSE_CAPTURE_TARGET_READY_TIMEOUT]", {
-      pokemonId: this.pokemonId,
-      pokemon: captureTarget?.getName?.() ?? captureTarget?.name,
-      onField: captureTarget?.isOnField?.(),
-      active: captureTarget?.isActive?.(true),
+    console.log("[MONSTER_HOUSE_CAPTURE_TARGET_QUEUED]", {
+      pokemonId: target.id,
+      pokemon: target.name,
+      targetPartyIndex,
+      pokeballType: this.pokeballType,
+      previousActivePokemonId: activeEnemy?.id ?? null,
+      previousActivePokemon: activeEnemy?.name ?? null,
     });
 
-    return;
-  }
-
-  globalScene.time.delayedCall(100, () => {
-    waitForCaptureTarget(attempt + 1);
-  });
-};
-
-globalScene.time.delayedCall(100, () => {
-  waitForCaptureTarget();
-});
-
-console.log("[MONSTER_HOUSE_CAPTURE_TARGET_QUEUED]", {
-  pokemonId: target.id,
-  pokemon: target.name,
-  targetPartyIndex,
-  pokeballType: this.pokeballType,
-  previousActivePokemonId: activeEnemy?.id ?? null,
-  previousActivePokemon: activeEnemy?.name ?? null,
-});
-
-this.end();
+    this.end();
   }
 }

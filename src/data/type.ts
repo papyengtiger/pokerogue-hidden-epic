@@ -1,7 +1,7 @@
 import { globalScene } from "#app/global-scene";
 import { PokemonType } from "#enums/pokemon-type";
 
-export type TypeDamageMultiplier = 0 | 0.125 | 0.25 | 0.5 | 1 | 2 | 4 | 8;
+export type TypeDamageMultiplier = 0 | 0.03125 | 0.0625 | 0.125 | 0.25 | 0.5 | 1 | 2 | 4 | 8 | 16 | 32;
 
 function getHiddenEpicTypeDamageMultiplier(attackType: PokemonType, defType: PokemonType): TypeDamageMultiplier {
   if (attackType === PokemonType.UNKNOWN || defType === PokemonType.UNKNOWN) {
@@ -490,6 +490,8 @@ export function getTypeDamageMultiplierColor(
     switch (multiplier) {
       case 0:
         return "#929292";
+      case 0.03125:
+      case 0.0625:
       case 0.125:
         return "#FF5500";
       case 0.25:
@@ -502,6 +504,8 @@ export function getTypeDamageMultiplierColor(
         return highContrast ? "#2DB4FF" : "#4AA500";
       case 4:
         return highContrast ? "#00A4FF" : "#4BB400";
+      case 16:
+      case 32:
       case 8:
         return highContrast ? "#0093FF" : "#52C200";
     }
@@ -509,6 +513,8 @@ export function getTypeDamageMultiplierColor(
   switch (multiplier) {
     case 0:
       return "#B1B100";
+    case 0.03125:
+    case 0.0625:
     case 0.125:
       return "#2DB4FF";
     case 0.25:
@@ -521,6 +527,8 @@ export function getTypeDamageMultiplierColor(
       return "#FE8E00";
     case 4:
       return "#FF7400";
+    case 16:
+    case 32:
     case 8:
       return "#FF5500";
   }

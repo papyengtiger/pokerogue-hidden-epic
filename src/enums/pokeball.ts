@@ -37,4 +37,6 @@ export enum PokeballType {
   ORIGIN_BALL,
   MEGA_BALL,
   FEATHER_BALL,
+  HARD_BALL,
+  GS_BALL,
 }

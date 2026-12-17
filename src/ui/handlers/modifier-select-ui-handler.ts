@@ -3,18 +3,20 @@ import Overrides from "#app/overrides";
 import { handleTutorial, Tutorial } from "#app/tutorial";
 import { allMoves } from "#data/data-lists";
 import { getPokeballAtlasKey } from "#data/pokeball";
+import { isTrapShopBanned } from "#data/trap/trap-seal-state";
 import { Button } from "#enums/buttons";
 import type { PokeballType } from "#enums/pokeball";
 import { ShopCursorTarget } from "#enums/shop-cursor-target";
 import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
 import { HealShopCostModifier, LockModifierTiersModifier, PokemonHeldItemModifier } from "#modifiers/modifier";
-import type { ModifierTypeOption } from "#modifiers/modifier-type";
+import type { ModifierType, ModifierTypeOption } from "#modifiers/modifier-type";
 import { getPlayerShopModifierTypeOptionsForWave, TmModifierType } from "#modifiers/modifier-type";
 import type { ModifierSelectCallback } from "#phases/select-modifier-phase";
 import { AwaitableUiHandler } from "#ui/awaitable-ui-handler";
 import { MoveInfoOverlay } from "#ui/move-info-overlay";
 import { addTextObject, getModifierTierTextTint, getTextColor, getTextStyleOptions } from "#ui/text";
+import { addWindow } from "#ui/ui-theme";
 import { formatMoney, NumberHolder } from "#utils/common";
 import i18next from "i18next";
 import Phaser from "phaser";
@@ -35,7 +37,7 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
   private lockRarityButtonText: Phaser.GameObjects.Text;
   private moveInfoOverlay: MoveInfoOverlay;
   private moveInfoOverlayActive = false;
-  protected declare onActionInput: ModifierSelectCallback | null;
+  declare protected onActionInput: ModifierSelectCallback | null;
 
   private rowCursor = 0;
   private player: boolean;
@@ -57,6 +59,26 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
   private storeButtonContainer: Phaser.GameObjects.Container;
   private storeButtonWidth: number;
   private lastRewardCursor = 0;
+
+  /** Separate item label above the battle message window, not the dialogue speaker label. */
+  private selectedItemHeader: Phaser.GameObjects.Container;
+  private selectedItemHeaderBg: Phaser.GameObjects.NineSlice;
+  private selectedItemHeaderIcon: Phaser.GameObjects.Sprite;
+  private selectedItemHeaderText: Phaser.GameObjects.Text;
+  private selectedItemHeaderScaleX = 1;
+  private selectedItemHeaderScaleY = 1;
+  private hasSelectedItemHeader = false;
+
+  private syncSelectedItemHeader = (): void => {
+    const visible =
+      this.hasSelectedItemHeader
+      && this.active
+      && this.awaitingActionInput
+      && this.getUi().getMode() === UiMode.MODIFIER_SELECT;
+    if (this.selectedItemHeader.visible !== visible) {
+      this.selectedItemHeader.setVisible(visible);
+    }
+  };
 
   constructor() {
     super(UiMode.MODIFIER_SELECT);
@@ -176,6 +198,30 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
     continueButtonText.setName("text-continue-btn");
     this.continueButtonContainer.add(continueButtonText);
 
+    // Reuse the battle dialogue nameplate texture, matching the current window theme.
+    this.selectedItemHeader = globalScene.add
+      .container(12, -53)
+      .setName("modifier-selected-item-header")
+      .setVisible(false);
+    this.selectedItemHeaderBg = globalScene.textures.exists("namebox")
+      ? globalScene.add.nineslice(0, 0, "namebox", globalScene.windowType, 72, 16, 8, 8, 5, 5)
+      : addWindow(0, 0, 72, 16);
+    this.selectedItemHeaderBg.setOrigin(0, 0);
+    this.selectedItemHeaderIcon = globalScene.add.sprite(15, 8, "items").setVisible(false);
+    this.selectedItemHeaderText = addTextObject(26, 8, "", TextStyle.MESSAGE, { maxLines: 1 }).setOrigin(0, 0.5);
+    this.selectedItemHeaderScaleX = this.selectedItemHeaderText.scaleX;
+    this.selectedItemHeaderScaleY = this.selectedItemHeaderText.scaleY;
+    this.selectedItemHeader.add([this.selectedItemHeaderBg, this.selectedItemHeaderIcon, this.selectedItemHeaderText]);
+    ui.add(this.selectedItemHeader);
+
+    // setModeWithoutClear / revertMode can leave this handler active behind other menus.
+    // Follow the actual UI mode rather than leaving an item title on another screen.
+    const events = globalScene.events;
+    events.on(Phaser.Scenes.Events.UPDATE, this.syncSelectedItemHeader);
+    this.selectedItemHeader.once("destroy", () => {
+      events.off(Phaser.Scenes.Events.UPDATE, this.syncSelectedItemHeader);
+    });
+
     // prepare move overlay
     this.moveInfoOverlay = new MoveInfoOverlay({
       delayVisibility: true,
@@ -190,6 +236,42 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
     globalScene.addInfoToggle(this.moveInfoOverlay);
   }
 
+  private hideSelectedItemHeader(): void {
+    this.hasSelectedItemHeader = false;
+    this.selectedItemHeader.setVisible(false);
+  }
+
+  private updateSelectedItemHeader(type?: ModifierType): void {
+    if (!type) {
+      this.hideSelectedItemHeader();
+      return;
+    }
+
+    const hasIcon = !!type.iconImage && globalScene.textures.get("items").has(type.iconImage);
+    this.selectedItemHeaderIcon.setVisible(hasIcon);
+    if (hasIcon) {
+      this.selectedItemHeaderIcon.setTexture("items", type.iconImage).setDisplaySize(16, 16);
+    }
+
+    const left = hasIcon ? 26 : 8;
+    const maxWidth = globalScene.scaledCanvas.width - 24;
+    const text = this.selectedItemHeaderText;
+    text.setPosition(left, 8).setScale(this.selectedItemHeaderScaleX, this.selectedItemHeaderScaleY);
+    text.setText(type.getSafeName().replace(/\s*\n\s*/g, " "));
+    const availableWidth = Math.max(1, maxWidth - left - 9);
+    if (text.displayWidth > availableWidth) {
+      const factor = availableWidth / text.displayWidth;
+      text.setScale(this.selectedItemHeaderScaleX * factor, this.selectedItemHeaderScaleY * factor);
+    }
+    this.selectedItemHeaderBg.width = Math.min(maxWidth, Math.max(48, Math.ceil(left + text.displayWidth + 9)));
+    this.hasSelectedItemHeader = true;
+    // Keep the label above the message window, but below the existing move details overlay.
+    const ui = this.getUi();
+    ui.bringToTop(this.selectedItemHeader);
+    ui.bringToTop(this.moveInfoOverlay);
+    this.syncSelectedItemHeader();
+  }
+
   show(args: any[]): boolean {
     globalScene.disableMenu = false;
 
@@ -197,6 +279,13 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
       if (args.length >= 3) {
         this.awaitingActionInput = true;
         this.onActionInput = args[2];
+        const row =
+          this.rowCursor === 1
+            ? this.options
+            : this.rowCursor > 1
+              ? this.shopOptionsRows.at(-(this.rowCursor - 1))
+              : undefined;
+        this.updateSelectedItemHeader(row?.[this.cursor]?.modifierTypeOption.type);
       }
       this.moveInfoOverlay.active = this.moveInfoOverlayActive;
       return false;
@@ -207,6 +296,7 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
     }
 
     super.show(args);
+    this.hideSelectedItemHeader();
 
     this.getUi().clearText();
 
@@ -245,7 +335,7 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
     this.updateRerollCostText();
 
     const typeOptions = args[1] as ModifierTypeOption[];
-    const hasShop = globalScene.gameMode.getShopStatus();
+    const hasShop = globalScene.gameMode.getShopStatus() && !isTrapShopBanned();
     const baseShopCost = new NumberHolder(globalScene.getWaveMoneyAmount(1));
     globalScene.applyModifier(HealShopCostModifier, true, baseShopCost);
     const shopTypeOptions = hasShop
@@ -432,6 +522,7 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
 
             this.awaitingActionInput = true;
             this.onActionInput = args[2];
+            this.syncSelectedItemHeader();
           });
         });
       });
@@ -457,6 +548,7 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
         const originalOnActionInput = this.onActionInput;
         this.awaitingActionInput = false;
         this.onActionInput = null;
+        this.syncSelectedItemHeader();
         if (originalOnActionInput(this.rowCursor, this.cursor)) {
           this.moveInfoOverlayActive = this.moveInfoOverlay.active;
           this.moveInfoOverlay.setVisible(false);
@@ -473,6 +565,8 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
           const originalOnActionInput = this.onActionInput;
           this.awaitingActionInput = false;
           this.onActionInput = null;
+          // The skip confirmation is not an item description.
+          this.hideSelectedItemHeader();
 
           const result = originalOnActionInput(-1, -1);
 
@@ -571,6 +665,7 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
       }
     }
 
+    this.syncSelectedItemHeader();
     if (success) {
       ui.playSelect();
     }
@@ -597,6 +692,7 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
 
     // the modifier selection has been updated, always hide the overlay
     this.moveInfoOverlay.clear();
+    this.hideSelectedItemHeader();
     if (this.rowCursor) {
       if (this.rowCursor === 1 && options.length === 0) {
         // Continue button when no shop items
@@ -628,8 +724,11 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
         );
       }
 
-      const type = options[this.cursor].modifierTypeOption.type;
-      type && ui.showText(type.getDescription());
+      const type = options[this.cursor]?.modifierTypeOption.type;
+      if (type) {
+        ui.showText(type.getDescription());
+        this.updateSelectedItemHeader(type);
+      }
       if (type instanceof TmModifierType) {
         // prepare the move overlay to be shown with the toggle
         this.moveInfoOverlay.show(allMoves[type.moveId]);
@@ -761,6 +860,7 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
 
   clear() {
     super.clear();
+    this.hideSelectedItemHeader();
 
     this.moveInfoOverlay.clear();
     this.moveInfoOverlayActive = false;

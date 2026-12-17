@@ -1,8 +1,7 @@
+import { dexAbilityId, dexEggMoves, dexPassiveId, isDexEditorInputBlocked, openDexEditor } from "#app/dex-candy-editor";
 import { globalScene } from "#app/global-scene";
-import { dexAbilityId, dexEggMoves, dexPassiveId, openDexEditor, isDexEditorInputBlocked } from "#app/dex-candy-editor";
 import { getStarterColors } from "#app/global-vars/starter-colors";
 import Overrides from "#app/overrides";
-import { speciesEggMoves } from "#balance/egg-moves";
 import { starterPassiveAbilities } from "#balance/passives";
 import type { SpeciesFormEvolution } from "#balance/pokemon-evolutions";
 import { pokemonEvolutions, pokemonPrevolutions, pokemonStarters } from "#balance/pokemon-evolutions";
@@ -18,6 +17,11 @@ import { speciesTmMoves } from "#balance/tms";
 import { allAbilities, allMoves, allSpecies, catchableSpecies } from "#data/data-lists";
 import { Egg, getEggTierForSpecies } from "#data/egg";
 import { GrowthRate, getGrowthRateColor } from "#data/exp";
+import {
+  SpeciesFormChangeAbilityTrigger,
+  SpeciesFormChangeLapseTeraTrigger,
+  SpeciesFormChangeTeraTrigger,
+} from "#data/form-change-triggers";
 import { Gender, getGenderColor, getGenderSymbol } from "#data/gender";
 import { getNatureName } from "#data/nature";
 import type { SpeciesFormChange } from "#data/pokemon-forms";
@@ -252,7 +256,7 @@ export class PokedexPageUiHandler extends MessageUiHandler {
   private ability2: AbilityId | undefined;
   private abilityHidden: AbilityId | undefined;
   private passives: AbilityId[] = [];
-private hasPassives: boolean[] = [];
+  private hasPassives: boolean[] = [];
   private hasAbilities: number[];
   private biomes: readonly BiomeTierTod[];
   private preBiomes: readonly BiomeTierTod[];
@@ -854,14 +858,29 @@ private hasPassives: boolean[] = [];
 
     this.eggMoves = dexEggMoves(globalScene, this.starterId) as MoveId[];
     this.hasEggMoves = Array.from(
-  { length: this.eggMoves.length },
-  (_, em) =>
-    (globalScene.gameData.starterData[this.starterId].eggMoves & (1 << em)) !== 0,
-);
+      { length: this.eggMoves.length },
+      (_, em) => (globalScene.gameData.starterData[this.starterId].eggMoves & (1 << em)) !== 0,
+    );
 
-    this.ability1 = dexAbilityId(globalScene, this.starterId, species.speciesId, formIndex, 0, this.ability1) as AbilityId;
-    this.ability2 = dexAbilityId(globalScene, this.starterId, species.speciesId, formIndex, 1, this.ability2) as AbilityId | undefined;
-    this.abilityHidden = dexAbilityId(globalScene, this.starterId, species.speciesId, formIndex, 2, this.abilityHidden) as AbilityId | undefined;
+    this.ability1 = dexAbilityId(
+      globalScene,
+      this.starterId,
+      species.speciesId,
+      formIndex,
+      0,
+      this.ability1,
+    ) as AbilityId;
+    this.ability2 = dexAbilityId(globalScene, this.starterId, species.speciesId, formIndex, 1, this.ability2) as
+      | AbilityId
+      | undefined;
+    this.abilityHidden = dexAbilityId(
+      globalScene,
+      this.starterId,
+      species.speciesId,
+      formIndex,
+      2,
+      this.abilityHidden,
+    ) as AbilityId | undefined;
 
     this.tmMoves =
       speciesTmMoves[species.speciesId]
@@ -870,30 +889,25 @@ private hasPassives: boolean[] = [];
         .sort((a, b) => (allMoves[a].name > allMoves[b].name ? 1 : -1)) ?? [];
 
     const passiveId = starterPassiveAbilities.hasOwnProperty(species.speciesId)
-  ? species.speciesId
-  : starterPassiveAbilities.hasOwnProperty(this.starterId)
-    ? this.starterId
-    : pokemonPrevolutions[this.starterId];
+      ? species.speciesId
+      : starterPassiveAbilities.hasOwnProperty(this.starterId)
+        ? this.starterId
+        : pokemonPrevolutions[this.starterId];
 
-const passiveData = starterPassiveAbilities[passiveId];
+    const passiveData = starterPassiveAbilities[passiveId];
 
-const formPassives =
-  passiveData?.[formIndex]
-  ?? passiveData?.[0]
-  ?? [];
+    const formPassives = passiveData?.[formIndex] ?? passiveData?.[0] ?? [];
 
-this.passives = (Array.isArray(formPassives) ? formPassives : [formPassives]).map(
-  (id, i) => dexPassiveId(globalScene, this.starterId, species.speciesId, formIndex, i, id) as AbilityId,
-);
+    this.passives = (Array.isArray(formPassives) ? formPassives : [formPassives]).map(
+      (id, i) => dexPassiveId(globalScene, this.starterId, species.speciesId, formIndex, i, id) as AbilityId,
+    );
 
-const starterData = globalScene.gameData.starterData[this.starterId];
-const abilityAttr = starterData.abilityAttr;
+    const starterData = globalScene.gameData.starterData[this.starterId];
+    const abilityAttr = starterData.abilityAttr;
 
-const passiveUnlocks = starterData.passiveUnlocks ?? 0;
+    const passiveUnlocks = starterData.passiveUnlocks ?? 0;
 
-this.hasPassives = this.passives.map(
-  (_, index) => !!(passiveUnlocks & (1 << index)),
-);
+    this.hasPassives = this.passives.map((_, index) => !!(passiveUnlocks & (1 << index)));
 
     const hasAbility1 = abilityAttr & AbilityAttr.ABILITY_1;
     const hasAbility2 = abilityAttr & AbilityAttr.ABILITY_2;
@@ -913,7 +927,16 @@ this.hasPassives = this.passives.map(
     const allFormChanges = pokemonFormChanges.hasOwnProperty(species.speciesId)
       ? pokemonFormChanges[species.speciesId]
       : [];
-    this.battleForms = allFormChanges.filter(f => f.preFormKey === this.species.forms[this.formIndex].formKey);
+    // A trigger may have no description (e.g. Tera Shift and Terastallization).
+    // Keep existing described entries and include obtainable battle forms even without one.
+    this.battleForms = allFormChanges.filter(change => {
+      const target = species.forms.find(form => form.formKey === change.formKey);
+      return (
+        change.preFormKey === formKey
+        && !!target
+        && (!target.isUnobtainable || !!change.trigger?.description || globalScene.dexForDevs)
+      );
+    });
 
     const preSpecies = pokemonPrevolutions.hasOwnProperty(this.species.speciesId)
       ? allSpecies.find(sp => sp.speciesId === pokemonPrevolutions[this.species.speciesId])
@@ -935,6 +958,30 @@ this.hasPassives = this.passives.map(
     }
 
     this.availableVariants = species.getFullUnlocksData() & DexAttr.VARIANT_3 ? 3 : 1;
+  }
+
+  /** Missing trigger descriptions must not hide a valid form-change destination. */
+  private getBattleFormConditionText(change: SpeciesFormChange): string {
+    const description = change.trigger?.description;
+    if (typeof description === "string" && description.trim()) {
+      return description;
+    }
+    const ko = (i18next.resolvedLanguage ?? "en").startsWith("ko");
+    if (change.findTrigger(SpeciesFormChangeTeraTrigger)) {
+      return ko ? "테라스탈하면 이 폼으로 변합니다." : "Changes to this form when Terastallized.";
+    }
+    if (change.findTrigger(SpeciesFormChangeLapseTeraTrigger)) {
+      return ko ? "테라스탈이 해제되면 이 폼으로 돌아갑니다." : "Returns to this form when Terastallization ends.";
+    }
+    if (change.findTrigger(SpeciesFormChangeAbilityTrigger)) {
+      if (change.speciesId === SpeciesId.TERAPAGOS && change.formKey === "terastal") {
+        return ko
+          ? "특성 테라체인지가 발동하면 테라스탈폼이 됩니다."
+          : "Changes to Terastal Form when Tera Shift activates.";
+      }
+      return ko ? "특성의 폼체인지 조건을 충족하면 변합니다." : "Changes form when its Ability's conditions are met.";
+    }
+    return ko ? "해당 폼체인지 조건을 충족하면 변합니다." : "Changes form when its form-change conditions are met.";
   }
 
   // Function to ensure that forms appear in the appropriate biome and tod
@@ -1040,6 +1087,18 @@ this.hasPassives = this.passives.map(
     return isFormCaught;
   }
 
+  /** The Pokédex can browse collected battle forms without unlocking them as starters. */
+  private getBrowsableFormIndices(species: PokemonSpecies): number[] {
+    return species.forms
+      .map((form, index) => ({ form, index }))
+      .filter(
+        ({ form, index }) =>
+          globalScene.dexForDevs
+          || (!form.isUnobtainable && (form.isStarterSelectable || this.isFormCaught(species, index))),
+      )
+      .map(({ index }) => index);
+  }
+
   isSeen(): boolean {
     if (this.speciesStarterDexEntry?.seenAttr) {
       return true;
@@ -1111,37 +1170,22 @@ this.hasPassives = this.passives.map(
       starterAttributes.female = false;
     }
 
-    const starterData =
-  globalScene.gameData.starterData[this.starterId];
+    const starterData = globalScene.gameData.starterData[this.starterId];
 
-const passiveUnlocks =
-  starterData?.passiveUnlocks ?? 0;
+    const passiveUnlocks = starterData?.passiveUnlocks ?? 0;
 
-if (starterAttributes.passive === undefined) {
-  starterAttributes.passive =
-    starterData?.passiveIndex ?? 0;
-}
+    if (starterAttributes.passive === undefined) {
+      starterAttributes.passive = starterData?.passiveIndex ?? 0;
+    }
 
-const passiveIndex =
-  starterAttributes.passive ?? 0;
+    const passiveIndex = starterAttributes.passive ?? 0;
 
-if (
-  passiveIndex < 0
-  || passiveIndex >= 4
-  || !(passiveUnlocks & (1 << passiveIndex))
-) {
-  // 해금된 패시브 중 첫 번째 것으로 보정
-  const firstUnlocked =
-    this.passives.findIndex(
-      (_, index) =>
-        !!(passiveUnlocks & (1 << index)),
-    );
+    if (passiveIndex < 0 || passiveIndex >= 4 || !(passiveUnlocks & (1 << passiveIndex))) {
+      // 해금된 패시브 중 첫 번째 것으로 보정
+      const firstUnlocked = this.passives.findIndex((_, index) => !!(passiveUnlocks & (1 << index)));
 
-  starterAttributes.passive =
-    firstUnlocked >= 0
-      ? firstUnlocked
-      : 0;
-}
+      starterAttributes.passive = firstUnlocked >= 0 ? firstUnlocked : 0;
+    }
 
     return starterAttributes;
   }
@@ -1263,16 +1307,15 @@ if (
         this.toggleStatsMode(false);
         success = true;
       } else if (this.previousSpecies.length > 0) {
-        this.blockInput = true;
-        ui.setModeWithoutClear(UiMode.OPTION_SELECT).then(() => {
-          const species = this.previousSpecies.pop();
-          const starterAttributes = this.previousStarterAttributes.pop();
-          this.moveInfoOverlay.clear();
-          this.clearText();
-          ui.setModeForceTransition(UiMode.POKEDEX_PAGE, species, starterAttributes);
-          success = true;
-        });
-        this.blockInput = false;
+        // Go back within the dex, without touching the party/dex overlay chain.
+        const species = this.previousSpecies.pop()!;
+        const starterAttributes = this.previousStarterAttributes.pop();
+        const filteredIndices = this.filteredIndices;
+        this.moveInfoOverlay.clear();
+        this.clearText();
+        this.clear();
+        this.show([species, starterAttributes, filteredIndices]);
+        success = true;
       } else {
         ui.revertMode().then(() => {
           if (this.exitCallback instanceof Function) {
@@ -1369,75 +1412,79 @@ if (
             break;
 
           case MenuOptions.EGG_MOVES:
-  if (!isSeen) {
-    error = true;
-  } else {
-    this.blockInput = true;
+            if (!isSeen) {
+              error = true;
+            } else {
+              this.blockInput = true;
 
-    ui.setMode(UiMode.POKEDEX_PAGE, "refresh").then(() => {
-      if (this.eggMoves.length === 0) {
-        ui.showText(i18next.t("pokedexUiHandler:noEggMoves"));
-        this.blockInput = false;
-        return true;
-      }
+              ui.setMode(UiMode.POKEDEX_PAGE, "refresh").then(() => {
+                if (this.eggMoves.length === 0) {
+                  ui.showText(i18next.t("pokedexUiHandler:noEggMoves"));
+                  this.blockInput = false;
+                  return true;
+                }
 
-      ui.showText(i18next.t("pokedexUiHandler:showEggMoves"), null, () => {
-        if (this.hasEggMoves[0]) {
-          this.moveInfoOverlay.show(allMoves[this.eggMoves[0]]);
-        } else {
-          this.moveInfoOverlay.clear();
-        }
-
-        ui.setModeWithoutClear(UiMode.OPTION_SELECT, {
-          options: this.eggMoves
-            .map((m, i) => {
-              const option: OptionSelectItem = {
-                label: this.hasEggMoves[i] ? allMoves[m].name : "???",
-                style: this.hasEggMoves[i]
-                  ? TextStyle.SETTINGS_VALUE
-                  : TextStyle.SHADOW_TEXT,
-                handler: () => false,
-                onHover: () => {
-                  if (this.hasEggMoves[i]) {
-                    this.moveInfoOverlay.show(allMoves[m]);
+                ui.showText(i18next.t("pokedexUiHandler:showEggMoves"), null, () => {
+                  if (this.hasEggMoves[0]) {
+                    this.moveInfoOverlay.show(allMoves[this.eggMoves[0]]);
                   } else {
                     this.moveInfoOverlay.clear();
                   }
-                },
-              };
 
-              return option;
-            })
-            .concat(this.eggMoves.flatMap((_, slot): OptionSelectItem[] =>
-              this.hasEggMoves[slot] && this.canUseCandies ? [{
-                label: `알기술 ${slot + 1} 변경 (사탕)`,
-                handler: () => openDexEditor(globalScene, this, "egg", slot),
-              }] : [],
-            ))
-            .concat({
-              label: i18next.t("menu:cancel"),
-              handler: () => {
-                this.moveInfoOverlay.clear();
-                this.clearText();
-                ui.setMode(UiMode.POKEDEX_PAGE, "refresh");
-                return true;
-              },
-              onHover: () => {
-                this.moveInfoOverlay.clear();
-              },
-            }),
-          supportHover: true,
-          maxOptions: 8,
-          yOffset: 19,
-        });
+                  ui.setModeWithoutClear(UiMode.OPTION_SELECT, {
+                    options: this.eggMoves
+                      .map((m, i) => {
+                        const option: OptionSelectItem = {
+                          label: this.hasEggMoves[i] ? allMoves[m].name : "???",
+                          style: this.hasEggMoves[i] ? TextStyle.SETTINGS_VALUE : TextStyle.SHADOW_TEXT,
+                          handler: () => false,
+                          onHover: () => {
+                            if (this.hasEggMoves[i]) {
+                              this.moveInfoOverlay.show(allMoves[m]);
+                            } else {
+                              this.moveInfoOverlay.clear();
+                            }
+                          },
+                        };
 
-        this.blockInput = false;
-      });
-    });
+                        return option;
+                      })
+                      .concat(
+                        this.eggMoves.flatMap((_, slot): OptionSelectItem[] =>
+                          this.hasEggMoves[slot] && this.canUseCandies
+                            ? [
+                                {
+                                  label: `알기술 ${slot + 1} 변경 (사탕)`,
+                                  handler: () => openDexEditor(globalScene, this, "egg", slot),
+                                },
+                              ]
+                            : [],
+                        ),
+                      )
+                      .concat({
+                        label: i18next.t("menu:cancel"),
+                        handler: () => {
+                          this.moveInfoOverlay.clear();
+                          this.clearText();
+                          ui.setMode(UiMode.POKEDEX_PAGE, "refresh");
+                          return true;
+                        },
+                        onHover: () => {
+                          this.moveInfoOverlay.clear();
+                        },
+                      }),
+                    supportHover: true,
+                    maxOptions: 8,
+                    yOffset: 19,
+                  });
 
-    success = true;
-  }
-  break;
+                  this.blockInput = false;
+                });
+              });
+
+              success = true;
+            }
+            break;
 
           case MenuOptions.TM_MOVES:
             if (!isSeen) {
@@ -1538,74 +1585,66 @@ if (
                   }
 
                   if (this.passives.length > 0) {
-  options.push({
-    label: i18next.t("pokedexUiHandler:passive"),
-    skip: true,
-    style: TextStyle.MONEY_WINDOW,
-    handler: () => false,
-    onHover: () => this.infoOverlay.clear(),
-  });
+                    options.push({
+                      label: i18next.t("pokedexUiHandler:passive"),
+                      skip: true,
+                      style: TextStyle.MONEY_WINDOW,
+                      handler: () => false,
+                      onHover: () => this.infoOverlay.clear(),
+                    });
 
-  for (let i = 0; i < this.passives.length; i++) {
-    const passiveId = this.passives[i];
-    const passiveAbility = allAbilities[passiveId];
-    const unlocked = this.hasPassives[i];
+                    for (let i = 0; i < this.passives.length; i++) {
+                      const passiveId = this.passives[i];
+                      const passiveAbility = allAbilities[passiveId];
+                      const unlocked = this.hasPassives[i];
 
-    const selectedPassiveIndex =
-      starterAttributes.passive
-      ?? starterData.passiveIndex
-      ?? 0;
+                      const selectedPassiveIndex = starterAttributes.passive ?? starterData.passiveIndex ?? 0;
 
-    options.push({
-      label: unlocked
-        ? `${selectedPassiveIndex === i ? "● " : ""}${passiveAbility.name}`
-        : "???",
+                      options.push({
+                        label: unlocked ? `${selectedPassiveIndex === i ? "● " : ""}${passiveAbility.name}` : "???",
 
-      style: unlocked
-        ? TextStyle.SETTINGS_VALUE
-        : TextStyle.SHADOW_TEXT,
+                        style: unlocked ? TextStyle.SETTINGS_VALUE : TextStyle.SHADOW_TEXT,
 
-      handler: () => {
-        if (!unlocked) {
-          return false;
-        }
+                        handler: () => {
+                          if (!unlocked) {
+                            return false;
+                          }
 
-        // 현재 선택 패시브 변경
-        starterData.passiveIndex = i;
-        starterAttributes.passive = i;
-        this.savedStarterAttributes.passive = i;
+                          // 현재 선택 패시브 변경
+                          starterData.passiveIndex = i;
+                          starterAttributes.passive = i;
+                          this.savedStarterAttributes.passive = i;
 
-        // 기존 패시브 활성 플래그 유지
-        starterData.passiveAttr |=
-          PassiveAttr.UNLOCKED | PassiveAttr.ENABLED;
+                          // 기존 패시브 활성 플래그 유지
+                          starterData.passiveAttr |= PassiveAttr.UNLOCKED | PassiveAttr.ENABLED;
 
-        globalScene.gameData.saveSystem().then(success => {
-          if (!success) {
-            return globalScene.reset(true);
-          }
-        });
+                          globalScene.gameData.saveSystem().then(success => {
+                            if (!success) {
+                              return globalScene.reset(true);
+                            }
+                          });
 
-        globalScene.playSound("se/select");
+                          globalScene.playSound("se/select");
 
-        this.starterSetup();
-        this.setSpeciesDetails(this.species);
+                          this.starterSetup();
+                          this.setSpeciesDetails(this.species);
 
-        this.infoOverlay.clear();
-        ui.setMode(UiMode.POKEDEX_PAGE, "refresh");
+                          this.infoOverlay.clear();
+                          ui.setMode(UiMode.POKEDEX_PAGE, "refresh");
 
-        return true;
-      },
+                          return true;
+                        },
 
-      onHover: () => {
-        if (unlocked) {
-          this.infoOverlay.show(passiveAbility.description);
-        } else {
-          this.infoOverlay.clear();
-        }
-      },
-    });
-  }
-}
+                        onHover: () => {
+                          if (unlocked) {
+                            this.infoOverlay.show(passiveAbility.description);
+                          } else {
+                            this.infoOverlay.clear();
+                          }
+                        },
+                      });
+                    }
+                  }
 
                   if (this.canUseCandies) {
                     for (const slot of [0, 1, 2]) {
@@ -1771,6 +1810,8 @@ if (
                         label: pre.preFormKey
                           ? (preSpecies ?? this.species).getFormNameToDisplay(preFormIndex, true)
                           : (preSpecies ?? this.species).getExpandedSpeciesName(),
+                        // This option changes the UI itself; do not pop the parent overlay.
+                        keepOpen: true,
                         handler: () => {
                           this.previousSpecies.push(this.species);
                           this.previousStarterAttributes.push({ ...this.savedStarterAttributes });
@@ -1789,7 +1830,12 @@ if (
                           this.savedStarterAttributes.form = newFormIndex;
                           this.moveInfoOverlay.clear();
                           this.clearText();
-                          ui.setMode(UiMode.POKEDEX_PAGE, newSpecies, this.savedStarterAttributes);
+                          ui.setMode(
+                            UiMode.POKEDEX_PAGE,
+                            newSpecies,
+                            this.savedStarterAttributes,
+                            this.filteredIndices,
+                          );
                           return true;
                         },
                         onHover: () => this.showText(conditionText),
@@ -1824,6 +1870,8 @@ if (
                           ? (evoSpecies ?? this.species).getFormNameToDisplay(newFormIndex, true)
                           : (evoSpecies ?? this.species).getExpandedSpeciesName(),
                         style: isCaughtEvo && isFormCaughtEvo ? TextStyle.WINDOW : TextStyle.SHADOW_TEXT,
+                        // This option changes the UI itself; do not pop the parent overlay.
+                        keepOpen: true,
                         handler: () => {
                           this.previousSpecies.push(this.species);
                           this.previousStarterAttributes.push({ ...this.savedStarterAttributes });
@@ -1831,7 +1879,12 @@ if (
                           this.savedStarterAttributes.form = newFormIndex;
                           this.moveInfoOverlay.clear();
                           this.clearText();
-                          ui.setMode(UiMode.POKEDEX_PAGE, evoSpecies, this.savedStarterAttributes);
+                          ui.setMode(
+                            UiMode.POKEDEX_PAGE,
+                            evoSpecies,
+                            this.savedStarterAttributes,
+                            this.filteredIndices,
+                          );
                           return true;
                         },
                         onHover: () => this.showText(conditionText),
@@ -1850,47 +1903,40 @@ if (
                       const matchingForm = this.species?.forms.find(form => form.formKey === bf.formKey);
                       const newFormIndex = matchingForm ? matchingForm.formIndex : 0;
 
-                      let conditionText = "";
-                      if (bf.trigger) {
-                        conditionText = bf.trigger.description;
-                      } else {
-                        conditionText = "";
-                      }
-                      let label: string = this.species.getFormNameToDisplay(newFormIndex);
-                      if (label === "") {
-                        label = this.species.name;
-                      }
+                      const conditionText = this.getBattleFormConditionText(bf);
+                      const label = this.species.getFormNameToDisplay(newFormIndex) || this.species.name;
                       const isFormCaught = this.isFormCaught(this.species, newFormIndex);
 
-                      if (conditionText) {
-                        options.push({
-                          label,
-                          style: isFormCaught ? TextStyle.WINDOW : TextStyle.SHADOW_TEXT,
-                          handler: () => {
-                            this.previousSpecies.push(this.species);
-                            this.previousStarterAttributes.push({ ...this.savedStarterAttributes });
-                            const newSpecies = this.species;
-                            const newFormIndex = this.species.forms.find(f => f.formKey === bf.formKey)?.formIndex;
-                            this.starterAttributes.form = newFormIndex;
-                            this.savedStarterAttributes.form = newFormIndex;
-                            this.moveInfoOverlay.clear();
-                            this.clearText();
-                            ui.setMode(
-                              UiMode.POKEDEX_PAGE,
-                              newSpecies,
-                              this.savedStarterAttributes,
-                              this.filteredIndices,
-                            );
-                            return true;
-                          },
-                          onHover: () => this.showText(conditionText),
-                        });
-                      }
+                      options.push({
+                        label,
+                        style: isFormCaught ? TextStyle.WINDOW : TextStyle.SHADOW_TEXT,
+                        // This option changes the UI itself; do not pop the parent overlay.
+                        keepOpen: true,
+                        handler: () => {
+                          this.previousSpecies.push(this.species);
+                          this.previousStarterAttributes.push({ ...this.savedStarterAttributes });
+                          const newSpecies = this.species;
+                          this.starterAttributes.form = newFormIndex;
+                          this.savedStarterAttributes.form = newFormIndex;
+                          this.moveInfoOverlay.clear();
+                          this.clearText();
+                          ui.setMode(
+                            UiMode.POKEDEX_PAGE,
+                            newSpecies,
+                            this.savedStarterAttributes,
+                            this.filteredIndices,
+                          );
+                          return true;
+                        },
+                        onHover: () => this.showText(conditionText),
+                      });
                     });
                   }
 
                   options.push({
                     label: i18next.t("menu:cancel"),
+                    // This option changes the UI itself; do not pop the parent overlay.
+                    keepOpen: true,
                     handler: () => {
                       this.moveInfoOverlay.clear();
                       this.clearText();
@@ -2028,15 +2074,12 @@ if (
             break;
           case Button.CYCLE_FORM:
             if (this.canCycleForm) {
-              const formCount = this.species.forms.length;
-              let newFormIndex = this.formIndex;
-              do {
-                newFormIndex = (newFormIndex + 1) % formCount;
-                if (this.species.forms[newFormIndex].isStarterSelectable || globalScene.dexForDevs) {
-                  // TODO: are those bangs correct?
-                  break;
-                }
-              } while (newFormIndex !== props.formIndex || this.species.forms[newFormIndex].isUnobtainable);
+              const forms = this.getBrowsableFormIndices(this.species);
+              // A bounded search also works when the currently displayed form is not in the list.
+              const newFormIndex = forms.find(index => index > this.formIndex) ?? forms[0];
+              if (newFormIndex === undefined || newFormIndex === this.formIndex) {
+                break;
+              }
               starterAttributes.form = newFormIndex; // store the selected form
               this.savedStarterAttributes.form = starterAttributes.form;
               this.formIndex = newFormIndex;
@@ -2052,7 +2095,9 @@ if (
                 formIndex: newFormIndex,
                 female: newFemale,
               });
-              success = this.setCursor(this.cursor);
+              this.setCursor(this.cursor);
+              this.updateInstructions();
+              success = true;
             }
             break;
           case Button.CYCLE_GENDER:
@@ -2093,84 +2138,70 @@ if (
               const options: any[] = []; // TODO: add proper type
 
               const candyCount = starterData.candyCount;
-const passiveUnlocks = starterData.passiveUnlocks ?? 0;
+              const passiveUnlocks = starterData.passiveUnlocks ?? 0;
 
-for (let passiveIndex = 0; passiveIndex < this.passives.length; passiveIndex++) {
-  const passiveId = this.passives[passiveIndex];
-  const passiveAbility = allAbilities[passiveId];
+              for (let passiveIndex = 0; passiveIndex < this.passives.length; passiveIndex++) {
+                const passiveId = this.passives[passiveIndex];
+                const passiveAbility = allAbilities[passiveId];
 
-  const isUnlocked =
-    !!(passiveUnlocks & (1 << passiveIndex));
+                const isUnlocked = !!(passiveUnlocks & (1 << passiveIndex));
 
-  if (isUnlocked) {
-    continue;
-  }
+                if (isUnlocked) {
+                  continue;
+                }
 
-  const passiveCost =
-    getPassiveCandyCount(speciesStarterCosts[this.starterId]);
+                const passiveCost = getPassiveCandyCount(speciesStarterCosts[this.starterId]);
 
-  options.push({
-    label: `×${passiveCost} ${passiveAbility.name}`,
-    handler: () => {
-      if (
-        Overrides.FREE_CANDY_UPGRADE_OVERRIDE
-        || starterData.candyCount >= passiveCost
-      ) {
-        starterData.passiveUnlocks =
-          (starterData.passiveUnlocks ?? 0)
-          | (1 << passiveIndex);
+                options.push({
+                  label: `×${passiveCost} ${passiveAbility.name}`,
+                  handler: () => {
+                    if (Overrides.FREE_CANDY_UPGRADE_OVERRIDE || starterData.candyCount >= passiveCost) {
+                      starterData.passiveUnlocks = (starterData.passiveUnlocks ?? 0) | (1 << passiveIndex);
 
-        // 첫 패시브를 처음 해금했다면 자동 선택
-        if (
-          (starterData.passiveUnlocks & ~(1 << passiveIndex)) === 0
-        ) {
-          starterData.passiveIndex = passiveIndex;
+                      // 첫 패시브를 처음 해금했다면 자동 선택
+                      if ((starterData.passiveUnlocks & ~(1 << passiveIndex)) === 0) {
+                        starterData.passiveIndex = passiveIndex;
 
-          // 기존 시스템 호환
-          starterData.passiveAttr |=
-            PassiveAttr.UNLOCKED | PassiveAttr.ENABLED;
-        }
+                        // 기존 시스템 호환
+                        starterData.passiveAttr |= PassiveAttr.UNLOCKED | PassiveAttr.ENABLED;
+                      }
 
-        if (!Overrides.FREE_CANDY_UPGRADE_OVERRIDE) {
-          starterData.candyCount -= passiveCost;
-        }
+                      if (!Overrides.FREE_CANDY_UPGRADE_OVERRIDE) {
+                        starterData.candyCount -= passiveCost;
+                      }
 
-        this.pokemonCandyCountText.setText(
-          `×${starterData.candyCount}`,
-        );
+                      this.pokemonCandyCountText.setText(`×${starterData.candyCount}`);
 
-        globalScene.gameData.saveSystem().then(success => {
-          if (!success) {
-            return globalScene.reset(true);
-          }
-        });
+                      globalScene.gameData.saveSystem().then(success => {
+                        if (!success) {
+                          return globalScene.reset(true);
+                        }
+                      });
 
-        this.starterSetup();
-        this.setSpeciesDetails(this.species);
+                      this.starterSetup();
+                      this.setSpeciesDetails(this.species);
 
-        globalScene.playSound("se/buy");
-        ui.setMode(UiMode.POKEDEX_PAGE, "refresh");
+                      globalScene.playSound("se/buy");
+                      ui.setMode(UiMode.POKEDEX_PAGE, "refresh");
 
-        return true;
-      }
+                      return true;
+                    }
 
-      return false;
-    },
+                    return false;
+                  },
 
-    style:
-      Overrides.FREE_CANDY_UPGRADE_OVERRIDE
-      || starterData.candyCount >= passiveCost
-        ? TextStyle.WINDOW
-        : TextStyle.SHADOW_TEXT,
+                  style:
+                    Overrides.FREE_CANDY_UPGRADE_OVERRIDE || starterData.candyCount >= passiveCost
+                      ? TextStyle.WINDOW
+                      : TextStyle.SHADOW_TEXT,
 
-    item: "candy",
-    itemArgs:
-      Overrides.FREE_CANDY_UPGRADE_OVERRIDE
-      || starterData.candyCount >= passiveCost
-        ? getStarterColors[this.starterId]
-        : ["808080", "808080"],
-  });
-}
+                  item: "candy",
+                  itemArgs:
+                    Overrides.FREE_CANDY_UPGRADE_OVERRIDE || starterData.candyCount >= passiveCost
+                      ? getStarterColors[this.starterId]
+                      : ["808080", "808080"],
+                });
+              }
 
               // Reduce cost option
               const valueReduction = starterData.valueReduction;
@@ -2768,10 +2799,8 @@ for (let passiveIndex = 0; passiveIndex < this.passives.length; passiveIndex++) 
       const isFemaleCaught = !!(caughtAttr & DexAttr.FEMALE);
       this.canCycleGender = isMaleCaught && isFemaleCaught;
 
-      // If the dev option for the dex is selected, all forms can be cycled through
-      this.canCycleForm = globalScene.dexForDevs
-        ? species.forms.length > 1
-        : species.forms.filter(f => f.isStarterSelectable).filter(f => f).length > 1;
+      // Browsing collected forms in the Pokédex does not grant starter selection.
+      this.canCycleForm = this.getBrowsableFormIndices(species).length > 1;
 
       if (caughtAttr && species.malePercent !== null) {
         const gender = !female ? Gender.MALE : Gender.FEMALE;

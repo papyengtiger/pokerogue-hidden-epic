@@ -11,9 +11,9 @@ export const biomeLinks: BiomeLinks = {
   [BiomeId.GRASS]: [ BiomeId.TALL_GRASS, BiomeId.GREEN_MOUNTAIN, BiomeId.BAMBOO_FOREST ],
   [BiomeId.TALL_GRASS]: [ BiomeId.FOREST, BiomeId.CAVE, [ BiomeId.LOG_CAVE, 2 ] ],
   [BiomeId.SLUM]: [ BiomeId.CONSTRUCTION_SITE, BiomeId.SEWER, [ BiomeId.SWAMP, 2 ]],
-  [BiomeId.FOREST]: [ BiomeId.JUNGLE, BiomeId.MEADOW ],
+  [BiomeId.FOREST]: [ BiomeId.JUNGLE, BiomeId.MEADOW, BiomeId.SNOWY_FOREST ],
   [BiomeId.SEA]: [ BiomeId.SEABED, BiomeId.GLACIER, [ BiomeId.GHOST_SHIP, 3 ]],
-  [BiomeId.SWAMP]: [ BiomeId.GRAVEYARD, BiomeId.TALL_GRASS ],
+  [BiomeId.SWAMP]: [ BiomeId.GRAVEYARD, BiomeId.TALL_GRASS, BiomeId.BAMBOO_FOREST ],
   [BiomeId.BEACH]: [ BiomeId.SEA, [ BiomeId.ISLAND, 2 ]],
   [BiomeId.LAKE]: [ BiomeId.BEACH, BiomeId.SWAMP, BiomeId.CONSTRUCTION_SITE ],
   [BiomeId.SEABED]: [ BiomeId.CAVE, [ BiomeId.VOLCANO, 3 ]],
@@ -21,11 +21,11 @@ export const biomeLinks: BiomeLinks = {
   [BiomeId.BADLANDS]: [ BiomeId.DESERT, BiomeId.MOUNTAIN, BiomeId.CANYON ],
   [BiomeId.CAVE]: [ BiomeId.BADLANDS, BiomeId.LAKE, [ BiomeId.LABORATORY, 2 ]],
   [BiomeId.DESERT]: [ BiomeId.RUINS, BiomeId.SAND_CAVE, [ BiomeId.CONSTRUCTION_SITE, 2 ]],
-  [BiomeId.ICE_CAVE]: [ BiomeId.SNOWY_FOREST, BiomeId.SNOW_MOUNTAIN ],
+  [BiomeId.ICE_CAVE]: [ BiomeId.SNOWY_FOREST, BiomeId.GLACIER_LAKE ],
   [BiomeId.MEADOW]: [ BiomeId.PLAINS, BiomeId.FAIRY_FOREST, [ BiomeId.CASTLE, 3 ]],
-  [BiomeId.POWER_PLANT]: [ BiomeId.FACTORY, BiomeId.LIGHTNING_FIELD ],
+  [BiomeId.POWER_PLANT]: [ BiomeId.FACTORY, BiomeId.LIGHTNING_FIELD, BiomeId.SPARK_CAVE ],
   [BiomeId.VOLCANO]: [ BiomeId.BEACH, BiomeId.MAGMA_CAVERN, BiomeId.SPA, [ BiomeId.SPACE, 3 ]],
-  [BiomeId.GRAVEYARD]: [ BiomeId.ABYSS, BiomeId.DESERTED_HOUSE ],
+  [BiomeId.GRAVEYARD]: [ BiomeId.ABYSS, BiomeId.DESERTED_HOUSE, BiomeId.DARK_FOREST ],
   [BiomeId.DOJO]: [ BiomeId.PLAINS, [ BiomeId.JUNGLE, 2 ], [ BiomeId.TEMPLE, 2 ]],
   [BiomeId.FACTORY]: [ BiomeId.PLAINS, BiomeId.SHARP_FIELD, [ BiomeId.LABORATORY, 3 ]],
   [BiomeId.RUINS]: [ BiomeId.MOUNTAIN, BiomeId.FOREST, [ BiomeId.CASTLE, 3 ]],
@@ -37,25 +37,25 @@ export const biomeLinks: BiomeLinks = {
   [BiomeId.FAIRY_CAVE]: [ BiomeId.ICE_CAVE, BiomeId.TEMPLE, [ BiomeId.SPACE, 2 ]],
   [BiomeId.TEMPLE]: [ BiomeId.DESERT, [ BiomeId.SWAMP, 2 ], [ BiomeId.RUINS, 2 ]],
   [BiomeId.METROPOLIS]: [ BiomeId.SLUM, BiomeId.SEWER, [ BiomeId.AMUSEMENT_PARK, 2 ] ],
-  [BiomeId.SNOWY_FOREST]: [ BiomeId.FOREST, [ BiomeId.MOUNTAIN, 2 ], [ BiomeId.LAKE, 2 ]],
+  [BiomeId.SNOWY_FOREST]: [ BiomeId.GLACIER, [ BiomeId.MOUNTAIN, 2 ], [ BiomeId.GLACIER_LAKE, 2 ]],
   [BiomeId.ISLAND]: [ BiomeId.SEA, [ BiomeId.AMUSEMENT_PARK, 2 ]],
   [BiomeId.LABORATORY]: [ BiomeId.CONSTRUCTION_SITE, BiomeId.SHARP_FIELD, BiomeId.SNOWY_FIELD ],
   [BiomeId.MAGMA_CAVERN]: [ BiomeId.BLAZE_FIELD, BiomeId.BLACK_FIELD, BiomeId.SHARP_FIELD ],
   [BiomeId.BLAZE_FIELD]: [ BiomeId.INFERNO_FOREST, BiomeId.LIGHTNING_FIELD, BiomeId.LAVA_LAKE ],
-  [BiomeId.INFERNO_FOREST]: [ BiomeId.VOLCANO, BiomeId.LAVA_LAKE, BiomeId.WASTELAND],
+  [BiomeId.INFERNO_FOREST]: [ BiomeId.VOLCANO, BiomeId.LAVA_LAKE, BiomeId.SPARK_CAVE],
   [BiomeId.RIVER]: [ BiomeId.BEACH, BiomeId.LAKE, BiomeId.METROPOLIS ],
   [BiomeId.LIGHTNING_FIELD]: [ BiomeId.SPARK_CAVE, BiomeId.SNOWY_FIELD, [ BiomeId.THUNDER_MOUNTAIN, 2 ]],
   [BiomeId.SPARK_CAVE]: [ BiomeId.VORTEX_CAVE, BiomeId.MAGMA_CAVERN, [ BiomeId.WASTELAND, 2 ]],
   [BiomeId.THUNDER_MOUNTAIN]: [ BiomeId.SHARP_FIELD, BiomeId.VOLCANO, [ BiomeId.ABANDONED_CASTLE, 2 ]],
   [BiomeId.SHARP_FIELD]: [ BiomeId.SNOWY_FIELD, BiomeId.BLAZE_FIELD, [ BiomeId.BLACK_MOUNTAIN, 2 ]],
   [BiomeId.VORTEX_CAVE]: [ BiomeId.FAIRY_FOREST, BiomeId.WYVERN_MOUNTAIN, [ BiomeId.DRAGON_TEMPLE, 3 ]],
-  [BiomeId.SNOWY_FIELD]: [ BiomeId.GLACIER_LAKE, BiomeId.SNOW_MOUNTAIN, [ BiomeId.STAR_MOUNTAIN, 3 ]],
-  [BiomeId.GLACIER_LAKE]: [ BiomeId.SHARP_FIELD, BiomeId.ICE_CAVE, [ BiomeId.ABANDONED_CASTLE, 3 ]],
+  [BiomeId.SNOWY_FIELD]: [ BiomeId.GLACIER_LAKE, BiomeId.SNOWY_FOREST, [ BiomeId.STAR_MOUNTAIN, 3 ]],
+  [BiomeId.GLACIER_LAKE]: [ BiomeId.SHARP_FIELD, BiomeId.GLACIER, [ BiomeId.ABANDONED_CASTLE, 3 ]],
   [BiomeId.ABANDONED_CASTLE]: [ BiomeId.BLACK_FIELD, BiomeId.CANYON, [ BiomeId.STAR_MOUNTAIN, 3 ]],
   [BiomeId.BLACK_MOUNTAIN]: [ BiomeId.DRAGON_FOREST, BiomeId.VORTEX_CAVE, [ BiomeId.ABANDONED_CASTLE, 3 ]],
   [BiomeId.FAIRY_FOREST]: [ BiomeId.INFERNO_FOREST, BiomeId.FOREST, [ BiomeId.FAIRY_CAVE, 2 ]],
   [BiomeId.LAVA_LAKE]: [ BiomeId.SPA, BiomeId.POLLUTED_CAVE, [ BiomeId.LABORATORY, 3 ]],
-  [BiomeId.SPA]: [ BiomeId.BEACH, BiomeId.ICE_CAVE ],
+  [BiomeId.SPA]: [ BiomeId.BEACH, BiomeId.ICE_CAVE, BiomeId.VORTEX_CAVE ],
   [BiomeId.BLACK_FIELD]: [ BiomeId.GRAVEYARD, BiomeId.POLLUTED_CAVE, [ BiomeId.BLACK_MOUNTAIN, 2 ]],
   [BiomeId.CANYON]: [ BiomeId.BLAZE_FIELD, BiomeId.VORTEX_CAVE, [ BiomeId.STAR_MOUNTAIN, 3 ]],
   [BiomeId.STAR_MOUNTAIN]: [ BiomeId.SKY, [ BiomeId.SPACE, 2 ]],
@@ -68,11 +68,11 @@ export const biomeLinks: BiomeLinks = {
   [BiomeId.SAND_CAVE]: [ BiomeId.TEMPLE, BiomeId.MAGMA_CAVERN, [ BiomeId.RUINS, 2 ]],
   [BiomeId.GHOST_SHIP]: [ BiomeId.BEACH, [ BiomeId.ISLAND, 3 ]],
   [BiomeId.DESERTED_HOUSE]: [ BiomeId.DARK_FOREST, BiomeId.BLACK_FIELD, [ BiomeId.ABANDONED_CASTLE, 2 ]],
-  [BiomeId.GREEN_MOUNTAIN]: [ BiomeId.DRAKE_LAKE, BiomeId.JUNGLE, [ BiomeId.STAR_MOUNTAIN, 3 ]], 
+  [BiomeId.GREEN_MOUNTAIN]: [ BiomeId.DRAKE_LAKE, BiomeId.JUNGLE, BiomeId.SPARK_CAVE ], 
   [BiomeId.DRAKE_LAKE]: [ BiomeId.BAMBOO_FOREST, BiomeId.WYVERN_MOUNTAIN, [ BiomeId.ABANDONED_CASTLE, 3 ]],
   [BiomeId.AMUSEMENT_PARK]: [ BiomeId.PLAINS, BiomeId.MEADOW, [ BiomeId.CASTLE, 2 ]],
   [BiomeId.CASTLE]: [ BiomeId.FOREST, BiomeId.RIVER, [ BiomeId.FAIRY_FOREST, 2 ]],
-  [BiomeId.DARK_FOREST]: [ BiomeId.SHARP_FIELD, BiomeId.GRAVEYARD, [ BiomeId.ABANDONED_CASTLE, 3 ]],
+  [BiomeId.DARK_FOREST]: [ BiomeId.SHARP_FIELD, BiomeId.POLLUTED_RIVER, [ BiomeId.ABANDONED_CASTLE, 3 ]],
   [BiomeId.MUSHROOM_FOREST]: [ BiomeId.BLAZE_FIELD, BiomeId.SWAMP, BiomeId.DARK_FOREST ],
   [BiomeId.SNOW_MOUNTAIN]: [ BiomeId.VOLCANO, BiomeId.SPA, [ BiomeId.ABANDONED_CASTLE, 3 ]],
   [BiomeId.SEWER]: [ BiomeId.POLLUTED_RIVER, BiomeId.POLLUTED_CAVE, [ BiomeId.LABORATORY, 3 ]],
@@ -113,7 +113,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       ],
       [TimeOfDay.DUSK]: [{ 1: [ SpeciesId.WEEDLE ], 7: [ SpeciesId.KAKUNA ], 10: [ SpeciesId.BEEDRILL ]}, { 1: [ SpeciesId.POOCHYENA ], 18: [ SpeciesId.MIGHTYENA ]}, { 1: [ SpeciesId.PATRAT ], 20: [ SpeciesId.WATCHOG ]}, { 1: [ SpeciesId.PURRLOIN ], 20: [ SpeciesId.LIEPARD ]}, { 1: [ SpeciesId.BLIPBUG ], 10: [ SpeciesId.DOTTLER ], 30: [ SpeciesId.ORBEETLE ]}],
       [TimeOfDay.NIGHT]: [{ 1: [ SpeciesId.WEEDLE ], 7: [ SpeciesId.KAKUNA ], 10: [ SpeciesId.BEEDRILL ]}, { 1: [ SpeciesId.HOOTHOOT ], 20: [ SpeciesId.NOCTOWL ]}, { 1: [ SpeciesId.SPINARAK ], 22: [ SpeciesId.ARIADOS ]}, { 1: [ SpeciesId.POOCHYENA ], 18: [ SpeciesId.MIGHTYENA ]}, { 1: [ SpeciesId.WURMPLE ], 7: [ SpeciesId.CASCOON ], 10: [ SpeciesId.DUSTOX ]}, { 1: [ SpeciesId.PATRAT ], 20: [ SpeciesId.WATCHOG ]}, { 1: [ SpeciesId.PURRLOIN ], 20: [ SpeciesId.LIEPARD ]}, { 1: [ SpeciesId.BLIPBUG ], 10: [ SpeciesId.DOTTLER ], 30: [ SpeciesId.ORBEETLE ]}],
-      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.PIDOVE ], 21: [ SpeciesId.TRANQUILL ], 32: [ SpeciesId.UNFEZANT ]}, { 1: [ SpeciesId.RATTATA ], 20: [ SpeciesId.RATICATE ]}, { 1: [ SpeciesId.SPEAROW ], 20: [ SpeciesId.FEAROW ]}, { 1: [ SpeciesId.ZIGZAGOON ], 20: [ SpeciesId.LINOONE ]}, { 1: [ SpeciesId.WURMPLE ], 7: [ SpeciesId.SILCOON ], 10: [ SpeciesId.BEAUTIFLY ]}, { 1: [ SpeciesId.WURMPLE ], 7: [ SpeciesId.CASCOON ], 10: [ SpeciesId.DUSTOX ]}, { 1: [ SpeciesId.TAILLOW ], 22: [ SpeciesId.SWELLOW ]}, { 1: [ SpeciesId.BIDOOF ], 15: [ SpeciesId.BIBAREL ]}, { 1: [ SpeciesId.LILLIPUP ], 16: [ SpeciesId.HERDIER ], 32: [ SpeciesId.STOUTLAND ]}, { 1: [ SpeciesId.FLETCHLING ], 17: [ SpeciesId.FLETCHINDER ], 35: [ SpeciesId.TALONFLAME ]}, { 1: [ SpeciesId.WOOLOO ], 24: [ SpeciesId.DUBWOOL ]}, { 1: [ SpeciesId.LECHONK ], 18: [ SpeciesId.OINKOLOGNE ]}]
+      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.PIDOVE ], 21: [ SpeciesId.TRANQUILL ], 32: [ SpeciesId.UNFEZANT ]}, { 1: [ SpeciesId.RATTATA ], 20: [ SpeciesId.RATICATE ]}, { 1: [ SpeciesId.SPEAROW ], 20: [ SpeciesId.FEAROW ]}, { 1: [ SpeciesId.ZIGZAGOON ], 20: [ SpeciesId.LINOONE ]}, { 1: [ SpeciesId.WURMPLE ], 7: [ SpeciesId.SILCOON ], 10: [ SpeciesId.BEAUTIFLY ]}, { 1: [ SpeciesId.WURMPLE ], 7: [ SpeciesId.CASCOON ], 10: [ SpeciesId.DUSTOX ]}, { 1: [ SpeciesId.TAILLOW ], 22: [ SpeciesId.SWELLOW ]}, { 1: [ SpeciesId.BIDOOF ], 15: [ SpeciesId.BIBAREL ]}, { 1: [ SpeciesId.LILLIPUP ], 16: [ SpeciesId.HERDIER ], 32: [ SpeciesId.STOUTLAND ]}, { 1: [ SpeciesId.BUNNELBY ], 20: [ SpeciesId.DIGGERSBY ]}, { 1: [ SpeciesId.FLETCHLING ], 17: [ SpeciesId.FLETCHINDER ], 35: [ SpeciesId.TALONFLAME ]}, { 1: [ SpeciesId.WOOLOO ], 24: [ SpeciesId.DUBWOOL ]}, { 1: [ SpeciesId.LECHONK ], 18: [ SpeciesId.OINKOLOGNE ]}]
     },
     [BiomePoolTier.UNCOMMON]: {
       [TimeOfDay.DAWN]: [{ 1: [ SpeciesId.BELLSPROUT ], 21: [ SpeciesId.WEEPINBELL ], 35: [ SpeciesId.VICTREEBEL ]}, { 1: [ SpeciesId.POOCHYENA ], 18: [ SpeciesId.MIGHTYENA ]}, { 1: [ SpeciesId.LOTAD ], 14: [ SpeciesId.LOMBRE ]}, { 1: [ SpeciesId.SKITTY ], 30: [ SpeciesId.DELCATTY ]}, { 1: [ SpeciesId.COMBEE ], 21: [ SpeciesId.VESPIQUEN ]}, { 1: [ SpeciesId.CHERUBI ], 25: [ SpeciesId.CHERRIM ]}, { 1: [ SpeciesId.PATRAT ], 20: [ SpeciesId.WATCHOG ]}, { 1: [ SpeciesId.MINCCINO ], 20: [ SpeciesId.CINCCINO ]}, { 1: [ SpeciesId.PAWMI ], 18: [ SpeciesId.PAWMO ], 32: [ SpeciesId.PAWMOT ]}], 
@@ -136,7 +136,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [{ 1: [ SpeciesId.SENTRET ], 15: [ SpeciesId.FURRET ]}, { 1: [ SpeciesId.YUNGOOS ], 30: [ SpeciesId.GUMSHOOS ]}, { 1: [ SpeciesId.SKWOVET ], 24: [ SpeciesId.GREEDENT ]}],
       [TimeOfDay.DUSK]: [{ 1: [ SpeciesId.MEOWTH ], 28: [ SpeciesId.PERSIAN ]}, { 1: [ SpeciesId.POOCHYENA ], 18: [ SpeciesId.MIGHTYENA ]}],
       [TimeOfDay.NIGHT]: [{ 1: [ SpeciesId.ZUBAT ], 22: [ SpeciesId.GOLBAT ]}, { 1: [ SpeciesId.MEOWTH ], 28: [ SpeciesId.PERSIAN ]}, { 1: [ SpeciesId.POOCHYENA ], 18: [ SpeciesId.MIGHTYENA ]}],
-      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.ZIGZAGOON ], 20: [ SpeciesId.LINOONE ]}, { 1: [ SpeciesId.BIDOOF ], 15: [ SpeciesId.BIBAREL ]}, { 1: [ SpeciesId.LECHONK ], 18: [ SpeciesId.OINKOLOGNE ]}]
+      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.ZIGZAGOON ], 20: [ SpeciesId.LINOONE ]}, { 1: [ SpeciesId.BIDOOF ], 15: [ SpeciesId.BIBAREL ]}, { 1: [ SpeciesId.BUNNELBY ], 20: [ SpeciesId.DIGGERSBY ]}, { 1: [ SpeciesId.LECHONK ], 18: [ SpeciesId.OINKOLOGNE ]}]
     },
     [BiomePoolTier.UNCOMMON]: {
       [TimeOfDay.DAWN]: [
@@ -177,7 +177,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [ SpeciesId.DODRIO, SpeciesId.FURRET, SpeciesId.GUMSHOOS, SpeciesId.GREEDENT ],
       [TimeOfDay.DUSK]: [ SpeciesId.PERSIAN, SpeciesId.MIGHTYENA ],
       [TimeOfDay.NIGHT]: [ SpeciesId.PERSIAN, SpeciesId.MIGHTYENA ],
-      [TimeOfDay.ALL]: [ SpeciesId.LINOONE, SpeciesId.BIBAREL, SpeciesId.LOPUNNY, SpeciesId.OINKOLOGNE ]
+      [TimeOfDay.ALL]: [ SpeciesId.LINOONE, SpeciesId.BIBAREL, SpeciesId.LOPUNNY, SpeciesId.DIGGERSBY, SpeciesId.OINKOLOGNE ]
     },
     [BiomePoolTier.BOSS_RARE]: {
       [TimeOfDay.DAWN]: [ SpeciesId.PAWMOT, SpeciesId.PALDEA_TAUROS ],
@@ -223,7 +223,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAWN]: [],
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
-      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.BOUNSWEET ], 18: [ SpeciesId.STEENEE ], 58: [ SpeciesId.TSAREENA ]}, { 1: [ SpeciesId.NINCADA ], 20: [ SpeciesId.NINJASK ]}, { 1: [ SpeciesId.NIDORAN_F ], 16: [ SpeciesId.NIDORINA ]}, { 1: [ SpeciesId.NIDORAN_M ], 16: [ SpeciesId.NIDORINO ]}, { 1: [ SpeciesId.FOMANTIS ], 44: [ SpeciesId.LURANTIS ]}, { 1: [ SpeciesId.NYMBLE ], 24: [ SpeciesId.LOKIX ]}, { 1: [ SpeciesId.ODDISH ], 21: [ SpeciesId.GLOOM ]}, { 1: [ SpeciesId.KRICKETOT ], 10: [ SpeciesId.KRICKETUNE ]}, { 1: [ SpeciesId.LITLEO ], 35: [ SpeciesId.PYROAR ]}, { 1: [ SpeciesId.SENTRET ], 15: [ SpeciesId.FURRET ]}, { 1: [ SpeciesId.PIDGEY ], 18: [ SpeciesId.PIDGEOTTO ], 36: [ SpeciesId.PIDGEOT ]}, { 1: [ SpeciesId.SPEAROW ], 20: [ SpeciesId.FEAROW ]}, { 1: [ SpeciesId.BELLSPROUT ], 21: [ SpeciesId.WEEPINBELL ], 36: [ SpeciesId.VICTREEBEL ]}, { 1: [ SpeciesId.HOPPIP ], 18: [ SpeciesId.SKIPLOOM ], 27: [ SpeciesId.JUMPLUFF ]}, { 1: [ SpeciesId.BURMY ], 20: [ SpeciesId.WORMADAM ]}, { 1: [ SpeciesId.BURMY ], 20: [ SpeciesId.MOTHIM ]}, { 1: [ SpeciesId.COMBEE ], 21: [ SpeciesId.VESPIQUEN ]}, { 1: [ SpeciesId.SCATTERBUG ], 9: [ SpeciesId.SPEWPA ], 12: [ SpeciesId.VIVILLON ]}, { 1: [ SpeciesId.CATERPIE ], 7: [ SpeciesId.METAPOD ], 10: [ SpeciesId.BUTTERFREE ]}, { 1: [ SpeciesId.WEEDLE ], 7: [ SpeciesId.KAKUNA ], 10: [ SpeciesId.BEEDRILL ]}, { 1: [ SpeciesId.WURMPLE ], 7: [ SpeciesId.SILCOON ], 10: [ SpeciesId.BEAUTIFLY ]}, { 1: [ SpeciesId.WURMPLE ], 7: [ SpeciesId.CASCOON ], 10: [ SpeciesId.DUSTOX ]}, { 1: [ SpeciesId.STARLY ], 14: [ SpeciesId.STARAVIA ], 34: [ SpeciesId.STARAPTOR ]}],
+      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.BOUNSWEET ], 18: [ SpeciesId.STEENEE ], 58: [ SpeciesId.TSAREENA ]}, { 1: [ SpeciesId.NINCADA ], 20: [ SpeciesId.NINJASK ]}, { 1: [ SpeciesId.NIDORAN_F ], 16: [ SpeciesId.NIDORINA ]}, { 1: [ SpeciesId.NIDORAN_M ], 16: [ SpeciesId.NIDORINO ]}, { 1: [ SpeciesId.FOMANTIS ], 44: [ SpeciesId.LURANTIS ]}, { 1: [ SpeciesId.NYMBLE ], 24: [ SpeciesId.LOKIX ]}, { 1: [ SpeciesId.ODDISH ], 21: [ SpeciesId.GLOOM ]}, { 1: [ SpeciesId.KRICKETOT ], 10: [ SpeciesId.KRICKETUNE ]}, { 1: [ SpeciesId.LITLEO ], 35: [ SpeciesId.PYROAR ]}, { 1: [ SpeciesId.SENTRET ], 15: [ SpeciesId.FURRET ]}, { 1: [ SpeciesId.PIDGEY ], 18: [ SpeciesId.PIDGEOTTO ], 36: [ SpeciesId.PIDGEOT ]}, { 1: [ SpeciesId.SPEAROW ], 20: [ SpeciesId.FEAROW ]}, { 1: [ SpeciesId.BELLSPROUT ], 21: [ SpeciesId.WEEPINBELL ], 36: [ SpeciesId.VICTREEBEL ]}, { 1: [ SpeciesId.HOPPIP ], 18: [ SpeciesId.SKIPLOOM ], 27: [ SpeciesId.JUMPLUFF ]}, { 1: [ SpeciesId.BURMY ], 20: [ SpeciesId.WORMADAM ]}, { 1: [ SpeciesId.BURMY ], 20: [ SpeciesId.MOTHIM ]}, { 1: [ SpeciesId.COMBEE ], 21: [ SpeciesId.VESPIQUEN ]}, { 1: [ SpeciesId.SCATTERBUG ], 9: [ SpeciesId.SPEWPA ], 12: [ SpeciesId.VIVILLON ]}, { 1: [ SpeciesId.CATERPIE ], 7: [ SpeciesId.METAPOD ], 10: [ SpeciesId.BUTTERFREE ]}, { 1: [ SpeciesId.WEEDLE ], 7: [ SpeciesId.KAKUNA ], 10: [ SpeciesId.BEEDRILL ]}, { 1: [ SpeciesId.WURMPLE ], 7: [ SpeciesId.SILCOON ], 10: [ SpeciesId.BEAUTIFLY ]}, { 1: [ SpeciesId.ZIGZAGOON ], 20: [ SpeciesId.LINOONE ]}, { 1: [ SpeciesId.WURMPLE ], 7: [ SpeciesId.CASCOON ], 10: [ SpeciesId.DUSTOX ]}, { 1: [ SpeciesId.STARLY ], 14: [ SpeciesId.STARAVIA ], 34: [ SpeciesId.STARAPTOR ]}, { 1: [ SpeciesId.SKWOVET ], 24: [ SpeciesId.GREEDENT ]}],
       [TimeOfDay.NIGHT]: [{ 1: [ SpeciesId.HOOTHOOT ], 20: [ SpeciesId.NOCTOWL ]}]
     },
     [BiomePoolTier.UNCOMMON]: {
@@ -238,7 +238,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [ SpeciesId.PINSIR, SpeciesId.HERACROSS, SpeciesId.EMOLGA, SpeciesId.PACHIRISU, { 1: [ SpeciesId.SNIVY ], 17: [ SpeciesId.SERVINE ], 36: [ SpeciesId.SERPERIOR ]}, { 1: [ SpeciesId.BONSLY ], 15: [ SpeciesId.SUDOWOODO ]}, SpeciesId.ZANGOOSE, SpeciesId.KECLEON, SpeciesId.TROPIUS, { 1: [ SpeciesId.YANMA ], 33: [ SpeciesId.YANMEGA ]}, { 1: [ SpeciesId.SEEDOT ], 14: [ SpeciesId.NUZLEAF ], 32: [ SpeciesId.SHIFTRY ]}, { 1: [ SpeciesId.TAILLOW ], 22: [ SpeciesId.SWELLOW ]}, SpeciesId.CHATOT, SpeciesId.CARNIVINE, { 1: [ SpeciesId.PANSAGE ], 22: [ SpeciesId.SIMISAGE ]}, SpeciesId.DURANT, { 1: [ SpeciesId.GRUBBIN ], 20: [ SpeciesId.CHARJABUG ], 32: [ SpeciesId.VIKAVOLT ]}, { 1: [ SpeciesId.TOEDSCOOL ], 30: [ SpeciesId.TOEDSCRUEL ]}]
+      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.BULBASAUR ], 16: [ SpeciesId.IVYSAUR ], 32: [ SpeciesId.VENUSAUR ]}, SpeciesId.PINSIR, { 1: [ SpeciesId.CHIKORITA ], 16: [ SpeciesId.BAYLEEF ], 32: [ SpeciesId.MEGANIUM ]}, SpeciesId.HERACROSS, { 1: [ SpeciesId.TURTWIG ], 18: [ SpeciesId.GROTLE ], 32: [ SpeciesId.TORTERRA ]}, SpeciesId.EMOLGA, SpeciesId.PACHIRISU, { 1: [ SpeciesId.SNIVY ], 17: [ SpeciesId.SERVINE ], 36: [ SpeciesId.SERPERIOR ]}, { 1: [ SpeciesId.BONSLY ], 15: [ SpeciesId.SUDOWOODO ]}, SpeciesId.ZANGOOSE, SpeciesId.KECLEON, SpeciesId.TROPIUS, { 1: [ SpeciesId.YANMA ], 33: [ SpeciesId.YANMEGA ]}, { 1: [ SpeciesId.SEEDOT ], 14: [ SpeciesId.NUZLEAF ], 32: [ SpeciesId.SHIFTRY ]}, { 1: [ SpeciesId.TAILLOW ], 22: [ SpeciesId.SWELLOW ]}, SpeciesId.CHATOT, SpeciesId.CARNIVINE, { 1: [ SpeciesId.PANSAGE ], 22: [ SpeciesId.SIMISAGE ]}, SpeciesId.DURANT, { 1: [ SpeciesId.ROWLET ], 17: [ SpeciesId.DARTRIX ], 34: [ SpeciesId.DECIDUEYE ]}, { 1: [ SpeciesId.ROWLET ], 17: [ SpeciesId.DARTRIX ], 34: [ SpeciesId.HISUI_DECIDUEYE ]}, { 1: [ SpeciesId.GRUBBIN ], 20: [ SpeciesId.CHARJABUG ], 32: [ SpeciesId.VIKAVOLT ]}, { 1: [ SpeciesId.TOEDSCOOL ], 30: [ SpeciesId.TOEDSCRUEL ]}, { 1: [ SpeciesId.GROOKEY ], 16: [ SpeciesId.THWACKEY ], 35: [ SpeciesId.RILLABOOM ]}]
     },
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.SCYTHER ], 30: [ SpeciesId.SCIZOR ]}, { 1: [ SpeciesId.SCYTHER ], 30: [ SpeciesId.KLEAVOR ]}, SpeciesId.SHEDINJA, { 1: [ SpeciesId.SWINUB ], 33: [ SpeciesId.PILOSWINE ], 45: [ SpeciesId.MAMOSWINE ]}, { 1: [ SpeciesId.KARRABLAST ], 35: [ SpeciesId.ESCAVALIER ]}, { 1: [ SpeciesId.SHELMET ], 35: [ SpeciesId.ACCELGOR ]}, { 1: [ SpeciesId.FERROSEED ], 40: [ SpeciesId.FERROTHORN ]}, { 1: [ SpeciesId.APPLIN ], 34: [ SpeciesId.FLAPPLE ]}, { 1: [ SpeciesId.APPLIN ], 34: [ SpeciesId.APPLETUN ]}, { 1: [ SpeciesId.APPLIN ], 34: [ SpeciesId.DIPPLIN ], 45: [ SpeciesId.HYDRAPPLE ]}, { 1: [ SpeciesId.SLAKOTH ], 18: [ SpeciesId.VIGOROTH ], 36: [ SpeciesId.SLAKING ]}, { 1: [ SpeciesId.TEDDIURSA ], 30: [ SpeciesId.URSARING ], 45: [ SpeciesId.URSALUNA ]}]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.WO_CHIEN ]},
@@ -247,9 +247,9 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [ SpeciesId.NOCTOWL, SpeciesId.TREVENANT ],
-      [TimeOfDay.ALL]: [ SpeciesId.TSAREENA, SpeciesId.NIDOQUEEN, SpeciesId.NIDOKING, SpeciesId.TSAREENA, SpeciesId.VILEPLUME, SpeciesId.KRICKETUNE, SpeciesId.NINJASK, SpeciesId.ZANGOOSE, SpeciesId.KECLEON, SpeciesId.LURANTIS, SpeciesId.LOKIX, SpeciesId.PYROAR, SpeciesId.LEDIAN, SpeciesId.FURRET, SpeciesId.PIDGEOT, SpeciesId.VICTREEBEL, SpeciesId.FEAROW, SpeciesId.JUMPLUFF, SpeciesId.WORMADAM, SpeciesId.MOTHIM, SpeciesId.VESPIQUEN, SpeciesId.VIVILLON, SpeciesId.BUTTERFREE, SpeciesId.BEEDRILL, SpeciesId.BEAUTIFLY, SpeciesId.DUSTOX, SpeciesId.STARAPTOR, SpeciesId.TANGROWTH, SpeciesId.PARASECT, SpeciesId.VENOMOTH, SpeciesId.ARIADOS, SpeciesId.FORRETRESS, SpeciesId.BRELOOM, SpeciesId.CHERRIM, SpeciesId.UNFEZANT, SpeciesId.SAWSBUCK, SpeciesId.AMOONGUSS, SpeciesId.RIBOMBEE, SpeciesId.TALONFLAME, SpeciesId.LUXRAY, SpeciesId.GOGOAT ]
+      [TimeOfDay.ALL]: [ SpeciesId.TSAREENA, SpeciesId.NIDOQUEEN, SpeciesId.NIDOKING, SpeciesId.TSAREENA, SpeciesId.VILEPLUME, SpeciesId.KRICKETUNE, SpeciesId.NINJASK, SpeciesId.ZANGOOSE, SpeciesId.KECLEON, SpeciesId.LURANTIS, SpeciesId.LOKIX, SpeciesId.PYROAR, SpeciesId.LEDIAN, SpeciesId.FURRET, SpeciesId.PIDGEOT, SpeciesId.VICTREEBEL, SpeciesId.FEAROW, SpeciesId.JUMPLUFF, SpeciesId.WORMADAM, SpeciesId.MOTHIM, SpeciesId.VESPIQUEN, SpeciesId.VIVILLON, SpeciesId.BUTTERFREE, SpeciesId.BEEDRILL, SpeciesId.BEAUTIFLY, SpeciesId.DUSTOX, SpeciesId.STARAPTOR, SpeciesId.TANGROWTH, SpeciesId.PARASECT, SpeciesId.VENOMOTH, SpeciesId.ARIADOS, SpeciesId.FORRETRESS, SpeciesId.BRELOOM, SpeciesId.CHERRIM, SpeciesId.UNFEZANT, SpeciesId.SAWSBUCK, SpeciesId.AMOONGUSS, SpeciesId.RIBOMBEE, SpeciesId.TALONFLAME, SpeciesId.LUXRAY, SpeciesId.GOGOAT, SpeciesId.LINOONE, SpeciesId.GREEDENT ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.BELLOSSOM, SpeciesId.PINSIR, SpeciesId.HERACROSS, SpeciesId.EMOLGA, SpeciesId.PACHIRISU, SpeciesId.SERPERIOR, SpeciesId.SUDOWOODO, SpeciesId.ZANGOOSE, SpeciesId.KECLEON, SpeciesId.TROPIUS, SpeciesId.YANMEGA, SpeciesId.SHIFTRY, SpeciesId.SWELLOW,  SpeciesId.CHATOT, SpeciesId.CARNIVINE, SpeciesId.SIMISAGE, SpeciesId.LEAVANNY, SpeciesId.SCOLIPEDE, SpeciesId.WHIMSICOTT, SpeciesId.LILLIGANT, SpeciesId.DURANT, SpeciesId.VIKAVOLT, SpeciesId.TOEDSCRUEL, SpeciesId.SCIZOR, SpeciesId.KLEAVOR, SpeciesId.SHEDINJA, SpeciesId.MAMOSWINE, SpeciesId.ESCAVALIER, SpeciesId.ACCELGOR, SpeciesId.FERROTHORN, SpeciesId.FLAPPLE, SpeciesId.APPLETUN, SpeciesId.HYDRAPPLE, SpeciesId.SLAKING, SpeciesId.URSALUNA ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.VENUSAUR, SpeciesId.BELLOSSOM, SpeciesId.PINSIR, SpeciesId.MEGANIUM, SpeciesId.HERACROSS, SpeciesId.TORTERRA, SpeciesId.EMOLGA, SpeciesId.PACHIRISU, SpeciesId.SERPERIOR, SpeciesId.SUDOWOODO, SpeciesId.ZANGOOSE, SpeciesId.KECLEON, SpeciesId.TROPIUS, SpeciesId.YANMEGA, SpeciesId.SHIFTRY, SpeciesId.SWELLOW,  SpeciesId.CHATOT, SpeciesId.CARNIVINE, SpeciesId.SIMISAGE, SpeciesId.LEAVANNY, SpeciesId.SCOLIPEDE, SpeciesId.WHIMSICOTT, SpeciesId.LILLIGANT, SpeciesId.DURANT, SpeciesId.DECIDUEYE, SpeciesId.HISUI_DECIDUEYE, SpeciesId.VIKAVOLT, SpeciesId.RILLABOOM, SpeciesId.TOEDSCRUEL, SpeciesId.SCIZOR, SpeciesId.KLEAVOR, SpeciesId.SHEDINJA, SpeciesId.MAMOSWINE, SpeciesId.ESCAVALIER, SpeciesId.ACCELGOR, SpeciesId.FERROTHORN, SpeciesId.FLAPPLE, SpeciesId.APPLETUN, SpeciesId.HYDRAPPLE, SpeciesId.SLAKING, SpeciesId.URSALUNA ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.WO_CHIEN ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
   },
@@ -308,7 +308,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [ SpeciesId.PINSIR, SpeciesId.HERACROSS, SpeciesId.THROH, SpeciesId.SAWK, { 1: [ SpeciesId.TIMBURR ], 25: [ SpeciesId.GURDURR ], 36: [ SpeciesId.CONKELDURR ]}, { 1: [ SpeciesId.BONSLY ], 15: [ SpeciesId.SUDOWOODO ]}, SpeciesId.ZANGOOSE, SpeciesId.KECLEON, SpeciesId.SEVIPER, { 1: [ SpeciesId.TAROUNTULA ], 15: [ SpeciesId.SPIDOPS ]}, { 1: [ SpeciesId.TINKATINK ], 24: [ SpeciesId.TINKATUFF ], 38: [ SpeciesId.TINKATON ]}, { 1: [ SpeciesId.JOLTIK ], 37: [ SpeciesId.GALVANTULA ]}, SpeciesId.DRUDDIGON, SpeciesId.CARNIVINE, SpeciesId.ORTHWORM, SpeciesId.DURANT, { 1: [ SpeciesId.GRUBBIN ], 20: [ SpeciesId.CHARJABUG ], 32: [ SpeciesId.VIKAVOLT ]}, { 1: [ SpeciesId.TOEDSCOOL ], 30: [ SpeciesId.TOEDSCRUEL ]}, { 1: [ SpeciesId.SALANDIT ], 37: [ SpeciesId.SALAZZLE ]}, { 1: [ SpeciesId.DRILBUR ], 31: [ SpeciesId.EXCADRILL ]}]
+      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.BULBASAUR ], 16: [ SpeciesId.IVYSAUR ], 32: [ SpeciesId.VENUSAUR ]}, SpeciesId.PINSIR, SpeciesId.HERACROSS, { 1: [ SpeciesId.TURTWIG ], 18: [ SpeciesId.GROTLE ], 32: [ SpeciesId.TORTERRA ]}, SpeciesId.THROH, SpeciesId.SAWK, { 1: [ SpeciesId.TIMBURR ], 25: [ SpeciesId.GURDURR ], 36: [ SpeciesId.CONKELDURR ]}, { 1: [ SpeciesId.BONSLY ], 15: [ SpeciesId.SUDOWOODO ]}, SpeciesId.ZANGOOSE, SpeciesId.KECLEON, SpeciesId.SEVIPER, { 1: [ SpeciesId.TAROUNTULA ], 15: [ SpeciesId.SPIDOPS ]}, { 1: [ SpeciesId.TINKATINK ], 24: [ SpeciesId.TINKATUFF ], 38: [ SpeciesId.TINKATON ]}, { 1: [ SpeciesId.JOLTIK ], 37: [ SpeciesId.GALVANTULA ]}, SpeciesId.DRUDDIGON, SpeciesId.CARNIVINE, SpeciesId.ORTHWORM, SpeciesId.DURANT, { 1: [ SpeciesId.GRUBBIN ], 20: [ SpeciesId.CHARJABUG ], 32: [ SpeciesId.VIKAVOLT ]}, { 1: [ SpeciesId.TOEDSCOOL ], 30: [ SpeciesId.TOEDSCRUEL ]}, { 1: [ SpeciesId.SALANDIT ], 37: [ SpeciesId.SALAZZLE ]}, { 1: [ SpeciesId.DRILBUR ], 31: [ SpeciesId.EXCADRILL ]}, { 1: [ SpeciesId.GROOKEY ], 16: [ SpeciesId.THWACKEY ], 35: [ SpeciesId.RILLABOOM ]}]
     },
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.SCYTHER ], 30: [ SpeciesId.SCIZOR ]}, { 1: [ SpeciesId.SCYTHER ], 30: [ SpeciesId.KLEAVOR ]}, { 1: [ SpeciesId.SWINUB ], 33: [ SpeciesId.PILOSWINE ], 45: [ SpeciesId.MAMOSWINE ]}, { 1: [ SpeciesId.KARRABLAST ], 35: [ SpeciesId.ESCAVALIER ]}, { 1: [ SpeciesId.SHELMET ], 35: [ SpeciesId.ACCELGOR ]}, { 1: [ SpeciesId.FERROSEED ], 40: [ SpeciesId.FERROTHORN ]}, { 1: [ SpeciesId.GLIMMET ], 35: [ SpeciesId.GLIMMORA ]}, { 1: [ SpeciesId.GOOMY ], 40: [ SpeciesId.HISUI_SLIGGOO ], 50: [ SpeciesId.HISUI_GOODRA ]}, { 1: [ SpeciesId.TEDDIURSA ], 30: [ SpeciesId.URSARING ], 45: [ SpeciesId.URSALUNA ]}]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.BUZZWOLE ]},
@@ -319,7 +319,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [ SpeciesId.CROBAT, SpeciesId.NIDOQUEEN, SpeciesId.NIDOKING, SpeciesId.DUGTRIO, SpeciesId.VILEPLUME, SpeciesId.KRICKETUNE, SpeciesId.MISMAGIUS, SpeciesId.ZANGOOSE, SpeciesId.KECLEON, SpeciesId.EXPLOUD, SpeciesId.LOKIX, SpeciesId.PYROAR, SpeciesId.LEDIAN, SpeciesId.ALOLA_RATICATE, SpeciesId.SWOOBAT, SpeciesId.VICTREEBEL, SpeciesId.ORBEETLE, SpeciesId.REUNICLUS, SpeciesId.WORMADAM, SpeciesId.MOTHIM, SpeciesId.VESPIQUEN, SpeciesId.CENTISKORCH, SpeciesId.OBSTAGOON, SpeciesId.BEEDRILL, SpeciesId.BEAUTIFLY, SpeciesId.DUSTOX, SpeciesId.GRIMMSNARL, SpeciesId.TANGROWTH, SpeciesId.PARASECT, SpeciesId.VENOMOTH, SpeciesId.ARIADOS, SpeciesId.FORRETRESS, SpeciesId.BRELOOM, SpeciesId.MEDICHAM, SpeciesId.SWALOT, SpeciesId.FLYGON, SpeciesId.AMOONGUSS, SpeciesId.DUSKNOIR, SpeciesId.SKUNTANK, SpeciesId.DRAPION, SpeciesId.BANETTE ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.BELLOSSOM, SpeciesId.PINSIR, SpeciesId.HERACROSS, SpeciesId.THROH, SpeciesId.SAWK, SpeciesId.CONKELDURR, SpeciesId.SUDOWOODO, SpeciesId.ZANGOOSE, SpeciesId.KECLEON, SpeciesId.SEVIPER, SpeciesId.SPIDOPS, SpeciesId.TINKATON, SpeciesId.SABLEYE, SpeciesId.MAWILE, SpeciesId.CARNIVINE, SpeciesId.SIMISAGE, SpeciesId.LEAVANNY, SpeciesId.SCOLIPEDE, SpeciesId.GALVANTULA, SpeciesId.SALAZZLE, SpeciesId.DRUDDIGON, SpeciesId.ORTHWORM, SpeciesId.DURANT, SpeciesId.VIKAVOLT, SpeciesId.TOEDSCRUEL, SpeciesId.SCIZOR, SpeciesId.KLEAVOR, SpeciesId.EXCADRILL, SpeciesId.MAMOSWINE, SpeciesId.ESCAVALIER, SpeciesId.ACCELGOR, SpeciesId.FERROTHORN, SpeciesId.GLIMMORA, SpeciesId.HISUI_GOODRA, SpeciesId.URSALUNA ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.VENUSAUR, SpeciesId.BELLOSSOM, SpeciesId.PINSIR, SpeciesId.HERACROSS, SpeciesId.THROH, SpeciesId.SAWK, SpeciesId.CONKELDURR, SpeciesId.SUDOWOODO, SpeciesId.ZANGOOSE, SpeciesId.KECLEON, SpeciesId.SEVIPER, SpeciesId.TORTERRA, SpeciesId.SPIDOPS, SpeciesId.TINKATON, SpeciesId.SABLEYE, SpeciesId.MAWILE, SpeciesId.CARNIVINE, SpeciesId.SIMISAGE, SpeciesId.LEAVANNY, SpeciesId.SCOLIPEDE, SpeciesId.GALVANTULA, SpeciesId.SALAZZLE, SpeciesId.DRUDDIGON, SpeciesId.ORTHWORM, SpeciesId.DURANT, SpeciesId.VIKAVOLT, SpeciesId.TOEDSCRUEL, SpeciesId.SCIZOR, SpeciesId.KLEAVOR, SpeciesId.EXCADRILL, SpeciesId.MAMOSWINE, SpeciesId.ESCAVALIER, SpeciesId.ACCELGOR, SpeciesId.FERROTHORN, SpeciesId.RILLABOOM, SpeciesId.GLIMMORA, SpeciesId.HISUI_GOODRA, SpeciesId.URSALUNA ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.BUZZWOLE ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
   },
@@ -413,12 +413,12 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.FEEBAS ], 35: [ SpeciesId.MILOTIC ]}, { 1: [ SpeciesId.GASTLY ], 25: [ SpeciesId.HAUNTER ], 35: [ SpeciesId.GENGAR ]}, { 1: [ SpeciesId.VAROOM ], 40: [ SpeciesId.REVAVROOM ]}]
+      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.MUDKIP ], 16: [ SpeciesId.MARSHTOMP ], 36: [ SpeciesId.SWAMPERT ]}, { 1: [ SpeciesId.FEEBAS ], 35: [ SpeciesId.MILOTIC ]}, { 1: [ SpeciesId.GASTLY ], 25: [ SpeciesId.HAUNTER ], 35: [ SpeciesId.GENGAR ]}, { 1: [ SpeciesId.VAROOM ], 40: [ SpeciesId.REVAVROOM ]}]
     },
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.DITTO ]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.GENESECT ]},
     [BiomePoolTier.BOSS]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.RATICATE, SpeciesId.CROBAT, SpeciesId.MUK, SpeciesId.ELECTRODE, SpeciesId.WEEZING, SpeciesId.DREDNAW, SpeciesId.TOXTRICITY, SpeciesId.CENTISKORCH ]},
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ARIADOS, SpeciesId.SWALOT, SpeciesId.SWOOBAT, SpeciesId.SCOLIPEDE, SpeciesId.DREDNAW, SpeciesId.JELLICENT, SpeciesId.SALAZZLE, SpeciesId.MILOTIC, SpeciesId.GENGAR, SpeciesId.DITTO, SpeciesId.REVAVROOM ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ARIADOS, SpeciesId.SWALOT, SpeciesId.SWAMPERT, SpeciesId.SWOOBAT, SpeciesId.SCOLIPEDE, SpeciesId.DREDNAW, SpeciesId.JELLICENT, SpeciesId.SALAZZLE, SpeciesId.MILOTIC, SpeciesId.GENGAR, SpeciesId.DITTO, SpeciesId.REVAVROOM ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.GENESECT ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
   },
@@ -471,12 +471,12 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.MURKROW ], 40: [ SpeciesId.HONCHKROW ]}, { 1: [ SpeciesId.TYMPOLE ], 25: [ SpeciesId.PALPITOAD ], 36: [ SpeciesId.SEISMITOAD ]}, { 1: [ SpeciesId.SKRELP ], 48: [ SpeciesId.DRAGALGE ]}, { 1: [ SpeciesId.PHANTUMP ], 38: [ SpeciesId.TREVENANT ]}, { 1: [ SpeciesId.MAREANIE ], 38: [ SpeciesId.TOXAPEX ]}]
+      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.MURKROW ], 40: [ SpeciesId.HONCHKROW ]}, { 1: [ SpeciesId.MUDKIP ], 16: [ SpeciesId.MARSHTOMP ], 36: [ SpeciesId.SWAMPERT ]}, { 1: [ SpeciesId.TYMPOLE ], 25: [ SpeciesId.PALPITOAD ], 36: [ SpeciesId.SEISMITOAD ]}, { 1: [ SpeciesId.SKRELP ], 48: [ SpeciesId.DRAGALGE ]}, { 1: [ SpeciesId.PHANTUMP ], 38: [ SpeciesId.TREVENANT ]}, { 1: [ SpeciesId.MAREANIE ], 38: [ SpeciesId.TOXAPEX ]}]
     },
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.SEVIPER, SpeciesId.ZANGOOSE, { 1: [ SpeciesId.PALDEA_WOOPER ], 20: [ SpeciesId.CLODSIRE ]}, { 1: [ SpeciesId.GALAR_SLOWPOKE ], 40: [ SpeciesId.GALAR_SLOWBRO ]}, { 1: [ SpeciesId.GALAR_SLOWPOKE ], 40: [ SpeciesId.GALAR_SLOWKING ]}]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.IRON_MOTH ]},
     [BiomePoolTier.BOSS]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ARBOK, SpeciesId.NIDOQUEEN, SpeciesId.NIDOKING, SpeciesId.MASQUERAIN, SpeciesId.VILEPLUME, SpeciesId.VICTREEBEL, SpeciesId.SKUNTANK, SpeciesId.PARASECT, SpeciesId.VENOMOTH, SpeciesId.GARBODOR ]},
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.HONCHKROW, SpeciesId.SEISMITOAD, SpeciesId.DRAGALGE, SpeciesId.SCOLIPEDE, SpeciesId.GLISCOR, SpeciesId.DRAPION, SpeciesId.SALAZZLE, SpeciesId.TOXICROAK, SpeciesId.TOXAPEX, SpeciesId.SEVIPER, SpeciesId.ZANGOOSE, SpeciesId.CLODSIRE, SpeciesId.TREVENANT, SpeciesId.GALAR_SLOWBRO, SpeciesId.GALAR_SLOWKING ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.HONCHKROW, SpeciesId.SEISMITOAD, SpeciesId.SWAMPERT, SpeciesId.DRAGALGE, SpeciesId.SCOLIPEDE, SpeciesId.GLISCOR, SpeciesId.DRAPION, SpeciesId.SALAZZLE, SpeciesId.TOXICROAK, SpeciesId.TOXAPEX, SpeciesId.SEVIPER, SpeciesId.ZANGOOSE, SpeciesId.CLODSIRE, SpeciesId.TREVENANT, SpeciesId.GALAR_SLOWBRO, SpeciesId.GALAR_SLOWKING ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.IRON_MOTH ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
   },
@@ -500,12 +500,12 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [{ 1: [ SpeciesId.TANDEMAUS ], 25: [ SpeciesId.MAUSHOLD ]}],
       [TimeOfDay.DUSK]: [ SpeciesId.MORPEKO ],
       [TimeOfDay.NIGHT]: [ SpeciesId.MORPEKO ],
-      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.VAROOM ], 40: [ SpeciesId.REVAVROOM ]}]
+      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.SOBBLE ], 16: [ SpeciesId.DRIZZILE ], 35: [ SpeciesId.INTELEON ]}, { 1: [ SpeciesId.VAROOM ], 40: [ SpeciesId.REVAVROOM ]}]
     },
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.DITTO, SpeciesId.EEVEE, SpeciesId.SMEARGLE ]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.CASTFORM, SpeciesId.MELOETTA ]},
     [BiomePoolTier.BOSS]: { [TimeOfDay.DAWN]: [ SpeciesId.BOLTUND ], [TimeOfDay.DAY]: [ SpeciesId.BOLTUND ], [TimeOfDay.DUSK]: [ SpeciesId.MEOWSTIC ], [TimeOfDay.NIGHT]: [ SpeciesId.MEOWSTIC ], [TimeOfDay.ALL]: [ SpeciesId.STOUTLAND, SpeciesId.FURFROU, SpeciesId.DACHSBUN ]},
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [ SpeciesId.MAUSHOLD ], [TimeOfDay.DAY]: [ SpeciesId.MAUSHOLD ], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.CASTFORM, SpeciesId.REVAVROOM ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [ SpeciesId.MAUSHOLD ], [TimeOfDay.DAY]: [ SpeciesId.MAUSHOLD ], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.CASTFORM, SpeciesId.INTELEON, SpeciesId.REVAVROOM ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.MELOETTA ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
   },
@@ -515,7 +515,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.SENTRET ], 15: [ SpeciesId.FURRET ]}, { 1: [ SpeciesId.CATERPIE ], 7: [ SpeciesId.METAPOD ], 10: [ SpeciesId.BUTTERFREE ]}, { 1: [ SpeciesId.ABRA ], 16: [ SpeciesId.KADABRA ], 35: [ SpeciesId.ALAKAZAM ]},  { 1: [ SpeciesId.WYNAUT ], 15: [ SpeciesId.WOBBUFFET ]}, { 1: [ SpeciesId.MUNNA ], 34: [ SpeciesId.MUSHARNA ]}, { 1: [ SpeciesId.MINCCINO ], 36: [ SpeciesId.CINCCINO ]}, { 1: [ SpeciesId.BUDEW ], 16: [ SpeciesId.ROSELIA ], 35: [ SpeciesId.ROSERADE ]}, { 1: [ SpeciesId.HATENNA], 32: [ SpeciesId.HATTREM ], 42: [ SpeciesId.HATTERENE ]}, { 1: [ SpeciesId.SPRITZEE ], 30: [ SpeciesId.AROMATISSE ]}, { 1: [ SpeciesId.SWIRLIX ], 30: [ SpeciesId.SLURPUFF ]}, { 1: [ SpeciesId.FIDOUGH ], 26: [ SpeciesId.DACHSBUN ]}, { 1: [ SpeciesId.MILCERY ], 25: [ SpeciesId.ALCREMIE ]}, { 1: [ SpeciesId.CUTIEFLY ], 25: [ SpeciesId.RIBOMBEE ]}, { 1: [ SpeciesId.DRIFLOON ], 28: [ SpeciesId.DRIFBLIM ]}]},
+      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.SENTRET ], 15: [ SpeciesId.FURRET ]}, { 1: [ SpeciesId.CATERPIE ], 7: [ SpeciesId.METAPOD ], 10: [ SpeciesId.BUTTERFREE ]}, { 1: [ SpeciesId.ABRA ], 16: [ SpeciesId.KADABRA ], 35: [ SpeciesId.ALAKAZAM ]},  { 1: [ SpeciesId.WYNAUT ], 15: [ SpeciesId.WOBBUFFET ]}, { 1: [ SpeciesId.MUNNA ], 34: [ SpeciesId.MUSHARNA ]}, { 1: [ SpeciesId.MINCCINO ], 36: [ SpeciesId.CINCCINO ]}, { 1: [ SpeciesId.BUDEW ], 16: [ SpeciesId.ROSELIA ], 35: [ SpeciesId.ROSERADE ]}, { 1: [ SpeciesId.LILLIPUP ], 16: [ SpeciesId.HERDIER ], 32: [ SpeciesId.STOUTLAND ]}, { 1: [ SpeciesId.HATENNA], 32: [ SpeciesId.HATTREM ], 42: [ SpeciesId.HATTERENE ]}, { 1: [ SpeciesId.SPRITZEE ], 30: [ SpeciesId.AROMATISSE ]}, { 1: [ SpeciesId.SWIRLIX ], 30: [ SpeciesId.SLURPUFF ]}, { 1: [ SpeciesId.FIDOUGH ], 26: [ SpeciesId.DACHSBUN ]}, { 1: [ SpeciesId.MILCERY ], 25: [ SpeciesId.ALCREMIE ]}, { 1: [ SpeciesId.CUTIEFLY ], 25: [ SpeciesId.RIBOMBEE ]}, { 1: [ SpeciesId.DRIFLOON ], 28: [ SpeciesId.DRIFBLIM ]}, { 1: [ SpeciesId.SKWOVET ], 24: [ SpeciesId.GREEDENT ]}, { 1: [ SpeciesId.WOOLOO ], 24: [ SpeciesId.DUBWOOL ]}]},
     [BiomePoolTier.UNCOMMON]: {
       [TimeOfDay.DAWN]: [],
       [TimeOfDay.DAY]: [],
@@ -527,11 +527,11 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.GALAR_PONYTA ], 40: [ SpeciesId.GALAR_RAPIDASH ]}, { 1: [ SpeciesId.GOTHITA ], 32: [ SpeciesId.GOTHORITA ], 41: [ SpeciesId.GOTHITELLE ]}, { 1: [ SpeciesId.SOLOSIS ], 32: [ SpeciesId.DUOSION ], 41: [ SpeciesId.REUNICLUS ]}, { 1: [ SpeciesId.DUCKLETT ], 35: [ SpeciesId.SWANNA ]}, { 1: [ SpeciesId.FLABEBE ], 19: [ SpeciesId.FLOETTE ], 49: [ SpeciesId.FLORGES ]}, { 1: [ SpeciesId.SNUBBULL ], 23: [ SpeciesId.GRANBULL ]}, SpeciesId.AUDINO, SpeciesId.MILTANK, { 1: [ SpeciesId.STUFFUL ], 27: [ SpeciesId.BEWEAR ]}, SpeciesId.FLAMIGO, { 1: [ SpeciesId.RALTS ], 20: [ SpeciesId.KIRLIA ], 30: [ SpeciesId.GARDEVOIR ]}, { 1: [ SpeciesId.SLAKOTH ], 18: [ SpeciesId.VIGOROTH ], 36: [ SpeciesId.SLAKING ]}, { 1: [ SpeciesId.CHIMCHAR ], 14: [ SpeciesId.MONFERNO ], 36: [ SpeciesId.INFERNAPE ]}, SpeciesId.ORANGURU, SpeciesId.PASSIMIAN, { 1: [ SpeciesId.LITTEN ], 17: [ SpeciesId.TORRACAT ], 34: [ SpeciesId.INCINEROAR ]}, { 1: [ SpeciesId.POPPLIO ], 17: [ SpeciesId.BRIONNE ], 34: [ SpeciesId.PRIMARINA ]}]},
-    [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TOGEPI ], 15: [ SpeciesId.TOGETIC ], 35: [ SpeciesId.TOGEKISS ]}, { 1: [ SpeciesId.AZURILL ], 10: [ SpeciesId.MARILL ], 18: [ SpeciesId.AZUMARILL ]}, { 1: [ SpeciesId.TEDDIURSA ], 30: [ SpeciesId.URSARING ], 45: [ SpeciesId.URSALUNA ]}, { 1: [ SpeciesId.SWINUB ], 33: [ SpeciesId.PILOSWINE ], 45: [ SpeciesId.MAMOSWINE ]}, { 1: [ SpeciesId.HAPPINY ], 20: [ SpeciesId.CHANSEY ], 35: [ SpeciesId.BLISSEY ]}, { 1: [ SpeciesId.RALTS ], 20: [ SpeciesId.KIRLIA ], 30: [ SpeciesId.GALLADE ]}, { 1: [ SpeciesId.GROOKEY ], 16: [ SpeciesId.THWACKEY ], 35: [ SpeciesId.RILLABOOM ]}]},
+      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.CHIKORITA ], 16: [ SpeciesId.BAYLEEF ], 32: [ SpeciesId.MEGANIUM ]}, { 1: [ SpeciesId.PIPLUP ], 16: [ SpeciesId.PRINPLUP ], 36: [ SpeciesId.EMPOLEON ]}, { 1: [ SpeciesId.GALAR_PONYTA ], 40: [ SpeciesId.GALAR_RAPIDASH ]}, { 1: [ SpeciesId.GOTHITA ], 32: [ SpeciesId.GOTHORITA ], 41: [ SpeciesId.GOTHITELLE ]}, { 1: [ SpeciesId.SOLOSIS ], 32: [ SpeciesId.DUOSION ], 41: [ SpeciesId.REUNICLUS ]}, { 1: [ SpeciesId.DUCKLETT ], 35: [ SpeciesId.SWANNA ]}, { 1: [ SpeciesId.FLABEBE ], 19: [ SpeciesId.FLOETTE ], 49: [ SpeciesId.FLORGES ]}, { 1: [ SpeciesId.SNUBBULL ], 23: [ SpeciesId.GRANBULL ]}, SpeciesId.AUDINO, SpeciesId.MILTANK, { 1: [ SpeciesId.STUFFUL ], 27: [ SpeciesId.BEWEAR ]}, SpeciesId.FLAMIGO, { 1: [ SpeciesId.RALTS ], 20: [ SpeciesId.KIRLIA ], 30: [ SpeciesId.GARDEVOIR ]}, { 1: [ SpeciesId.SLAKOTH ], 18: [ SpeciesId.VIGOROTH ], 36: [ SpeciesId.SLAKING ]}, { 1: [ SpeciesId.CHIMCHAR ], 14: [ SpeciesId.MONFERNO ], 36: [ SpeciesId.INFERNAPE ]}, SpeciesId.ORANGURU, SpeciesId.PASSIMIAN, { 1: [ SpeciesId.LITTEN ], 17: [ SpeciesId.TORRACAT ], 34: [ SpeciesId.INCINEROAR ]}, { 1: [ SpeciesId.POPPLIO ], 17: [ SpeciesId.BRIONNE ], 34: [ SpeciesId.PRIMARINA ]}, { 1: [ SpeciesId.SOBBLE ], 16: [ SpeciesId.DRIZZILE ], 35: [ SpeciesId.INTELEON ]}, { 1: [ SpeciesId.SPRIGATITO ], 16: [ SpeciesId.FLORAGATO ], 36: [ SpeciesId.MEOWSCARADA ]}, { 1: [ SpeciesId.FUECOCO ], 16: [ SpeciesId.CROCALOR ], 36: [ SpeciesId.SKELEDIRGE ]}, { 1: [ SpeciesId.GROOKEY ], 16: [ SpeciesId.THWACKEY ], 35: [ SpeciesId.RILLABOOM ]}, { 1: [ SpeciesId.QUAXLY ], 16: [ SpeciesId.QUAXWELL ], 36: [ SpeciesId.QUAQUAVAL ]}]},
+    [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TOGEPI ], 15: [ SpeciesId.TOGETIC ], 35: [ SpeciesId.TOGEKISS ]}, { 1: [ SpeciesId.AZURILL ], 10: [ SpeciesId.MARILL ], 18: [ SpeciesId.AZUMARILL ]}, { 1: [ SpeciesId.TEDDIURSA ], 30: [ SpeciesId.URSARING ], 45: [ SpeciesId.URSALUNA ]}, { 1: [ SpeciesId.SWINUB ], 33: [ SpeciesId.PILOSWINE ], 45: [ SpeciesId.MAMOSWINE ]}, { 1: [ SpeciesId.HAPPINY ], 20: [ SpeciesId.CHANSEY ], 35: [ SpeciesId.BLISSEY ]}, { 1: [ SpeciesId.RALTS ], 20: [ SpeciesId.KIRLIA ], 30: [ SpeciesId.GALLADE ]}]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.BLACEPHALON ]},
-    [BiomePoolTier.BOSS]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.FURRET, SpeciesId.DRIFBLIM, SpeciesId.BUTTERFREE, SpeciesId.ALAKAZAM, SpeciesId.WOBBUFFET, SpeciesId.MUSHARNA, SpeciesId.CINCCINO, SpeciesId.ROSERADE, SpeciesId.HATTERENE, SpeciesId.AROMATISSE, SpeciesId.SLURPUFF, SpeciesId.DACHSBUN, SpeciesId.ALCREMIE, SpeciesId.MEOWSTIC, SpeciesId.COPPERAJAH, SpeciesId.MR_RIME, SpeciesId.MR_MIME, SpeciesId.FARIGIRAF, SpeciesId.DONPHAN, SpeciesId.PYROAR, SpeciesId.LUXRAY, SpeciesId.INDEEDEE, SpeciesId.CLEFABLE, SpeciesId.WIGGLYTUFF, SpeciesId.RAPIDASH, SpeciesId.BEAUTIFLY, SpeciesId.DUSTOX, SpeciesId.UNFEZANT, SpeciesId.COMFEY, SpeciesId.RIBOMBEE, SpeciesId.ANNIHILAPE, SpeciesId.AMBIPOM, SpeciesId.SMEARGLE, SpeciesId.SIMISAGE, SpeciesId.PANSEAR, SpeciesId.SIMIPOUR, SpeciesId.WALREIN, SpeciesId.DEWGONG ]},
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.GALAR_RAPIDASH, SpeciesId.GOTHITELLE, SpeciesId.REUNICLUS, SpeciesId.SWANNA, SpeciesId.FLORGES, SpeciesId.GRANBULL, SpeciesId.AUDINO, SpeciesId.MILTANK, SpeciesId.BEWEAR, SpeciesId.FLAMIGO, SpeciesId.TOGEKISS, SpeciesId.AZUMARILL, SpeciesId.URSALUNA, SpeciesId.MAMOSWINE, SpeciesId.BLISSEY, SpeciesId.GARDEVOIR, SpeciesId.GALLADE, SpeciesId.SLAKING, SpeciesId.INFERNAPE, SpeciesId.ORANGURU, SpeciesId.PASSIMIAN, SpeciesId.RILLABOOM, SpeciesId.INCINEROAR, SpeciesId.PRIMARINA ]},
+    [BiomePoolTier.BOSS]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.FURRET, SpeciesId.DRIFBLIM, SpeciesId.BUTTERFREE, SpeciesId.ALAKAZAM, SpeciesId.WOBBUFFET, SpeciesId.MUSHARNA, SpeciesId.CINCCINO, SpeciesId.ROSERADE, SpeciesId.HATTERENE, SpeciesId.AROMATISSE, SpeciesId.SLURPUFF, SpeciesId.DACHSBUN, SpeciesId.ALCREMIE, SpeciesId.MEOWSTIC, SpeciesId.COPPERAJAH, SpeciesId.MR_RIME, SpeciesId.MR_MIME, SpeciesId.FARIGIRAF, SpeciesId.DONPHAN, SpeciesId.PYROAR, SpeciesId.LUXRAY, SpeciesId.INDEEDEE, SpeciesId.CLEFABLE, SpeciesId.WIGGLYTUFF, SpeciesId.RAPIDASH, SpeciesId.BEAUTIFLY, SpeciesId.DUSTOX, SpeciesId.UNFEZANT, SpeciesId.COMFEY, SpeciesId.RIBOMBEE, SpeciesId.ANNIHILAPE, SpeciesId.AMBIPOM, SpeciesId.SMEARGLE, SpeciesId.SIMISAGE, SpeciesId.PANSEAR, SpeciesId.SIMIPOUR, SpeciesId.WALREIN, SpeciesId.DEWGONG, SpeciesId.STOUTLAND, SpeciesId.GREEDENT, SpeciesId.DUBWOOL ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.MEGANIUM, SpeciesId.GALAR_RAPIDASH, SpeciesId.GOTHITELLE, SpeciesId.REUNICLUS, SpeciesId.SWANNA, SpeciesId.FLORGES, SpeciesId.GRANBULL, SpeciesId.AUDINO, SpeciesId.MILTANK, SpeciesId.BEWEAR, SpeciesId.FLAMIGO, SpeciesId.TOGEKISS, SpeciesId.AZUMARILL, SpeciesId.URSALUNA, SpeciesId.MAMOSWINE, SpeciesId.BLISSEY, SpeciesId.GARDEVOIR, SpeciesId.GALLADE, SpeciesId.SLAKING, SpeciesId.INFERNAPE, SpeciesId.ORANGURU, SpeciesId.PASSIMIAN, SpeciesId.RILLABOOM, SpeciesId.INCINEROAR, SpeciesId.PRIMARINA, SpeciesId.INTELEON, SpeciesId.MEOWSCARADA, SpeciesId.SKELEDIRGE, SpeciesId.QUAQUAVAL ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.BLACEPHALON ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
   },
@@ -553,11 +553,11 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.GALAR_PONYTA ], 40: [ SpeciesId.GALAR_RAPIDASH ]}, { 1: [ SpeciesId.GOTHITA ], 32: [ SpeciesId.GOTHORITA ], 41: [ SpeciesId.GOTHITELLE ]}, { 1: [ SpeciesId.GROOKEY ], 16: [ SpeciesId.THWACKEY ], 35: [ SpeciesId.RILLABOOM ]}, { 1: [ SpeciesId.MURKROW ], 35: [ SpeciesId.HONCHKROW ]}, { 1: [ SpeciesId.JANGMO_O ], 35: [ SpeciesId.HAKAMO_O ], 45: [ SpeciesId.KOMMO_O ]}, { 1: [ SpeciesId.RUFFLET ], 54: [ SpeciesId.BRAVIARY ]}, { 1: [ SpeciesId.RUFFLET ], 54: [ SpeciesId.HISUI_BRAVIARY ]}, SpeciesId.AUDINO, SpeciesId.FLAMIGO, { 1: [ SpeciesId.GIMMIGHOUL ], 35: [ SpeciesId.GHOLDENGO ]}, SpeciesId.MIMIKYU, { 1: [ SpeciesId.RALTS ], 20: [ SpeciesId.KIRLIA ], 30: [ SpeciesId.GARDEVOIR ]}, { 1: [ SpeciesId.SLAKOTH ], 18: [ SpeciesId.VIGOROTH ], 36: [ SpeciesId.SLAKING ]}, { 1: [ SpeciesId.ROWLET ], 17: [ SpeciesId.DARTRIX ], 34: [ SpeciesId.DECIDUEYE ]}, SpeciesId.KLEFKI, SpeciesId.FURFROU, { 1: [ SpeciesId.APPLIN ], 25: [ SpeciesId.DIPPLIN ], 35: [ SpeciesId.HYDRAPPLE ]}, { 1: [ SpeciesId.SWABLU ], 35: [ SpeciesId.ALTARIA ]}]},
+      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.CHIKORITA ], 16: [ SpeciesId.BAYLEEF ], 32: [ SpeciesId.MEGANIUM ]}, { 1: [ SpeciesId.GALAR_PONYTA ], 40: [ SpeciesId.GALAR_RAPIDASH ]}, { 1: [ SpeciesId.SNIVY ], 17: [ SpeciesId.SERVINE ], 36: [ SpeciesId.SERPERIOR ]}, { 1: [ SpeciesId.TEPIG ], 17: [ SpeciesId.PIGNITE ], 36: [ SpeciesId.EMBOAR ]}, { 1: [ SpeciesId.OSHAWOTT ], 17: [ SpeciesId.DEWOTT ], 36: [ SpeciesId.SAMUROTT ]}, { 1: [ SpeciesId.GOTHITA ], 32: [ SpeciesId.GOTHORITA ], 41: [ SpeciesId.GOTHITELLE ]}, { 1: [ SpeciesId.CHESPIN ], 16: [ SpeciesId.QUILLADIN ], 36: [ SpeciesId.CHESNAUGHT ]}, { 1: [ SpeciesId.FENNEKIN ], 16: [ SpeciesId.BRAIXEN ], 36: [ SpeciesId.DELPHOX ]}, { 1: [ SpeciesId.ROWLET ], 17: [ SpeciesId.DARTRIX ], 34: [ SpeciesId.DECIDUEYE ]}, { 1: [ SpeciesId.ROWLET ], 17: [ SpeciesId.DARTRIX ], 34: [ SpeciesId.HISUI_DECIDUEYE ]}, { 1: [ SpeciesId.GROOKEY ], 16: [ SpeciesId.THWACKEY ], 35: [ SpeciesId.RILLABOOM ]}, { 1: [ SpeciesId.MURKROW ], 35: [ SpeciesId.HONCHKROW ]}, { 1: [ SpeciesId.JANGMO_O ], 35: [ SpeciesId.HAKAMO_O ], 45: [ SpeciesId.KOMMO_O ]}, { 1: [ SpeciesId.RUFFLET ], 54: [ SpeciesId.BRAVIARY ]}, { 1: [ SpeciesId.RUFFLET ], 54: [ SpeciesId.HISUI_BRAVIARY ]}, SpeciesId.AUDINO, SpeciesId.FLAMIGO, { 1: [ SpeciesId.GIMMIGHOUL ], 35: [ SpeciesId.GHOLDENGO ]}, SpeciesId.MIMIKYU, { 1: [ SpeciesId.RALTS ], 20: [ SpeciesId.KIRLIA ], 30: [ SpeciesId.GARDEVOIR ]}, { 1: [ SpeciesId.SLAKOTH ], 18: [ SpeciesId.VIGOROTH ], 36: [ SpeciesId.SLAKING ]}, { 1: [ SpeciesId.ROWLET ], 17: [ SpeciesId.DARTRIX ], 34: [ SpeciesId.DECIDUEYE ]}, SpeciesId.KLEFKI, SpeciesId.FURFROU, { 1: [ SpeciesId.POPPLIO ], 17: [ SpeciesId.BRIONNE ], 34: [ SpeciesId.PRIMARINA ]}, { 1: [ SpeciesId.SOBBLE ], 16: [ SpeciesId.DRIZZILE ], 35: [ SpeciesId.INTELEON ]}, { 1: [ SpeciesId.APPLIN ], 25: [ SpeciesId.DIPPLIN ], 35: [ SpeciesId.HYDRAPPLE ]}, { 1: [ SpeciesId.SWABLU ], 35: [ SpeciesId.ALTARIA ]}, { 1: [ SpeciesId.SPRIGATITO ], 16: [ SpeciesId.FLORAGATO ], 36: [ SpeciesId.MEOWSCARADA ]}]},
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TOGEPI ], 15: [ SpeciesId.TOGETIC ], 35: [ SpeciesId.TOGEKISS ]}, { 1: [ SpeciesId.BAGON ], 30: [ SpeciesId.SHELGON ], 55: [ SpeciesId.SALAMENCE ]}, { 1: [ SpeciesId.TEDDIURSA ], 30: [ SpeciesId.URSARING ], 45: [ SpeciesId.URSALUNA ]}, { 1: [ SpeciesId.SWINUB ], 33: [ SpeciesId.PILOSWINE ], 45: [ SpeciesId.MAMOSWINE ]}, { 1: [ SpeciesId.HAPPINY ], 20: [ SpeciesId.CHANSEY ], 35: [ SpeciesId.BLISSEY ]}, { 1: [ SpeciesId.RALTS ], 20: [ SpeciesId.KIRLIA ], 30: [ SpeciesId.GALLADE ]}, { 1: [ SpeciesId.DRATINI ], 30: [ SpeciesId.DRAGONAIR ], 55: [ SpeciesId.DRAGONITE ]}]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ENAMORUS ]},
     [BiomePoolTier.BOSS]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ALOLA_PERSIAN, SpeciesId.NIDOQUEEN, SpeciesId.NIDOKING, SpeciesId.RAPIDASH, SpeciesId.PIDGEOT, SpeciesId.AGGRON, SpeciesId.CINCCINO, SpeciesId.ROSERADE, SpeciesId.HATTERENE, SpeciesId.AROMATISSE, SpeciesId.SLURPUFF, SpeciesId.GRUMPIG, SpeciesId.ALCREMIE, SpeciesId.STARAPTOR, SpeciesId.CORVIKNIGHT, SpeciesId.MEOWSTIC, SpeciesId.MR_RIME, SpeciesId.MR_MIME, SpeciesId.POLTEAGEIST, SpeciesId.SIRFETCHD, SpeciesId.FALINKS, SpeciesId.ARBOLIVA, SpeciesId.GARGANACL, SpeciesId.COPPERAJAH, SpeciesId.ARMAROUGE, SpeciesId.CERULEDGE, SpeciesId.DONPHAN, SpeciesId.PYROAR, SpeciesId.LUXRAY, SpeciesId.INDEEDEE, SpeciesId.CLEFABLE, SpeciesId.WIGGLYTUFF, SpeciesId.RAPIDASH, SpeciesId.MABOSSTIFF, SpeciesId.TINKATON, SpeciesId.UNFEZANT, SpeciesId.KINGAMBIT, SpeciesId.COMFEY, SpeciesId.STOUTLAND, SpeciesId.LUCARIO, SpeciesId.LIEPARD, SpeciesId.CHANDELURE, SpeciesId.HAXORUS, SpeciesId.NOIVERN, SpeciesId.AEGISLASH ]},
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.GALAR_RAPIDASH, SpeciesId.GOTHITELLE, SpeciesId.HONCHKROW, SpeciesId.KOMMO_O, SpeciesId.BRAVIARY, SpeciesId.HISUI_BRAVIARY, SpeciesId.AUDINO, SpeciesId.FLAMIGO, SpeciesId.GHOLDENGO, SpeciesId.MIMIKYU, SpeciesId.FLAMIGO, SpeciesId.TOGEKISS, SpeciesId.SALAMENCE, SpeciesId.URSALUNA, SpeciesId.MAMOSWINE, SpeciesId.BLISSEY, SpeciesId.GARDEVOIR, SpeciesId.GALLADE, SpeciesId.SLAKING, SpeciesId.DECIDUEYE, SpeciesId.KLEFKI, SpeciesId.FURFROU, SpeciesId.RILLABOOM, SpeciesId.HYDRAPPLE, SpeciesId.ALTARIA, SpeciesId.DRAGONITE ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.MEGANIUM, SpeciesId.GALAR_RAPIDASH, SpeciesId.SERPERIOR, SpeciesId.EMBOAR, SpeciesId.SAMUROTT, SpeciesId.GOTHITELLE, SpeciesId.CHESNAUGHT, SpeciesId.HONCHKROW, SpeciesId.HISUI_DECIDUEYE, SpeciesId.PRIMARINA, SpeciesId.KOMMO_O, SpeciesId.BRAVIARY, SpeciesId.HISUI_BRAVIARY, SpeciesId.AUDINO, SpeciesId.FLAMIGO, SpeciesId.GHOLDENGO, SpeciesId.MIMIKYU, SpeciesId.FLAMIGO, SpeciesId.TOGEKISS, SpeciesId.SALAMENCE, SpeciesId.URSALUNA, SpeciesId.MAMOSWINE, SpeciesId.BLISSEY, SpeciesId.GARDEVOIR, SpeciesId.GALLADE, SpeciesId.SLAKING, SpeciesId.DECIDUEYE, SpeciesId.KLEFKI, SpeciesId.FURFROU, SpeciesId.RILLABOOM, SpeciesId.INTELEON, SpeciesId.HYDRAPPLE, SpeciesId.ALTARIA, SpeciesId.DRAGONITE, SpeciesId.MEOWSCARADA ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ENAMORUS ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.CALYREX ]}
   },
@@ -599,7 +599,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [ SpeciesId.ABSOL, SpeciesId.SPIRITOMB, { 1: [ SpeciesId.ZORUA ], 30: [ SpeciesId.ZOROARK ]}, { 1: [ SpeciesId.DEINO ], 50: [ SpeciesId.ZWEILOUS ], 64: [ SpeciesId.HYDREIGON ]}, { 1: [ SpeciesId.HONEDGE ], 35: [ SpeciesId.DOUBLADE ], 45: [ SpeciesId.AEGISLASH ]}, { 1: [ SpeciesId.DREEPY ], 50: [ SpeciesId.DRAKLOAK ], 60: [ SpeciesId.DRAGAPULT ]}, { 1: [ SpeciesId.GALAR_YAMASK ], 34: [ SpeciesId.RUNERIGUS ]}, { 1: [ SpeciesId.GIMMIGHOUL ], 40: [ SpeciesId.GHOLDENGO ]}, { 1: [ SpeciesId.DRATINI ], 30: [ SpeciesId.DRAGONAIR ], 55: [ SpeciesId.DRAGONITE ]}, { 1: [ SpeciesId.BAGON ], 30: [ SpeciesId.SHELGON ], 50: [ SpeciesId.SALAMENCE ]}, { 1: [ SpeciesId.GIBLE ], 24: [ SpeciesId.GABITE ], 48: [ SpeciesId.GARCHOMP ]}, { 1: [ SpeciesId.GOOMY ], 40: [ SpeciesId.SLIGGOO ], 50: [ SpeciesId.GOODRA ]}, { 1: [ SpeciesId.JANGMO_O ], 35: [ SpeciesId.HAKAMO_O ], 45: [ SpeciesId.KOMMO_O ]}, SpeciesId.DRACOZOLT, SpeciesId.ARCTOZOLT, SpeciesId.DRACOVISH, SpeciesId.ARCTOVISH, { 1: [ SpeciesId.FRIGIBAX ], 35: [ SpeciesId.ARCTIBAX ], 54: [ SpeciesId.BAXCALIBUR ]}, { 1: [ SpeciesId.DURALUDON ], 50: [ SpeciesId.ARCHALUDON ]}]},
+      [TimeOfDay.ALL]: [ SpeciesId.ABSOL, SpeciesId.SPIRITOMB, { 1: [ SpeciesId.ZORUA ], 30: [ SpeciesId.ZOROARK ]}, { 1: [ SpeciesId.DEINO ], 50: [ SpeciesId.ZWEILOUS ], 64: [ SpeciesId.HYDREIGON ]}, { 1: [ SpeciesId.FROAKIE ], 16: [ SpeciesId.FROGADIER ], 36: [ SpeciesId.GRENINJA ]}, { 1: [ SpeciesId.HONEDGE ], 35: [ SpeciesId.DOUBLADE ], 45: [ SpeciesId.AEGISLASH ]}, { 1: [ SpeciesId.DREEPY ], 50: [ SpeciesId.DRAKLOAK ], 60: [ SpeciesId.DRAGAPULT ]}, { 1: [ SpeciesId.GALAR_YAMASK ], 34: [ SpeciesId.RUNERIGUS ]}, { 1: [ SpeciesId.GIMMIGHOUL ], 40: [ SpeciesId.GHOLDENGO ]}, { 1: [ SpeciesId.DRATINI ], 30: [ SpeciesId.DRAGONAIR ], 55: [ SpeciesId.DRAGONITE ]}, { 1: [ SpeciesId.BAGON ], 30: [ SpeciesId.SHELGON ], 50: [ SpeciesId.SALAMENCE ]}, { 1: [ SpeciesId.GIBLE ], 24: [ SpeciesId.GABITE ], 48: [ SpeciesId.GARCHOMP ]}, { 1: [ SpeciesId.GOOMY ], 40: [ SpeciesId.SLIGGOO ], 50: [ SpeciesId.GOODRA ]}, { 1: [ SpeciesId.ROWLET ], 17: [ SpeciesId.DARTRIX ], 34: [ SpeciesId.DECIDUEYE ]}, { 1: [ SpeciesId.JANGMO_O ], 35: [ SpeciesId.HAKAMO_O ], 45: [ SpeciesId.KOMMO_O ]}, SpeciesId.DRACOZOLT, SpeciesId.ARCTOZOLT, SpeciesId.DRACOVISH, SpeciesId.ARCTOVISH, { 1: [ SpeciesId.FRIGIBAX ], 35: [ SpeciesId.ARCTIBAX ], 54: [ SpeciesId.BAXCALIBUR ]}, { 1: [ SpeciesId.DURALUDON ], 50: [ SpeciesId.ARCHALUDON ]}, { 1: [ SpeciesId.FUECOCO ], 16: [ SpeciesId.CROCALOR ], 36: [ SpeciesId.SKELEDIRGE ]}]},
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.UMBREON, { 1: [ SpeciesId.HISUI_ZORUA ], 30: [ SpeciesId.HISUI_ZOROARK ]}, { 1: [ SpeciesId.LARVITAR ], 30: [ SpeciesId.PUPITAR ], 55: [ SpeciesId.TYRANITAR ]}, { 1: [ SpeciesId.GOOMY ], 40: [ SpeciesId.HISUI_SLIGGOO ], 50: [ SpeciesId.HISUI_GOODRA ]}]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ROARING_MOON ]},
     [BiomePoolTier.BOSS]: {
@@ -609,7 +609,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [ SpeciesId.HOUNDOOM, SpeciesId.SABLEYE, SpeciesId.ABSOL, SpeciesId.HONCHKROW, SpeciesId.SPIRITOMB, SpeciesId.LIEPARD, SpeciesId.ZOROARK, SpeciesId.HYDREIGON, SpeciesId.THIEVUL, SpeciesId.GRIMMSNARL, SpeciesId.MABOSSTIFF, SpeciesId.KINGAMBIT, SpeciesId.SHIFTRY, SpeciesId.SKUNTANK, SpeciesId.SCRAFTY, SpeciesId.KROOKODILE, SpeciesId.MANDIBUZZ, SpeciesId.BOMBIRDIER, SpeciesId.SUDOWOODO, SpeciesId.MISMAGIUS, SpeciesId.BANETTE, SpeciesId.DRIFBLIM, SpeciesId.DUSKNOIR, SpeciesId.GENGAR, SpeciesId.COFAGRIGUS, SpeciesId.CHANDELURE, SpeciesId.GOURGEIST, SpeciesId.HOUNDSTONE ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.UMBREON, SpeciesId.HISUI_SAMUROTT, SpeciesId.AEGISLASH, SpeciesId.DRAGAPULT, SpeciesId.RUNERIGUS, SpeciesId.GHOLDENGO, SpeciesId.HISUI_ZOROARK, SpeciesId.TYRANITAR ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.UMBREON, SpeciesId.GRENINJA, SpeciesId.AEGISLASH, SpeciesId.DECIDUEYE, SpeciesId.DRAGAPULT, SpeciesId.RUNERIGUS, SpeciesId.SKELEDIRGE, SpeciesId.GHOLDENGO, SpeciesId.HISUI_ZOROARK, SpeciesId.TYRANITAR ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ROARING_MOON ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ETERNATUS ]}
   },
@@ -649,7 +649,7 @@ export const biomePokemonPools: BiomePokemonPools = {
         { 1: [ SpeciesId.SHROOMISH ], 23: [ SpeciesId.BRELOOM ]},
         { 1: [ SpeciesId.VENIPEDE ], 22: [ SpeciesId.WHIRLIPEDE ], 30: [ SpeciesId.SCOLIPEDE ]}
       ],
-      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TAROUNTULA ], 15: [ SpeciesId.SPIDOPS ]}, { 1: [ SpeciesId.NYMBLE ], 24: [ SpeciesId.LOKIX ]}, { 1: [ SpeciesId.SHROODLE ], 28: [ SpeciesId.GRAFAIAI ]}]
+      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TAROUNTULA ], 15: [ SpeciesId.SPIDOPS ]}, { 1: [ SpeciesId.NYMBLE ], 24: [ SpeciesId.LOKIX ]}, { 1: [ SpeciesId.SHROODLE ], 28: [ SpeciesId.GRAFAIAI ]}, { 1: [ SpeciesId.SKWOVET ], 24: [ SpeciesId.GREEDENT ]}, { 1: [ SpeciesId.LECHONK ], 18: [ SpeciesId.OINKOLOGNE ]}]
     },
     [BiomePoolTier.UNCOMMON]: {
       [TimeOfDay.DAWN]: [ SpeciesId.ROSELIA, SpeciesId.MOTHIM, { 1: [ SpeciesId.SEWADDLE ], 20: [ SpeciesId.SWADLOON ], 30: [ SpeciesId.LEAVANNY ]}],
@@ -684,10 +684,10 @@ export const biomePokemonPools: BiomePokemonPools = {
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.CELEBI ]},
     [BiomePoolTier.BOSS]: {
       [TimeOfDay.DAWN]: [ SpeciesId.VICTREEBEL, SpeciesId.MOTHIM, SpeciesId.VESPIQUEN, SpeciesId.LILLIGANT, SpeciesId.SAWSBUCK ],
-      [TimeOfDay.DAY]: [ SpeciesId.VICTREEBEL, SpeciesId.BEAUTIFLY, SpeciesId.MOTHIM, SpeciesId.VESPIQUEN, SpeciesId.LILLIGANT, SpeciesId.SAWSBUCK ],
+      [TimeOfDay.DAY]: [ SpeciesId.VICTREEBEL, SpeciesId.BEAUTIFLY, SpeciesId.MOTHIM, SpeciesId.VESPIQUEN, SpeciesId.LILLIGANT, SpeciesId.SAWSBUCK, SpeciesId.OINKOLOGNE ],
       [TimeOfDay.DUSK]: [ SpeciesId.ARIADOS, SpeciesId.FORRETRESS, SpeciesId.SHIFTRY, SpeciesId.BRELOOM, SpeciesId.SCOLIPEDE, SpeciesId.ORBEETLE ],
       [TimeOfDay.NIGHT]: [ SpeciesId.VENOMOTH, SpeciesId.NOCTOWL, SpeciesId.ARIADOS, SpeciesId.FORRETRESS, SpeciesId.DUSTOX, SpeciesId.SHIFTRY, SpeciesId.BRELOOM, SpeciesId.SCOLIPEDE, SpeciesId.ORBEETLE ],
-      [TimeOfDay.ALL]: [ SpeciesId.WORMADAM, SpeciesId.SIMISAGE, SpeciesId.SPIDOPS, SpeciesId.LOKIX, SpeciesId.GRAFAIAI ]
+      [TimeOfDay.ALL]: [ SpeciesId.WORMADAM, SpeciesId.SIMISAGE, SpeciesId.GREEDENT, SpeciesId.SPIDOPS, SpeciesId.LOKIX, SpeciesId.GRAFAIAI ]
     },
     [BiomePoolTier.BOSS_RARE]: {
       [TimeOfDay.DAWN]: [ SpeciesId.STANTLER ],
@@ -726,7 +726,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [ SpeciesId.LAPRAS, { 1: [ SpeciesId.PIPLUP ], 16: [ SpeciesId.PRINPLUP ], 36: [ SpeciesId.EMPOLEON ]}, { 1: [ SpeciesId.POPPLIO ], 17: [ SpeciesId.BRIONNE ], 34: [ SpeciesId.PRIMARINA ]}]
+      [TimeOfDay.ALL]: [ SpeciesId.LAPRAS, { 1: [ SpeciesId.PIPLUP ], 16: [ SpeciesId.PRINPLUP ], 36: [ SpeciesId.EMPOLEON ]}, { 1: [ SpeciesId.OSHAWOTT ], 17: [ SpeciesId.DEWOTT ], 36: [ SpeciesId.SAMUROTT ]}, { 1: [ SpeciesId.OSHAWOTT ], 17: [ SpeciesId.DEWOTT ], 36: [ SpeciesId.HISUI_SAMUROTT ]}, { 1: [ SpeciesId.POPPLIO ], 17: [ SpeciesId.BRIONNE ], 34: [ SpeciesId.PRIMARINA ]}]
     },
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.KINGDRA, SpeciesId.ROTOM, { 1: [ SpeciesId.TIRTOUGA ], 37: [ SpeciesId.CARRACOSTA ]}]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []},
@@ -737,7 +737,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [ SpeciesId.SHARPEDO, SpeciesId.LUMINEON, SpeciesId.MALAMAR ],
       [TimeOfDay.ALL]: [ SpeciesId.TENTACRUEL, SpeciesId.FLOATZEL, SpeciesId.SIMIPOUR, SpeciesId.KILOWATTREL ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.KINGDRA, SpeciesId.EMPOLEON, SpeciesId.PRIMARINA ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.KINGDRA, SpeciesId.EMPOLEON, SpeciesId.SAMUROTT, SpeciesId.PRIMARINA ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ROTOM, SpeciesId.PHIONE, SpeciesId.MANAPHY ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.LUGIA ]}
   },
@@ -751,7 +751,9 @@ export const biomePokemonPools: BiomePokemonPools = {
         { 1: [ SpeciesId.POLIWAG ], 25: [ SpeciesId.POLIWHIRL ]},
         { 1: [ SpeciesId.GULPIN ], 26: [ SpeciesId.SWALOT ]},
         { 1: [ SpeciesId.SHELLOS ], 30: [ SpeciesId.GASTRODON ]},
-        { 1: [ SpeciesId.TYMPOLE ], 25: [ SpeciesId.PALPITOAD ], 36: [ SpeciesId.SEISMITOAD ]}
+        { 1: [ SpeciesId.BIDOOF ], 15: [ SpeciesId.BIBAREL ]},
+        { 1: [ SpeciesId.TYMPOLE ], 25: [ SpeciesId.PALPITOAD ], 36: [ SpeciesId.SEISMITOAD ]},
+        { 1: [ SpeciesId.LECHONK ], 18: [ SpeciesId.OINKOLOGNE ]}
       ]
     },
     [BiomePoolTier.UNCOMMON]: {
@@ -772,7 +774,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TOTODILE ], 18: [ SpeciesId.CROCONAW ], 30: [ SpeciesId.FERALIGATR ]}, { 1: [ SpeciesId.MUDKIP ], 16: [ SpeciesId.MARSHTOMP ], 36: [ SpeciesId.SWAMPERT ]}]
+      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.SQUIRTLE ], 16: [ SpeciesId.WARTORTLE ], 36: [ SpeciesId.BLASTOISE ]}, { 1: [ SpeciesId.TOTODILE ], 18: [ SpeciesId.CROCONAW ], 30: [ SpeciesId.FERALIGATR ]}, { 1: [ SpeciesId.MUDKIP ], 16: [ SpeciesId.MARSHTOMP ], 36: [ SpeciesId.SWAMPERT ]}, { 1: [ SpeciesId.FROAKIE ], 16: [ SpeciesId.FROGADIER ], 36: [ SpeciesId.GRENINJA ]}]
     },
     [BiomePoolTier.SUPER_RARE]: {
       [TimeOfDay.DAWN]: [{ 1: [ SpeciesId.GALAR_SLOWPOKE ], 40: [ SpeciesId.GALAR_SLOWBRO ]}, { 1: [ SpeciesId.HISUI_SLIGGOO ], 80: [ SpeciesId.HISUI_GOODRA ]}],
@@ -787,14 +789,14 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [ SpeciesId.QUAGSIRE, SpeciesId.LUDICOLO ],
       [TimeOfDay.DUSK]: [ SpeciesId.ARBOK, SpeciesId.CLODSIRE ],
       [TimeOfDay.NIGHT]: [ SpeciesId.ARBOK, SpeciesId.CLODSIRE ],
-      [TimeOfDay.ALL]: [ SpeciesId.POLIWRATH, SpeciesId.SWALOT, SpeciesId.WHISCASH, SpeciesId.GASTRODON, SpeciesId.SEISMITOAD, SpeciesId.STUNFISK, SpeciesId.TOXAPEX ]
+      [TimeOfDay.ALL]: [ SpeciesId.POLIWRATH, SpeciesId.SWALOT, SpeciesId.WHISCASH, SpeciesId.BIBAREL, SpeciesId.GASTRODON, SpeciesId.SEISMITOAD, SpeciesId.STUNFISK, SpeciesId.TOXAPEX, SpeciesId.OINKOLOGNE ]
     },
     [BiomePoolTier.BOSS_RARE]: {
       [TimeOfDay.DAWN]: [ SpeciesId.GALAR_SLOWBRO, SpeciesId.GALAR_SLOWKING, SpeciesId.HISUI_GOODRA ],
       [TimeOfDay.DAY]: [ SpeciesId.GALAR_SLOWBRO, SpeciesId.GALAR_SLOWKING, SpeciesId.HISUI_GOODRA ],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [ SpeciesId.FERALIGATR, SpeciesId.POLITOED, SpeciesId.SWAMPERT, SpeciesId.GALAR_STUNFISK ]
+      [TimeOfDay.ALL]: [ SpeciesId.BLASTOISE, SpeciesId.FERALIGATR, SpeciesId.POLITOED, SpeciesId.SWAMPERT, SpeciesId.GRENINJA, SpeciesId.GALAR_STUNFISK ]
     },
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.PECHARUNT ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
@@ -821,7 +823,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [{ 1: [ SpeciesId.BURMY ], 20: [ SpeciesId.WORMADAM ]}, { 1: [ SpeciesId.CLAUNCHER ], 37: [ SpeciesId.CLAWITZER ]}, { 1: [ SpeciesId.SANDYGAST ], 42: [ SpeciesId.PALOSSAND ]}]
     },
-    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.QUAXLY ], 16: [ SpeciesId.QUAXWELL ], 36: [ SpeciesId.QUAQUAVAL ]}, SpeciesId.TATSUGIRI ]},
+    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.SQUIRTLE ], 16: [ SpeciesId.WARTORTLE ], 36: [ SpeciesId.BLASTOISE ]}, { 1: [ SpeciesId.TOTODILE ], 18: [ SpeciesId.CROCONAW ], 30: [ SpeciesId.FERALIGATR ]}, { 1: [ SpeciesId.QUAXLY ], 16: [ SpeciesId.QUAXWELL ], 36: [ SpeciesId.QUAQUAVAL ]}, SpeciesId.TATSUGIRI ]},
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TIRTOUGA ], 37: [ SpeciesId.CARRACOSTA ]}]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.CRESSELIA, SpeciesId.KELDEO ]},
     [BiomePoolTier.BOSS]: {
@@ -831,7 +833,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [ SpeciesId.CLOYSTER ],
       [TimeOfDay.ALL]: [ SpeciesId.KINGLER, SpeciesId.CRAWDAUNT, SpeciesId.WORMADAM, SpeciesId.CRUSTLE, SpeciesId.BARBARACLE, SpeciesId.CLAWITZER, SpeciesId.TOXAPEX, SpeciesId.PALOSSAND ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.CARRACOSTA, SpeciesId.QUAQUAVAL ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.BLASTOISE, SpeciesId.FERALIGATR, SpeciesId.CARRACOSTA, SpeciesId.QUAQUAVAL ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.CRESSELIA, SpeciesId.KELDEO ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
   },
@@ -866,6 +868,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.ALL]: [
         { 1: [ SpeciesId.SQUIRTLE ], 16: [ SpeciesId.WARTORTLE ], 36: [ SpeciesId.BLASTOISE ]},
         { 1: [ SpeciesId.DRATINI ], 30: [ SpeciesId.DRAGONAIR ], 55: [ SpeciesId.DRAGONITE ]},
+        { 1: [ SpeciesId.TOTODILE ], 18: [ SpeciesId.CROCONAW ], 30: [ SpeciesId.FERALIGATR ]},
         { 1: [ SpeciesId.BAGON ], 30: [ SpeciesId.SHELGON ], 50: [ SpeciesId.SALAMENCE ]},
         { 1: [ SpeciesId.DEINO ], 50: [ SpeciesId.ZWEILOUS ], 64: [ SpeciesId.HYDREIGON ]},
         { 1: [ SpeciesId.GOOMY ], 40: [ SpeciesId.SLIGGOO ], 50: [ SpeciesId.GOODRA ]},
@@ -890,7 +893,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [ SpeciesId.AZUMARILL ],
       [TimeOfDay.ALL]: [ SpeciesId.GOLDUCK, SpeciesId.SLOWBRO, SpeciesId.SEAKING, SpeciesId.GYARADOS, SpeciesId.MASQUERAIN, SpeciesId.WISHIWASHI, SpeciesId.SWANNA, SpeciesId.DREDNAW, SpeciesId.CARRACOSTA, SpeciesId.FLAPPLE, SpeciesId.APPLETUN, SpeciesId.KINGDRA, SpeciesId.ALTARIA, SpeciesId.HAXORUS, SpeciesId.DRUDDIGON, SpeciesId.DRAMPA, SpeciesId.DRAGALGE, SpeciesId.CYCLIZAR, SpeciesId.TATSUGIRI, SpeciesId.DONDOZO, SpeciesId.HYDRAPPLE, SpeciesId.CRAWDAUNT, SpeciesId.WHISCASH ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.BLASTOISE, SpeciesId.VAPOREON, SpeciesId.SLOWKING, SpeciesId.DRAGONITE, SpeciesId.SALAMENCE, SpeciesId.HYDREIGON, SpeciesId.GOODRA, SpeciesId.HISUI_GOODRA, SpeciesId.DRAGAPULT, SpeciesId.BAXCALIBUR, SpeciesId.ARCHALUDON, SpeciesId.MILOTIC, SpeciesId.DRACOZOLT, SpeciesId.ARCTOZOLT, SpeciesId.DRACOVISH, SpeciesId.ARCTOVISH, SpeciesId.LAPRAS ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.BLASTOISE, SpeciesId.VAPOREON, SpeciesId.FERALIGATR, SpeciesId.SLOWKING, SpeciesId.DRAGONITE, SpeciesId.SALAMENCE, SpeciesId.HYDREIGON, SpeciesId.GOODRA, SpeciesId.HISUI_GOODRA, SpeciesId.DRAGAPULT, SpeciesId.BAXCALIBUR, SpeciesId.ARCHALUDON, SpeciesId.MILOTIC, SpeciesId.DRACOZOLT, SpeciesId.ARCTOZOLT, SpeciesId.DRACOVISH, SpeciesId.ARCTOVISH, SpeciesId.LAPRAS ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.WALKING_WAKE ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
   },
@@ -983,6 +986,7 @@ export const biomePokemonPools: BiomePokemonPools = {
         { 1: [ SpeciesId.PSYDUCK ], 33: [ SpeciesId.GOLDUCK ]},
         { 1: [ SpeciesId.GOLDEEN ], 33: [ SpeciesId.SEAKING ]},
         { 1: [ SpeciesId.MAGIKARP ], 20: [ SpeciesId.GYARADOS ]},
+        { 1: [ SpeciesId.BIDOOF ], 15: [ SpeciesId.BIBAREL ]},
         { 1: [ SpeciesId.CHEWTLE ], 22: [ SpeciesId.DREDNAW ]}
       ]
     },
@@ -1000,9 +1004,12 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [
         { 1: [ SpeciesId.SQUIRTLE ], 16: [ SpeciesId.WARTORTLE ], 36: [ SpeciesId.BLASTOISE ]},
+        { 1: [ SpeciesId.MUDKIP ], 16: [ SpeciesId.MARSHTOMP ], 36: [ SpeciesId.SWAMPERT ]},
         { 1: [ SpeciesId.OSHAWOTT ], 17: [ SpeciesId.DEWOTT ], 36: [ SpeciesId.SAMUROTT ]},
+        { 1: [ SpeciesId.OSHAWOTT ], 17: [ SpeciesId.DEWOTT ], 36: [ SpeciesId.HISUI_SAMUROTT ]},
         { 1: [ SpeciesId.FROAKIE ], 16: [ SpeciesId.FROGADIER ], 36: [ SpeciesId.GRENINJA ]},
-        { 1: [ SpeciesId.SOBBLE ], 16: [ SpeciesId.DRIZZILE ], 35: [ SpeciesId.INTELEON ]}
+        { 1: [ SpeciesId.SOBBLE ], 16: [ SpeciesId.DRIZZILE ], 35: [ SpeciesId.INTELEON ]},
+        { 1: [ SpeciesId.QUAXLY ], 16: [ SpeciesId.QUAXWELL ], 36: [ SpeciesId.QUAQUAVAL ]}
       ]
     },
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.VAPOREON, SpeciesId.SLOWKING ]},
@@ -1012,9 +1019,9 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [ SpeciesId.SWANNA, SpeciesId.ARAQUANID ],
       [TimeOfDay.DUSK]: [ SpeciesId.AZUMARILL ],
       [TimeOfDay.NIGHT]: [ SpeciesId.AZUMARILL ],
-      [TimeOfDay.ALL]: [ SpeciesId.GOLDUCK, SpeciesId.SLOWBRO, SpeciesId.SEAKING, SpeciesId.GYARADOS, SpeciesId.MASQUERAIN, SpeciesId.WISHIWASHI, SpeciesId.SWANNA, SpeciesId.DREDNAW ]
+      [TimeOfDay.ALL]: [ SpeciesId.GOLDUCK, SpeciesId.SLOWBRO, SpeciesId.SEAKING, SpeciesId.GYARADOS, SpeciesId.BIBAREL, SpeciesId.MASQUERAIN, SpeciesId.WISHIWASHI, SpeciesId.SWANNA, SpeciesId.DREDNAW ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.BLASTOISE, SpeciesId.VAPOREON, SpeciesId.SLOWKING, SpeciesId.SAMUROTT, SpeciesId.GRENINJA, SpeciesId.INTELEON ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.BLASTOISE, SpeciesId.VAPOREON, SpeciesId.SLOWKING, SpeciesId.SWAMPERT, SpeciesId.SAMUROTT, SpeciesId.GRENINJA, SpeciesId.INTELEON, SpeciesId.QUAQUAVAL ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.MESPRIT, SpeciesId.BATTLE_BOND_GRENINJA ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
   },
@@ -1086,6 +1093,7 @@ export const biomePokemonPools: BiomePokemonPools = {
         { 1: [ SpeciesId.PSYDUCK ], 33: [ SpeciesId.GOLDUCK ]},
         { 1: [ SpeciesId.GOLDEEN ], 33: [ SpeciesId.SEAKING ]},
         { 1: [ SpeciesId.MAGIKARP ], 20: [ SpeciesId.GYARADOS ]},
+        { 1: [ SpeciesId.BIDOOF ], 15: [ SpeciesId.BIBAREL ]},
         { 1: [ SpeciesId.CHEWTLE ], 22: [ SpeciesId.DREDNAW ]},
         { 1: [ SpeciesId.PANPOUR ], 22: [ SpeciesId.SIMIPOUR ]}
       ]
@@ -1102,7 +1110,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [ SpeciesId.VOLBEAT, SpeciesId.ILLUMISE ],
-      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.SOBBLE ], 16: [ SpeciesId.DRIZZILE ], 35: [ SpeciesId.INTELEON ]}, SpeciesId.DONDOZO ]
+      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.SQUIRTLE ], 16: [ SpeciesId.WARTORTLE ], 36: [ SpeciesId.BLASTOISE ]}, { 1: [ SpeciesId.TOTODILE ], 18: [ SpeciesId.CROCONAW ], 30: [ SpeciesId.FERALIGATR ]}, { 1: [ SpeciesId.OSHAWOTT ], 17: [ SpeciesId.DEWOTT ], 36: [ SpeciesId.SAMUROTT ]}, { 1: [ SpeciesId.FROAKIE ], 16: [ SpeciesId.FROGADIER ], 36: [ SpeciesId.GRENINJA ]}, { 1: [ SpeciesId.SOBBLE ], 16: [ SpeciesId.DRIZZILE ], 35: [ SpeciesId.INTELEON ]}, { 1: [ SpeciesId.QUAXLY ], 16: [ SpeciesId.QUAXWELL ], 36: [ SpeciesId.QUAQUAVAL ]}, SpeciesId.DONDOZO ]
     },
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.VAPOREON, SpeciesId.SLOWKING ]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.FEEBAS ], 37: [ SpeciesId.MILOTIC ]}, SpeciesId.SUICUNE ]},
@@ -1111,9 +1119,9 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [ SpeciesId.SWANNA, SpeciesId.ARAQUANID ],
       [TimeOfDay.DUSK]: [ SpeciesId.AZUMARILL ],
       [TimeOfDay.NIGHT]: [ SpeciesId.AZUMARILL ],
-      [TimeOfDay.ALL]: [ SpeciesId.GOLDUCK, SpeciesId.SLOWBRO, SpeciesId.SEAKING, SpeciesId.GYARADOS, SpeciesId.MASQUERAIN, SpeciesId.WISHIWASHI, SpeciesId.CRAWDAUNT, SpeciesId.CLOYSTER, SpeciesId.KINGLER, SpeciesId.BASCULEGION, SpeciesId.EELEKTROSS, SpeciesId.YANMEGA, SpeciesId.SIMIPOUR, SpeciesId.DREDNAW,  SpeciesId.DONDOZO ]
+      [TimeOfDay.ALL]: [ SpeciesId.GOLDUCK, SpeciesId.SLOWBRO, SpeciesId.SEAKING, SpeciesId.GYARADOS, SpeciesId.MASQUERAIN, SpeciesId.WISHIWASHI, SpeciesId.CRAWDAUNT, SpeciesId.CLOYSTER, SpeciesId.KINGLER, SpeciesId.BIBAREL, SpeciesId.BASCULEGION, SpeciesId.EELEKTROSS, SpeciesId.YANMEGA, SpeciesId.SIMIPOUR, SpeciesId.DREDNAW,  SpeciesId.DONDOZO ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.VAPOREON, SpeciesId.SLOWKING, SpeciesId.MILOTIC, SpeciesId.INTELEON, SpeciesId.DONDOZO ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.BLASTOISE, SpeciesId.VAPOREON, SpeciesId.FERALIGATR, SpeciesId.SLOWKING, SpeciesId.MILOTIC, SpeciesId.SAMUROTT, SpeciesId.GRENINJA, SpeciesId.INTELEON, SpeciesId.QUAQUAVAL, SpeciesId.DONDOZO ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.SUICUNE ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
   },
@@ -1208,7 +1216,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       ],
       [TimeOfDay.DUSK]: [{ 1: [ SpeciesId.RHYHORN ], 42: [ SpeciesId.RHYDON ]}, { 1: [ SpeciesId.ARON ], 32: [ SpeciesId.LAIRON ], 42: [ SpeciesId.AGGRON ]}, { 1: [ SpeciesId.ROGGENROLA ], 25: [ SpeciesId.BOLDORE ]}],
       [TimeOfDay.NIGHT]: [{ 1: [ SpeciesId.RHYHORN ], 42: [ SpeciesId.RHYDON ]}, { 1: [ SpeciesId.ARON ], 32: [ SpeciesId.LAIRON ], 42: [ SpeciesId.AGGRON ]}, { 1: [ SpeciesId.ROGGENROLA ], 25: [ SpeciesId.BOLDORE ]}],
-      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.PIDGEY ], 18: [ SpeciesId.PIDGEOTTO ], 36: [ SpeciesId.PIDGEOT ]}, { 1: [ SpeciesId.SPEAROW ], 20: [ SpeciesId.FEAROW ]}, { 1: [ SpeciesId.SKIDDO ], 32: [ SpeciesId.GOGOAT ]}]
+      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.PIDGEY ], 18: [ SpeciesId.PIDGEOTTO ], 36: [ SpeciesId.PIDGEOT ]}, { 1: [ SpeciesId.SPEAROW ], 20: [ SpeciesId.FEAROW ]}, { 1: [ SpeciesId.BUNNELBY ], 20: [ SpeciesId.DIGGERSBY ]}, { 1: [ SpeciesId.SKIDDO ], 32: [ SpeciesId.GOGOAT ]}, { 1: [ SpeciesId.WOOLOO ], 24: [ SpeciesId.DUBWOOL ]}]
     },
     [BiomePoolTier.UNCOMMON]: {
       [TimeOfDay.DAWN]: [
@@ -1267,7 +1275,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [ SpeciesId.SWELLOW, SpeciesId.ALTARIA, SpeciesId.STARAPTOR, SpeciesId.UNFEZANT, SpeciesId.BRAVIARY, SpeciesId.TALONFLAME, SpeciesId.CORVIKNIGHT, SpeciesId.ESPATHRA ],
       [TimeOfDay.DUSK]: [ SpeciesId.MANDIBUZZ ],
       [TimeOfDay.NIGHT]: [ SpeciesId.MANDIBUZZ ],
-      [TimeOfDay.ALL]: [ SpeciesId.PIDGEOT, SpeciesId.FEAROW, SpeciesId.SKARMORY, SpeciesId.AGGRON, SpeciesId.GOGOAT, SpeciesId.GARGANACL ]
+      [TimeOfDay.ALL]: [ SpeciesId.PIDGEOT, SpeciesId.FEAROW, SpeciesId.SKARMORY, SpeciesId.AGGRON, SpeciesId.DIGGERSBY, SpeciesId.GOGOAT, SpeciesId.DUBWOOL, SpeciesId.GARGANACL ]
     },
     [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [ SpeciesId.HISUI_BRAVIARY ], [TimeOfDay.DAY]: [ SpeciesId.HISUI_BRAVIARY ], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ROTOM, SpeciesId.BLAZIKEN, SpeciesId.RAMPARDOS, SpeciesId.BASTIODON, SpeciesId.HAWLUCHA ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.TING_LU, SpeciesId.OGERPON, SpeciesId.IRON_THORNS ]},
@@ -1283,7 +1291,10 @@ export const biomePokemonPools: BiomePokemonPools = {
         { 1: [ SpeciesId.DIGLETT ], 26: [ SpeciesId.DUGTRIO ]},
         { 1: [ SpeciesId.GEODUDE ], 25: [ SpeciesId.GRAVELER ]},
         { 1: [ SpeciesId.RHYHORN ], 42: [ SpeciesId.RHYDON ]},
+        { 1: [ SpeciesId.PATRAT ], 20: [ SpeciesId.WATCHOG ]},
         { 1: [ SpeciesId.DRILBUR ], 31: [ SpeciesId.EXCADRILL ]},
+        { 1: [ SpeciesId.BUNNELBY ], 20: [ SpeciesId.DIGGERSBY ]}, 
+        { 1: [ SpeciesId.YUNGOOS ], 30: [ SpeciesId.GUMSHOOS ]},
         { 1: [ SpeciesId.MUDBRAY ], 30: [ SpeciesId.MUDSDALE ]}
       ]
     },
@@ -1299,7 +1310,7 @@ export const biomePokemonPools: BiomePokemonPools = {
         { 1: [ SpeciesId.CUFANT ], 34: [ SpeciesId.COPPERAJAH ]}
       ]
     },
-    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ONIX, SpeciesId.KLAWF, SpeciesId.GLIGAR, { 1: [ SpeciesId.POLTCHAGEIST ], 30: [ SpeciesId.SINISTCHA ]}]},
+    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ONIX, { 1: [ SpeciesId.TURTWIG ], 18: [ SpeciesId.GROTLE ], 32: [ SpeciesId.TORTERRA ]}, SpeciesId.KLAWF, SpeciesId.GLIGAR, { 1: [ SpeciesId.POLTCHAGEIST ], 30: [ SpeciesId.SINISTCHA ]}]},
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.OKIDOGI ]},
     [BiomePoolTier.BOSS]: {
@@ -1307,9 +1318,9 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [ SpeciesId.DONPHAN, SpeciesId.CENTISKORCH, SpeciesId.SCOVILLAIN ],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [ SpeciesId.MAROWAK ],
-      [TimeOfDay.ALL]: [ SpeciesId.DUGTRIO, SpeciesId.GOLEM, SpeciesId.RHYPERIOR, SpeciesId.GLISCOR, SpeciesId.EXCADRILL, SpeciesId.MUDSDALE, SpeciesId.COPPERAJAH ]
+      [TimeOfDay.ALL]: [ SpeciesId.DUGTRIO, SpeciesId.GOLEM, SpeciesId.RHYPERIOR, SpeciesId.GLISCOR, SpeciesId.WATCHOG, SpeciesId.EXCADRILL, SpeciesId.DIGGERSBY, SpeciesId.GUMSHOOS, SpeciesId.MUDSDALE, SpeciesId.COPPERAJAH ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.STEELIX, SpeciesId.KLAWF, SpeciesId.SINISTCHA ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.STEELIX, SpeciesId.TORTERRA, SpeciesId.KLAWF, SpeciesId.SINISTCHA ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.OKIDOGI ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
   },
@@ -1436,7 +1447,9 @@ export const biomePokemonPools: BiomePokemonPools = {
         { 1: [ SpeciesId.NATU ], 25: [ SpeciesId.XATU ]},
         { 1: [ SpeciesId.MURKROW ], 35: [ SpeciesId.HONCHKROW ]},
         { 1: [ SpeciesId.DRIFLOON ], 28: [ SpeciesId.DRIFBLIM ]},
+        { 1: [ SpeciesId.PATRAT ], 20: [ SpeciesId.WATCHOG ]},
         SpeciesId.CARBINK,
+        { 1: [ SpeciesId.YUNGOOS ], 30: [ SpeciesId.GUMSHOOS ]},
         { 1: [ SpeciesId.ROCKRUFF ], 25: [ SpeciesId.LYCANROC ]},
         { 1: [ SpeciesId.ROLYCOLY ], 18: [ SpeciesId.CARKOL ], 34: [ SpeciesId.COALOSSAL ]},
         { 1: [ SpeciesId.ROOKIDEE ], 18: [ SpeciesId.CORVISQUIRE ], 38: [ SpeciesId.CORVIKNIGHT ]},
@@ -1502,15 +1515,15 @@ export const biomePokemonPools: BiomePokemonPools = {
         { 1: [ SpeciesId.CUFANT ], 34: [ SpeciesId.COPPERAJAH ]}
       ]
     },
-    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ONIX, SpeciesId.GLIGAR, { 1: [ SpeciesId.POLTCHAGEIST ], 30: [ SpeciesId.SINISTCHA ]}, SpeciesId.AERODACTYL, { 1: [ SpeciesId.SCYTHER ], 35: [ SpeciesId.SCIZOR ]}, { 1: [ SpeciesId.SCYTHER ], 35: [ SpeciesId.KLEAVOR ]}, { 1: [ SpeciesId.GLIMMET ], 35: [ SpeciesId.GLIMMORA ]}, SpeciesId.DRACOZOLT, SpeciesId.ARCTOZOLT, SpeciesId.DRACOVISH, SpeciesId.ARCTOVISH, { 1: [ SpeciesId.RUFFLET ], 54: [ SpeciesId.BRAVIARY ]}, { 1: [ SpeciesId.VULLABY ], 54: [ SpeciesId.MANDIBUZZ ]}]},
-    [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.LARVITAR ], 30: [ SpeciesId.PUPITAR ], 55: [ SpeciesId.TYRANITAR ]}, { 1: [ SpeciesId.GIBLE ], 24: [ SpeciesId.GABITE ], 48: [ SpeciesId.GARCHOMP ]}, { 1: [ SpeciesId.BELDUM ], 20: [ SpeciesId.METANG ], 45: [ SpeciesId.METAGROSS ]}, { 1: [ SpeciesId.DURALUDON ], 50: [ SpeciesId.ARCHALUDON ]}, { 1: [ SpeciesId.RUFFLET ], 54: [ SpeciesId.HISUI_BRAVIARY ]}, { 1: [ SpeciesId.JANGMO_O ], 35: [ SpeciesId.HAKAMO_O ], 45: [ SpeciesId.KOMMO_O ]}]},
+    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ONIX, SpeciesId.GLIGAR, { 1: [ SpeciesId.TORCHIC ], 16: [ SpeciesId.COMBUSKEN ], 36: [ SpeciesId.BLAZIKEN ]}, { 1: [ SpeciesId.TURTWIG ], 18: [ SpeciesId.GROTLE ], 32: [ SpeciesId.TORTERRA ]}, { 1: [ SpeciesId.CHESPIN ], 16: [ SpeciesId.QUILLADIN ], 36: [ SpeciesId.CHESNAUGHT ]}, { 1: [ SpeciesId.ROWLET ], 17: [ SpeciesId.DARTRIX ], 34: [ SpeciesId.HISUI_DECIDUEYE ]}, { 1: [ SpeciesId.POLTCHAGEIST ], 30: [ SpeciesId.SINISTCHA ]}, SpeciesId.AERODACTYL, { 1: [ SpeciesId.SCYTHER ], 35: [ SpeciesId.SCIZOR ]}, { 1: [ SpeciesId.SCYTHER ], 35: [ SpeciesId.KLEAVOR ]}, { 1: [ SpeciesId.GLIMMET ], 35: [ SpeciesId.GLIMMORA ]}, SpeciesId.DRACOZOLT, SpeciesId.ARCTOZOLT, SpeciesId.DRACOVISH, SpeciesId.ARCTOVISH, { 1: [ SpeciesId.RUFFLET ], 54: [ SpeciesId.BRAVIARY ]}, { 1: [ SpeciesId.VULLABY ], 54: [ SpeciesId.MANDIBUZZ ]}]},
+    [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.LARVITAR ], 30: [ SpeciesId.PUPITAR ], 55: [ SpeciesId.TYRANITAR ]}, { 1: [ SpeciesId.GIBLE ], 24: [ SpeciesId.GABITE ], 48: [ SpeciesId.GARCHOMP ]}, { 1: [ SpeciesId.BELDUM ], 20: [ SpeciesId.METANG ], 45: [ SpeciesId.METAGROSS ]}, { 1: [ SpeciesId.DURALUDON ], 50: [ SpeciesId.ARCHALUDON ]}, { 1: [ SpeciesId.RUFFLET ], 54: [ SpeciesId.HISUI_BRAVIARY ]}, { 1: [ SpeciesId.JANGMO_O ], 35: [ SpeciesId.HAKAMO_O ], 45: [ SpeciesId.KOMMO_O ]}, { 1: [ SpeciesId.SCORBUNNY ], 16: [ SpeciesId.RABOOT ], 35: [ SpeciesId.CINDERACE ]}]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.LANDORUS ]},
     [BiomePoolTier.BOSS]: {
   [TimeOfDay.DAWN]: [ SpeciesId.DONPHAN, SpeciesId.CENTISKORCH, SpeciesId.SCOVILLAIN ],
   [TimeOfDay.DAY]: [ SpeciesId.DONPHAN, SpeciesId.CENTISKORCH, SpeciesId.SCOVILLAIN ],
   [TimeOfDay.DUSK]: [],
   [TimeOfDay.NIGHT]: [ SpeciesId.MAROWAK ],
-  [TimeOfDay.ALL]: [ SpeciesId.DUGTRIO, SpeciesId.GOLEM, SpeciesId.RHYPERIOR, SpeciesId.EXCADRILL, SpeciesId.NIDOQUEEN, SpeciesId.NIDOKING, SpeciesId.MAGCARGO, SpeciesId.PROBOPASS, SpeciesId.AGGRON, SpeciesId.CRUSTLE, SpeciesId.FEAROW, SpeciesId.DODRIO, SpeciesId.XATU, SpeciesId.HONCHKROW, SpeciesId.DRIFBLIM, SpeciesId.LYCANROC, SpeciesId.COALOSSAL, SpeciesId.CORVIKNIGHT, SpeciesId.REVAVROOM, SpeciesId.TALONFLAME, SpeciesId.ANNIHILAPE, SpeciesId.MACHAMP, SpeciesId.HARIYAMA, SpeciesId.MEDICHAM, SpeciesId.MIENSHAO, SpeciesId.SCRAFTY, SpeciesId.PAWMOT, SpeciesId.MUDSDALE, SpeciesId.SANDSLASH, SpeciesId.CAMERUPT, SpeciesId.GIGALITH, SpeciesId.FLYGON, SpeciesId.KROOKODILE, SpeciesId.CLAYDOL, SpeciesId.HIPPOWDON, SpeciesId.GOLURK, SpeciesId.SANDACONDA, SpeciesId.RUNERIGUS, SpeciesId.SUDOWOODO, SpeciesId.CRADILY, SpeciesId.ARMALDO, SpeciesId.RAMPARDOS, SpeciesId.BASTIODON, SpeciesId.ARCHEOPS, SpeciesId.TYRANTRUM, SpeciesId.AURORUS, SpeciesId.STONJOURNER, SpeciesId.LUCARIO, SpeciesId.GARGANACL, SpeciesId.KINGAMBIT, SpeciesId.TINKATON, SpeciesId.HITMONLEE, SpeciesId.HITMONCHAN, SpeciesId.HITMONTOP, SpeciesId.SIRFETCHD, SpeciesId.COPPERAJAH, SpeciesId.CARBINK, SpeciesId.SHUCKLE, SpeciesId.LUNATONE, SpeciesId.SOLROCK, SpeciesId.ORTHWORM, SpeciesId.SIGILYPH, SpeciesId.KLAWF, SpeciesId.SKARMORY, SpeciesId.DURANT, SpeciesId.HEATMOR, SpeciesId.HAWLUCHA, SpeciesId.BOMBIRDIER, SpeciesId.FALINKS, SpeciesId.SNEASLER
+  [TimeOfDay.ALL]: [ SpeciesId.DUGTRIO, SpeciesId.GOLEM, SpeciesId.RHYPERIOR, SpeciesId.EXCADRILL, SpeciesId.NIDOQUEEN, SpeciesId.NIDOKING, SpeciesId.MAGCARGO, SpeciesId.PROBOPASS, SpeciesId.AGGRON, SpeciesId.CRUSTLE, SpeciesId.FEAROW, SpeciesId.DODRIO, SpeciesId.XATU, SpeciesId.HONCHKROW, SpeciesId.DRIFBLIM, SpeciesId.LYCANROC, SpeciesId.COALOSSAL, SpeciesId.CORVIKNIGHT, SpeciesId.REVAVROOM, SpeciesId.TALONFLAME, SpeciesId.ANNIHILAPE, SpeciesId.MACHAMP, SpeciesId.HARIYAMA, SpeciesId.MEDICHAM, SpeciesId.MIENSHAO, SpeciesId.SCRAFTY, SpeciesId.PAWMOT, SpeciesId.MUDSDALE, SpeciesId.SANDSLASH, SpeciesId.CAMERUPT, SpeciesId.GIGALITH, SpeciesId.FLYGON, SpeciesId.KROOKODILE, SpeciesId.CLAYDOL, SpeciesId.HIPPOWDON, SpeciesId.GOLURK, SpeciesId.SANDACONDA, SpeciesId.RUNERIGUS, SpeciesId.SUDOWOODO, SpeciesId.CRADILY, SpeciesId.ARMALDO, SpeciesId.RAMPARDOS, SpeciesId.BASTIODON, SpeciesId.ARCHEOPS, SpeciesId.TYRANTRUM, SpeciesId.AURORUS, SpeciesId.STONJOURNER, SpeciesId.LUCARIO, SpeciesId.GARGANACL, SpeciesId.KINGAMBIT, SpeciesId.TINKATON, SpeciesId.HITMONLEE, SpeciesId.HITMONCHAN, SpeciesId.HITMONTOP, SpeciesId.SIRFETCHD, SpeciesId.COPPERAJAH, SpeciesId.CARBINK, SpeciesId.SHUCKLE, SpeciesId.LUNATONE, SpeciesId.SOLROCK, SpeciesId.ORTHWORM, SpeciesId.SIGILYPH, SpeciesId.KLAWF, SpeciesId.SKARMORY, SpeciesId.DURANT, SpeciesId.HEATMOR, SpeciesId.HAWLUCHA, SpeciesId.BOMBIRDIER, SpeciesId.FALINKS, SpeciesId.SNEASLER, SpeciesId.WATCHOG, SpeciesId.GUMSHOOS
   ]
 },
     [BiomePoolTier.BOSS_RARE]: {
@@ -1518,7 +1531,7 @@ export const biomePokemonPools: BiomePokemonPools = {
   [TimeOfDay.DAY]: [],
   [TimeOfDay.DUSK]: [],
   [TimeOfDay.NIGHT]: [],
-  [TimeOfDay.ALL]: [ SpeciesId.STEELIX, SpeciesId.SINISTCHA, SpeciesId.GLISCOR, SpeciesId.AERODACTYL, SpeciesId.SCIZOR, SpeciesId. KLEAVOR, SpeciesId.GLIMMORA, SpeciesId.DRACOZOLT, SpeciesId.ARCTOZOLT, SpeciesId.DRACOVISH, SpeciesId.ARCTOVISH, SpeciesId.BRAVIARY, SpeciesId.MANDIBUZZ, SpeciesId.TYRANITAR, SpeciesId.GARCHOMP, SpeciesId.METAGROSS, SpeciesId.ARCHALUDON, SpeciesId.HISUI_BRAVIARY, SpeciesId.KOMMO_O ]
+  [TimeOfDay.ALL]: [ SpeciesId.STEELIX, SpeciesId.BLAZIKEN, SpeciesId.TORTERRA, SpeciesId.CHESNAUGHT, SpeciesId.HISUI_DECIDUEYE, SpeciesId.SINISTCHA, SpeciesId.GLISCOR, SpeciesId.AERODACTYL, SpeciesId.SCIZOR, SpeciesId. KLEAVOR, SpeciesId.GLIMMORA, SpeciesId.DRACOZOLT, SpeciesId.ARCTOZOLT, SpeciesId.DRACOVISH, SpeciesId.ARCTOVISH, SpeciesId.BRAVIARY, SpeciesId.MANDIBUZZ, SpeciesId.TYRANITAR, SpeciesId.GARCHOMP, SpeciesId.METAGROSS, SpeciesId.ARCHALUDON, SpeciesId.HISUI_BRAVIARY, SpeciesId.KOMMO_O, SpeciesId.CINDERACE ]
 },
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.LANDORUS ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
@@ -1674,7 +1687,7 @@ export const biomePokemonPools: BiomePokemonPools = {
         { 1: [ SpeciesId.CETODDLE ], 30: [ SpeciesId.CETITAN ]}
       ]
     },
-    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.SMOOCHUM ], 30: [ SpeciesId.JYNX ]}, SpeciesId.LAPRAS, SpeciesId.FROSLASS, SpeciesId.CRYOGONAL ]},
+    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.SMOOCHUM ], 30: [ SpeciesId.JYNX ]}, SpeciesId.LAPRAS, SpeciesId.FROSLASS, SpeciesId.CRYOGONAL, { 1: [ SpeciesId.POPPLIO ], 17: [ SpeciesId.BRIONNE ], 34: [ SpeciesId.PRIMARINA ]}]},
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.DELIBIRD, SpeciesId.ROTOM, { 1: [ SpeciesId.AMAURA ], 59: [ SpeciesId.AURORUS ]}]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.REGICE ]},
     [BiomePoolTier.BOSS]: {
@@ -1684,7 +1697,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [ SpeciesId.DEWGONG, SpeciesId.GLALIE, SpeciesId.WALREIN, SpeciesId.WEAVILE, SpeciesId.MAMOSWINE, SpeciesId.FROSLASS, SpeciesId.VANILLUXE, SpeciesId.BEARTIC, SpeciesId.CRYOGONAL, SpeciesId.AVALUGG, SpeciesId.CRABOMINABLE, SpeciesId.CETITAN ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.SMOOCHUM ], 30: [ SpeciesId.JYNX ]}, SpeciesId.LAPRAS, SpeciesId.GLACEON, SpeciesId.AURORUS ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.SMOOCHUM ], 30: [ SpeciesId.JYNX ]}, SpeciesId.LAPRAS, SpeciesId.GLACEON, SpeciesId.AURORUS, SpeciesId.PRIMARINA ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ARTICUNO, SpeciesId.REGICE, SpeciesId.ROTOM ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.KYUREM ]}
   },
@@ -1732,7 +1745,7 @@ export const biomePokemonPools: BiomePokemonPools = {
         { 1: [ SpeciesId.CHINCHOU ], 27: [ SpeciesId.LANTURN ]}
       ]
     },
-    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.JYNX, SpeciesId.LAPRAS, SpeciesId.FROSLASS, SpeciesId.CRYOGONAL, SpeciesId.ARCTOZOLT, SpeciesId.ARCTOVISH, { 1: [ SpeciesId.FEEBAS ], 30: [ SpeciesId.MILOTIC ]}]},
+    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.JYNX, SpeciesId.LAPRAS, SpeciesId.FROSLASS, SpeciesId.CRYOGONAL, SpeciesId.ARCTOZOLT, SpeciesId.ARCTOVISH, { 1: [ SpeciesId.FEEBAS ], 30: [ SpeciesId.MILOTIC ]}, { 1: [ SpeciesId.POPPLIO ], 17: [ SpeciesId.BRIONNE ], 34: [ SpeciesId.PRIMARINA ]}]},
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.DELIBIRD, { 1: [ SpeciesId.AMAURA ], 59: [ SpeciesId.AURORUS ]}, { 1: [ SpeciesId.PIPLUP ], 16: [ SpeciesId.PRINPLUP ], 36: [ SpeciesId.EMPOLEON ]}]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.IRON_BUNDLE ]},
     [BiomePoolTier.BOSS]: {
@@ -1742,7 +1755,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [ SpeciesId.DEWGONG, SpeciesId.GLALIE, SpeciesId.WALREIN, SpeciesId.WEAVILE, SpeciesId.MAMOSWINE, SpeciesId.FROSLASS, SpeciesId.VANILLUXE, SpeciesId.BEARTIC, SpeciesId.CRYOGONAL, SpeciesId.AVALUGG, SpeciesId.CRABOMINABLE, SpeciesId.CETITAN, SpeciesId.ALOLA_NINETALES, SpeciesId.JELLICENT, SpeciesId.TENTACRUEL, SpeciesId.CLOYSTER, SpeciesId.KINGLER, SpeciesId.PELIPPER, SpeciesId.WISHIWASHI, SpeciesId.KILOWATTREL, SpeciesId.MR_RIME, SpeciesId.SHARPEDO, SpeciesId.WAILORD, SpeciesId.STARMIE, SpeciesId.LANTURN ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.JYNX, SpeciesId.LAPRAS, SpeciesId.GLACEON, SpeciesId.AURORUS, SpeciesId.ARCTOZOLT, SpeciesId.ARCTOVISH, SpeciesId.MILOTIC, SpeciesId.EMPOLEON ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.JYNX, SpeciesId.LAPRAS, SpeciesId.GLACEON, SpeciesId.AURORUS, SpeciesId.ARCTOZOLT, SpeciesId.ARCTOVISH, SpeciesId.MILOTIC, SpeciesId.EMPOLEON, SpeciesId.PRIMARINA]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.IRON_BUNDLE ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
   },
@@ -1753,6 +1766,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [
+        { 1: [ SpeciesId.LILLIPUP ], 16: [ SpeciesId.HERDIER ], 32: [ SpeciesId.STOUTLAND ]},
         { 1: [ SpeciesId.BLITZLE ], 27: [ SpeciesId.ZEBSTRIKA ]},
         { 1: [ SpeciesId.FLABEBE ], 19: [ SpeciesId.FLOETTE ]},
         { 1: [ SpeciesId.CUTIEFLY ], 25: [ SpeciesId.RIBOMBEE ]},
@@ -1790,7 +1804,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [ SpeciesId.VOLBEAT, SpeciesId.ILLUMISE ],
-      [TimeOfDay.ALL]: [ SpeciesId.TAUROS, SpeciesId.EEVEE, SpeciesId.MILTANK, SpeciesId.SPINDA, { 1: [ SpeciesId.APPLIN ], 30: [ SpeciesId.DIPPLIN ]}, { 1: [ SpeciesId.SPRIGATITO ], 16: [ SpeciesId.FLORAGATO ], 36: [ SpeciesId.MEOWSCARADA ]}]
+      [TimeOfDay.ALL]: [ SpeciesId.TAUROS, SpeciesId.EEVEE, SpeciesId.MILTANK, SpeciesId.SPINDA, { 1: [ SpeciesId.SCORBUNNY ], 16: [ SpeciesId.RABOOT ], 35: [ SpeciesId.CINDERACE ]}, { 1: [ SpeciesId.APPLIN ], 30: [ SpeciesId.DIPPLIN ]}, { 1: [ SpeciesId.SPRIGATITO ], 16: [ SpeciesId.FLORAGATO ], 36: [ SpeciesId.MEOWSCARADA ]}]
     },
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.HAPPINY ], 20: [ SpeciesId.CHANSEY ]}, SpeciesId.SYLVEON ]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.SHAYMIN ]},
@@ -1799,9 +1813,9 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [ SpeciesId.GRANBULL, SpeciesId.DELCATTY, SpeciesId.ROSERADE, SpeciesId.CINCCINO, SpeciesId.BOUFFALANT, SpeciesId.ARBOLIVA ],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [ SpeciesId.TAUROS, SpeciesId.MILTANK, SpeciesId.GARDEVOIR, SpeciesId.PURUGLY, SpeciesId.ZEBSTRIKA, SpeciesId.FLORGES, SpeciesId.RIBOMBEE, SpeciesId.DUBWOOL ]
+      [TimeOfDay.ALL]: [ SpeciesId.TAUROS, SpeciesId.MILTANK, SpeciesId.GARDEVOIR, SpeciesId.PURUGLY, SpeciesId.ZEBSTRIKA, SpeciesId.FLORGES, SpeciesId.RIBOMBEE, SpeciesId.DUBWOOL, SpeciesId.STOUTLAND ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [ SpeciesId.HISUI_LILLIGANT ], [TimeOfDay.DAY]: [ SpeciesId.HISUI_LILLIGANT ], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.HAPPINY ], 20: [ SpeciesId.CHANSEY ], 35: [ SpeciesId.BLISSEY ]}, SpeciesId.SYLVEON, SpeciesId.FLAPPLE, SpeciesId.APPLETUN, SpeciesId.MEOWSCARADA, SpeciesId.HYDRAPPLE ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [ SpeciesId.HISUI_LILLIGANT ], [TimeOfDay.DAY]: [ SpeciesId.HISUI_LILLIGANT ], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.HAPPINY ], 20: [ SpeciesId.CHANSEY ], 35: [ SpeciesId.BLISSEY ]}, SpeciesId.SYLVEON, SpeciesId.CINDERACE, SpeciesId.FLAPPLE, SpeciesId.APPLETUN, SpeciesId.MEOWSCARADA, SpeciesId.HYDRAPPLE ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.SHAYMIN ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.SCREAM_TAIL ]}
   },
@@ -1970,6 +1984,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.ALL]: [
         { 1: [ SpeciesId.CHARMANDER ], 16: [ SpeciesId.CHARMELEON ], 36: [ SpeciesId.CHARIZARD ]},
         { 1: [ SpeciesId.CYNDAQUIL ], 14: [ SpeciesId.QUILAVA ], 36: [ SpeciesId.TYPHLOSION ]},
+        { 1: [ SpeciesId.CYNDAQUIL ], 14: [ SpeciesId.QUILAVA ], 36: [ SpeciesId.HISUI_TYPHLOSION ]},
         { 1: [ SpeciesId.CHIMCHAR ], 14: [ SpeciesId.MONFERNO ], 36: [ SpeciesId.INFERNAPE ]},
         { 1: [ SpeciesId.FENNEKIN ], 16: [ SpeciesId.BRAIXEN ], 36: [ SpeciesId.DELPHOX ]},
         { 1: [ SpeciesId.LITTEN ], 17: [ SpeciesId.TORRACAT ], 34: [ SpeciesId.INCINEROAR ]},
@@ -1991,7 +2006,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [ SpeciesId.CHARIZARD, SpeciesId.FLAREON, SpeciesId.TYPHLOSION, SpeciesId.INFERNAPE, SpeciesId.EMBOAR, SpeciesId.DELPHOX, SpeciesId.INCINEROAR, SpeciesId.CINDERACE, SpeciesId.ARMAROUGE, SpeciesId.ROTOM, { 1: [ SpeciesId.LARVESTA ], 59: [ SpeciesId.VOLCARONA ]}, { 1: [ SpeciesId.HISUI_GROWLITHE ], 40: [ SpeciesId.HISUI_ARCANINE ]}]
+      [TimeOfDay.ALL]: [ SpeciesId.CHARIZARD, SpeciesId.FLAREON, SpeciesId.TYPHLOSION, SpeciesId.HISUI_TYPHLOSION, SpeciesId.INFERNAPE, SpeciesId.EMBOAR, SpeciesId.DELPHOX, SpeciesId.INCINEROAR, SpeciesId.CINDERACE, SpeciesId.ARMAROUGE, SpeciesId.ROTOM, { 1: [ SpeciesId.LARVESTA ], 59: [ SpeciesId.VOLCARONA ]}, { 1: [ SpeciesId.HISUI_GROWLITHE ], 40: [ SpeciesId.HISUI_ARCANINE ]}]
     },
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ENTEI ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.RESHIRAM ]}
@@ -2021,6 +2036,9 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [
+        { 1: [ SpeciesId.CHARMANDER ], 16: [ SpeciesId.CHARMELEON ], 36: [ SpeciesId.CHARIZARD ]},
+        { 1: [ SpeciesId.CYNDAQUIL ], 14: [ SpeciesId.QUILAVA ], 36: [ SpeciesId.TYPHLOSION ]},
+        { 1: [ SpeciesId.CYNDAQUIL ], 14: [ SpeciesId.QUILAVA ], 36: [ SpeciesId.HISUI_TYPHLOSION ]},
         { 1: [ SpeciesId.ONIX ], 25: [ SpeciesId.STEELIX ]},
         { 1: [ SpeciesId.TEPIG ], 17: [ SpeciesId.PIGNITE ], 36: [ SpeciesId.EMBOAR ]}
       ]
@@ -2039,7 +2057,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [ SpeciesId.FLAREON, SpeciesId.EMBOAR, SpeciesId.VOLCARONA, SpeciesId.HISUI_ARCANINE ]
+      [TimeOfDay.ALL]: [ SpeciesId.CHARIZARD, SpeciesId.FLAREON, SpeciesId.EMBOAR, SpeciesId.VOLCARONA, SpeciesId.HISUI_ARCANINE ]
     },
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.HEATRAN ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.GROUDON ]}
@@ -2075,6 +2093,12 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [
+        { 1: [ SpeciesId.CHARMANDER ], 16: [ SpeciesId.CHARMELEON ], 36: [ SpeciesId.CHARIZARD ]},
+        { 1: [ SpeciesId.CYNDAQUIL ], 14: [ SpeciesId.QUILAVA ], 36: [ SpeciesId.TYPHLOSION ]},
+        { 1: [ SpeciesId.CYNDAQUIL ], 14: [ SpeciesId.QUILAVA ], 36: [ SpeciesId.HISUI_TYPHLOSION ]},
+        { 1: [ SpeciesId.TORCHIC ], 16: [ SpeciesId.COMBUSKEN ], 36: [ SpeciesId.BLAZIKEN ]},
+        { 1: [ SpeciesId.FENNEKIN ], 16: [ SpeciesId.BRAIXEN ], 36: [ SpeciesId.DELPHOX ]},
+        { 1: [ SpeciesId.LITTEN ], 17: [ SpeciesId.TORRACAT ], 34: [ SpeciesId.INCINEROAR ]},
         { 1: [ SpeciesId.SCORBUNNY ], 16: [ SpeciesId.RABOOT ], 35: [ SpeciesId.CINDERACE ]},
         { 1: [ SpeciesId.CHARCADET ], 30: [ SpeciesId.ARMAROUGE ]},
         { 1: [ SpeciesId.LARVESTA ], 59: [ SpeciesId.VOLCARONA ]}
@@ -2094,7 +2118,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [ SpeciesId.CINDERACE, SpeciesId.ARMAROUGE, SpeciesId.VOLCARONA
+      [TimeOfDay.ALL]: [ SpeciesId.CHARIZARD, SpeciesId.BLAZIKEN, SpeciesId.HISUI_TYPHLOSION, SpeciesId.DELPHOX, SpeciesId.INCINEROAR, SpeciesId.CINDERACE, SpeciesId.ARMAROUGE, SpeciesId.VOLCARONA
     ]
     },
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.MOLTRES ]},
@@ -2132,8 +2156,12 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [
+        { 1: [ SpeciesId.CYNDAQUIL ], 14: [ SpeciesId.QUILAVA ], 36: [ SpeciesId.TYPHLOSION ]},
+        { 1: [ SpeciesId.TORCHIC ], 16: [ SpeciesId.COMBUSKEN ], 36: [ SpeciesId.BLAZIKEN ]},
+        { 1: [ SpeciesId.CHIMCHAR ], 14: [ SpeciesId.MONFERNO ], 36: [ SpeciesId.INFERNAPE ]},
         { 1: [ SpeciesId.FENNEKIN ], 16: [ SpeciesId.BRAIXEN ], 36: [ SpeciesId.DELPHOX ]},
         { 1: [ SpeciesId.LITTEN ], 17: [ SpeciesId.TORRACAT ], 34: [ SpeciesId.INCINEROAR ]},
+        { 1: [ SpeciesId.SCORBUNNY ], 16: [ SpeciesId.RABOOT ], 35: [ SpeciesId.CINDERACE ]},
         { 1: [ SpeciesId.CHARCADET ], 30: [ SpeciesId.ARMAROUGE ]},
         { 1: [ SpeciesId.CHARCADET ], 30: [ SpeciesId.CERULEDGE ]},
         { 1: [ SpeciesId.LARVESTA ], 59: [ SpeciesId.VOLCARONA ]}
@@ -2153,7 +2181,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [ SpeciesId.DELPHOX, SpeciesId.INCINEROAR, SpeciesId.CERULEDGE, SpeciesId.ARMAROUGE, SpeciesId.VOLCARONA
+      [TimeOfDay.ALL]: [ SpeciesId.TYPHLOSION, SpeciesId.BLAZIKEN, SpeciesId.INFERNAPE, SpeciesId.DELPHOX, SpeciesId.INCINEROAR, SpeciesId.CINDERACE, SpeciesId.CERULEDGE, SpeciesId.ARMAROUGE, SpeciesId.VOLCARONA
     ]
     },
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.GOUGING_FIRE ]},
@@ -2186,6 +2214,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [
+        { 1: [ SpeciesId.CYNDAQUIL ], 14: [ SpeciesId.QUILAVA ], 36: [ SpeciesId.TYPHLOSION ]},
         SpeciesId.STUNFISK,
         { 1: [ SpeciesId.ONIX ], 25: [ SpeciesId.STEELIX ]},
         { 1: [ SpeciesId.SANDILE ], 29: [ SpeciesId.KROKOROK ], 40: [ SpeciesId.KROOKODILE ]},
@@ -2207,7 +2236,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [ SpeciesId.SKELEDIRGE, SpeciesId.FLAREON, SpeciesId.HIPPOWDON, SpeciesId.STUNFISK, SpeciesId.STEELIX, SpeciesId.KROOKODILE, SpeciesId.EELEKTROSS ]
+      [TimeOfDay.ALL]: [ SpeciesId.TYPHLOSION, SpeciesId.SKELEDIRGE, SpeciesId.FLAREON, SpeciesId.HIPPOWDON, SpeciesId.STUNFISK, SpeciesId.STEELIX, SpeciesId.KROOKODILE, SpeciesId.EELEKTROSS ]
     },
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.CHI_YU ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
@@ -2245,12 +2274,14 @@ export const biomePokemonPools: BiomePokemonPools = {
         SpeciesId.ORANGURU,
         SpeciesId.PASSIMIAN,
         { 1: [ SpeciesId.HOUNDOUR ], 24: [ SpeciesId.HOUNDOOM ]},
+        { 1: [ SpeciesId.MUDKIP ], 16: [ SpeciesId.MARSHTOMP ], 36: [ SpeciesId.SWAMPERT ]},
         { 1: [ SpeciesId.DARUMAKA ], 35: [ SpeciesId.DARMANITAN ]},
         { 1: [ SpeciesId.LITWICK ], 41: [ SpeciesId.LAMPENT ], 45: [ SpeciesId.CHANDELURE ]},
         { 1: [ SpeciesId.MIENFOO ], 50: [ SpeciesId.MIENSHAO ]},
         { 1: [ SpeciesId.CLOBBOPUS ], 35: [ SpeciesId.GRAPPLOCT ]},
         { 1: [ SpeciesId.NACLI ], 24: [ SpeciesId.NACLSTACK ], 38: [ SpeciesId.GARGANACL ]},
-        { 1: [ SpeciesId.ROLYCOLY ], 18: [ SpeciesId.CARKOL ], 34: [ SpeciesId.COALOSSAL ]}
+        { 1: [ SpeciesId.ROLYCOLY ], 18: [ SpeciesId.CARKOL ], 34: [ SpeciesId.COALOSSAL ]},
+        { 1: [ SpeciesId.FUECOCO ], 16: [ SpeciesId.CROCALOR ], 36: [ SpeciesId.SKELEDIRGE ]}
       ]
     },
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.FLAREON, { 1: [ SpeciesId.TEDDIURSA ], 30: [ SpeciesId.URSARING ], 45: [ SpeciesId.URSALUNA ]}, { 1: [ SpeciesId.CHIMCHAR ], 14: [ SpeciesId.MONFERNO ], 36: [ SpeciesId.INFERNAPE ]}, { 1: [ SpeciesId.POLTCHAGEIST ], 30: [ SpeciesId.SINISTCHA ]}, { 1: [ SpeciesId.FEEBAS ], 30: [ SpeciesId.MILOTIC ]}, { 1: [ SpeciesId.SLAKOTH ], 18: [ SpeciesId.VIGOROTH ], 36: [ SpeciesId.SLAKING ]}]},
@@ -2267,7 +2298,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [ SpeciesId.MIENSHAO, SpeciesId.FLAREON, SpeciesId.SHUCKLE, SpeciesId.ORANGURU, SpeciesId.PASSIMIAN, SpeciesId.GARGANACL, SpeciesId.CHANDELURE, SpeciesId.COALOSSAL, SpeciesId.URSALUNA, SpeciesId.INFERNAPE, SpeciesId.SINISTCHA, SpeciesId.MILOTIC, SpeciesId.SLAKING ]
+      [TimeOfDay.ALL]: [ SpeciesId.SWAMPERT, SpeciesId.MIENSHAO, SpeciesId.FLAREON, SpeciesId.SHUCKLE, SpeciesId.ORANGURU, SpeciesId.PASSIMIAN, SpeciesId.GARGANACL, SpeciesId.CHANDELURE, SpeciesId.COALOSSAL, SpeciesId.URSALUNA, SpeciesId.INFERNAPE, SpeciesId.SINISTCHA, SpeciesId.MILOTIC, SpeciesId.SLAKING, SpeciesId.SKELEDIRGE ]
     },
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.VOLCANION ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
@@ -2296,7 +2327,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [{ 1: [ SpeciesId.CUBONE ], 28: [ SpeciesId.MAROWAK ]}, { 1: [ SpeciesId.YAMASK ], 34: [ SpeciesId.COFAGRIGUS ]}, { 1: [ SpeciesId.SINISTEA ], 30: [ SpeciesId.POLTEAGEIST ]}]
     },
-    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.MISDREAVUS, SpeciesId.MIMIKYU, SpeciesId.CERULEDGE ]},
+    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.CYNDAQUIL ], 14: [ SpeciesId.QUILAVA ], 36: [ SpeciesId.HISUI_TYPHLOSION ]}, SpeciesId.MISDREAVUS, SpeciesId.MIMIKYU, SpeciesId.CERULEDGE ]},
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.SPIRITOMB ]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.MARSHADOW ]},
     [BiomePoolTier.BOSS]: {
@@ -2336,7 +2367,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [{ 1: [ SpeciesId.CUBONE ], 28: [ SpeciesId.MAROWAK ]}, { 1: [ SpeciesId.YAMASK ], 34: [ SpeciesId.COFAGRIGUS ]}, { 1: [ SpeciesId.SINISTEA ], 30: [ SpeciesId.POLTEAGEIST ]}, { 1: [ SpeciesId.GOLETT ], 43: [ SpeciesId.GOLURK ]}, { 1: [ SpeciesId.HONEDGE ], 35: [ SpeciesId.DOUBLADE ], 45: [ SpeciesId.AEGISLASH ]}, { 1: [ SpeciesId.GALAR_YAMASK ], 34: [ SpeciesId.RUNERIGUS ]}, { 1: [ SpeciesId.POLTCHAGEIST ], 30: [ SpeciesId.SINISTCHA ]}]
     },
-    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.MISDREAVUS, SpeciesId.MIMIKYU, SpeciesId.CERULEDGE, { 1: [ SpeciesId.DREEPY ], 50: [ SpeciesId.DRAKLOAK ], 60: [ SpeciesId.DRAGAPULT ]}, { 1: [ SpeciesId.HISUI_ZORUA ], 30: [ SpeciesId.HISUI_ZOROARK ]}, { 1: [ SpeciesId.GIMMIGHOUL ], 40: [ SpeciesId.GHOLDENGO ]}]},
+    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.CYNDAQUIL ], 14: [ SpeciesId.QUILAVA ], 36: [ SpeciesId.HISUI_TYPHLOSION ]}, SpeciesId.MISDREAVUS, SpeciesId.MIMIKYU, SpeciesId.CERULEDGE, { 1: [ SpeciesId.DREEPY ], 50: [ SpeciesId.DRAKLOAK ], 60: [ SpeciesId.DRAGAPULT ]}, { 1: [ SpeciesId.HISUI_ZORUA ], 30: [ SpeciesId.HISUI_ZOROARK ]}, { 1: [ SpeciesId.GIMMIGHOUL ], 40: [ SpeciesId.GHOLDENGO ]}]},
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.SPIRITOMB ]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.FLUTTER_MANE ]},
     [BiomePoolTier.BOSS]: {
@@ -2383,7 +2414,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [{ 1: [ SpeciesId.CUBONE ], 28: [ SpeciesId.MAROWAK ]}, { 1: [ SpeciesId.YAMASK ], 34: [ SpeciesId.COFAGRIGUS ]}, { 1: [ SpeciesId.SINISTEA ], 30: [ SpeciesId.POLTEAGEIST ]}, { 1: [ SpeciesId.SLOWPOKE ], 37: [ SpeciesId.SLOWKING ]}, { 1: [ SpeciesId.SHELLDER ], 37: [ SpeciesId.CLOYSTER ]}, { 1: [ SpeciesId.HORSEA ], 32: [ SpeciesId.SEADRA ], 40: [ SpeciesId.KINGDRA ]}, { 1: [ SpeciesId.CHINCHOU ], 27: [ SpeciesId.LANTURN ]}, { 1: [ SpeciesId.CARVANHA ], 30: [ SpeciesId.SHARPEDO ]}, { 1: [ SpeciesId.CLAMPERL ], 37: [ SpeciesId.HUNTAIL ]}, { 1: [ SpeciesId.CLAMPERL ], 37: [ SpeciesId.GOREBYSS ]}, { 1: [ SpeciesId.FINNEON ], 31: [ SpeciesId.LUMINEON ]}, { 1: [ SpeciesId.BINACLE ], 39: [ SpeciesId.BARBARACLE ]}, { 1: [ SpeciesId.SKRELP ], 37: [ SpeciesId.DRAGALGE ]}, SpeciesId.WISHIWASHI, { 1: [ SpeciesId.MAREANIE ], 38: [ SpeciesId.TOXAPEX ]}, SpeciesId.DHELMISE ]
     },
-    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.MISDREAVUS, SpeciesId.MIMIKYU, SpeciesId.BASCULIN, { 1: [ SpeciesId.HISUI_BASCULIN ], 38: [ SpeciesId.BASCULEGION ]}, SpeciesId.DONDOZO ]},
+    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.OSHAWOTT ], 17: [ SpeciesId.DEWOTT ], 36: [ SpeciesId.HISUI_SAMUROTT ]}, SpeciesId.MISDREAVUS, SpeciesId.MIMIKYU, SpeciesId.BASCULIN, { 1: [ SpeciesId.HISUI_BASCULIN ], 38: [ SpeciesId.BASCULEGION ]}, SpeciesId.DONDOZO ]},
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.SPIRITOMB ]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.TAPU_FINI ]},
     [BiomePoolTier.BOSS]: {
@@ -2393,7 +2424,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [ SpeciesId.GENGAR, SpeciesId.BANETTE, SpeciesId.DRIFBLIM, SpeciesId.MISMAGIUS, SpeciesId.DUSKNOIR, SpeciesId.CHANDELURE, SpeciesId.MIMIKYU, SpeciesId.POLTEAGEIST, SpeciesId.HOUNDSTONE, SpeciesId.SLOWBRO, SpeciesId.KINGLER, SpeciesId.STARMIE, SpeciesId.GYARADOS, SpeciesId.JELLICENT, SpeciesId.GOLISOPOD, SpeciesId.WUGTRIO, SpeciesId.SLOWKING, SpeciesId.CLOYSTER, SpeciesId.KINGDRA, SpeciesId.LANTURN, SpeciesId.SHARPEDO, SpeciesId.HUNTAIL, SpeciesId.GOREBYSS, SpeciesId.DRAGALGE, SpeciesId.WISHIWASHI, SpeciesId.TOXAPEX, SpeciesId.DHELMISE ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.DONDOZO, SpeciesId.BASCULEGION ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.HISUI_SAMUROTT, SpeciesId.DONDOZO, SpeciesId.BASCULEGION ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.TAPU_FINI ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
   },
@@ -2418,7 +2449,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [{ 1: [ SpeciesId.CROAGUNK ], 37: [ SpeciesId.TOXICROAK ]}, { 1: [ SpeciesId.SCRAGGY ], 39: [ SpeciesId.SCRAFTY ]}, { 1: [ SpeciesId.MIENFOO ], 50: [ SpeciesId.MIENSHAO ]}]
     },
-    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TYROGUE ], 20: [ SpeciesId.HITMONLEE ]}, { 1: [ SpeciesId.TYROGUE ], 20: [ SpeciesId.HITMONCHAN ]}, { 1: [ SpeciesId.RIOLU ], 30: [ SpeciesId.LUCARIO ]}, SpeciesId.THROH, SpeciesId.SAWK, { 1: [ SpeciesId.PANCHAM ], 52: [ SpeciesId.PANGORO ]}]},
+    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TYROGUE ], 20: [ SpeciesId.HITMONLEE ]}, { 1: [ SpeciesId.TYROGUE ], 20: [ SpeciesId.HITMONCHAN ]}, { 1: [ SpeciesId.TORCHIC ], 16: [ SpeciesId.COMBUSKEN ], 36: [ SpeciesId.BLAZIKEN ]}, { 1: [ SpeciesId.CHIMCHAR ], 14: [ SpeciesId.MONFERNO ], 36: [ SpeciesId.INFERNAPE ]}, { 1: [ SpeciesId.RIOLU ], 30: [ SpeciesId.LUCARIO ]}, { 1: [ SpeciesId.TEPIG ], 17: [ SpeciesId.PIGNITE ], 36: [ SpeciesId.EMBOAR ]}, SpeciesId.THROH, SpeciesId.SAWK, { 1: [ SpeciesId.CHESPIN ], 16: [ SpeciesId.QUILLADIN ], 36: [ SpeciesId.CHESNAUGHT ]}, { 1: [ SpeciesId.PANCHAM ], 52: [ SpeciesId.PANGORO ]}, { 1: [ SpeciesId.ROWLET ], 17: [ SpeciesId.DARTRIX ], 34: [ SpeciesId.HISUI_DECIDUEYE ]}, { 1: [ SpeciesId.QUAXLY ], 16: [ SpeciesId.QUAXWELL ], 36: [ SpeciesId.QUAQUAVAL ]}]},
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TYROGUE ], 20: [ SpeciesId.HITMONTOP ]}, { 1: [ SpeciesId.RALTS ], 20: [ SpeciesId.KIRLIA ], 30: [ SpeciesId.GALLADE ]}, SpeciesId.GALAR_FARFETCHD ]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.TERRAKION, SpeciesId.KUBFU, SpeciesId.GALAR_ZAPDOS ]},
     [BiomePoolTier.BOSS]: {
@@ -2428,7 +2459,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TYROGUE ], 20: [ SpeciesId.HITMONLEE ]}, { 1: [ SpeciesId.TYROGUE ], 20: [ SpeciesId.HITMONCHAN ]}, SpeciesId.HARIYAMA, SpeciesId.MEDICHAM, SpeciesId.LUCARIO, SpeciesId.TOXICROAK, SpeciesId.THROH, SpeciesId.SAWK, SpeciesId.SCRAFTY, SpeciesId.MIENSHAO, SpeciesId.BEWEAR, SpeciesId.GRAPPLOCT, SpeciesId.ANNIHILAPE ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TYROGUE ], 20: [ SpeciesId.HITMONTOP ]}, { 1: [ SpeciesId.RALTS ], 20: [ SpeciesId.KIRLIA ], 30: [SpeciesId.GALLADE]}, SpeciesId.PANGORO, SpeciesId.SIRFETCHD, SpeciesId.HISUI_DECIDUEYE ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TYROGUE ], 20: [ SpeciesId.HITMONTOP ]}, SpeciesId.BLAZIKEN, { 1: [ SpeciesId.RALTS ], 20: [ SpeciesId.KIRLIA ], 30: [SpeciesId.GALLADE]}, SpeciesId.INFERNAPE, SpeciesId.EMBOAR, SpeciesId.CHESNAUGHT, SpeciesId.PANGORO, SpeciesId.SIRFETCHD, SpeciesId.HISUI_DECIDUEYE, SpeciesId.QUAQUAVAL ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.TERRAKION, SpeciesId.URSHIFU, SpeciesId.GALAR_ZAPDOS ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ZAMAZENTA ]}
   },
@@ -2457,7 +2488,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [{ 1: [ SpeciesId.CROAGUNK ], 37: [ SpeciesId.TOXICROAK ]}, { 1: [ SpeciesId.SCRAGGY ], 39: [ SpeciesId.SCRAFTY ]}, { 1: [ SpeciesId.MIENFOO ], 50: [ SpeciesId.MIENSHAO ]}, SpeciesId.PINSIR, SpeciesId.HERACROSS, { 1: [ SpeciesId.SHROOMISH ], 23: [ SpeciesId.BRELOOM ]}, { 1: [ SpeciesId.TIMBURR ], 25: [ SpeciesId.GURDURR ], 35: [ SpeciesId.CONKELDURR ]}, { 1: [ SpeciesId.CRABRAWLER ], 35: [ SpeciesId.CRABOMINABLE ]}, SpeciesId.HAWLUCHA, { 1: [ SpeciesId.PETILIL ], 25: [ SpeciesId.HISUI_LILLIGANT ]}, { 1: [ SpeciesId.VENIPEDE ], 22: [ SpeciesId.WHIRLIPEDE ], 30: [ SpeciesId.SCOLIPEDE ]}, { 1: [ SpeciesId.KARRABLAST ], 35: [ SpeciesId.ESCAVALIER ]}, { 1: [ SpeciesId.SHELMET ], 35: [ SpeciesId.ACCELGOR ]}]
     },
-    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TYROGUE ], 20: [ SpeciesId.HITMONLEE ]}, { 1: [ SpeciesId.TYROGUE ], 20: [ SpeciesId.HITMONCHAN ]}, { 1: [ SpeciesId.RIOLU ], 30: [ SpeciesId.LUCARIO ]}, SpeciesId.THROH, SpeciesId.SAWK, { 1: [ SpeciesId.PANCHAM ], 52: [ SpeciesId.PANGORO ]}, { 1: [ SpeciesId.SNEASEL ], 35: [ SpeciesId.SNEASLER ]}, SpeciesId.FALINKS ]},
+    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TYROGUE ], 20: [ SpeciesId.HITMONLEE ]}, { 1: [ SpeciesId.TYROGUE ], 20: [ SpeciesId.HITMONCHAN ]}, { 1: [ SpeciesId.RIOLU ], 30: [ SpeciesId.LUCARIO ]}, { 1: [ SpeciesId.TEPIG ], 17: [ SpeciesId.PIGNITE ], 36: [ SpeciesId.EMBOAR ]}, SpeciesId.THROH, SpeciesId.SAWK, { 1: [ SpeciesId.CHESPIN ], 16: [ SpeciesId.QUILLADIN ], 36: [ SpeciesId.CHESNAUGHT ]}, { 1: [ SpeciesId.PANCHAM ], 52: [ SpeciesId.PANGORO ]}, { 1: [ SpeciesId.SNEASEL ], 35: [ SpeciesId.SNEASLER ]}, { 1: [ SpeciesId.ROWLET ], 17: [ SpeciesId.DARTRIX ], 34: [ SpeciesId.HISUI_DECIDUEYE ]}, SpeciesId.FALINKS ]},
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TYROGUE ], 20: [ SpeciesId.HITMONTOP ]}, { 1: [ SpeciesId.RALTS ], 20: [ SpeciesId.KIRLIA ], 30: [ SpeciesId.GALLADE ]}, SpeciesId.GALAR_FARFETCHD, { 1: [ SpeciesId.SCYTHER ], 30: [ SpeciesId.SCIZOR ]}, { 1: [ SpeciesId.SCYTHER ], 30: [ SpeciesId.KLEAVOR ]}]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.CELESTEELA ]},
     [BiomePoolTier.BOSS]: {
@@ -2467,7 +2498,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TYROGUE ], 20: [ SpeciesId.HITMONLEE ]}, { 1: [ SpeciesId.TYROGUE ], 20: [ SpeciesId.HITMONCHAN ]}, SpeciesId.HARIYAMA, SpeciesId.MEDICHAM, SpeciesId.LUCARIO, SpeciesId.TOXICROAK, SpeciesId.THROH, SpeciesId.SAWK, SpeciesId.SCRAFTY, SpeciesId.MIENSHAO, SpeciesId.BEWEAR, SpeciesId.GRAPPLOCT, SpeciesId.ANNIHILAPE, SpeciesId.PAWMOT, SpeciesId.FLAMIGO, SpeciesId.PALDEA_TAUROS, SpeciesId.MACHAMP, SpeciesId.PINSIR, SpeciesId.HERACROSS, SpeciesId.BRELOOM, SpeciesId.CONKELDURR, SpeciesId.CRABOMINABLE, SpeciesId.HAWLUCHA, SpeciesId.HISUI_LILLIGANT, SpeciesId.SCOLIPEDE, SpeciesId.ESCAVALIER, SpeciesId.ACCELGOR ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TYROGUE ], 20: [ SpeciesId.HITMONTOP ]}, { 1: [ SpeciesId.RALTS ], 20: [ SpeciesId.KIRLIA ], 30: [SpeciesId.GALLADE]}, SpeciesId.PANGORO, SpeciesId.SIRFETCHD, SpeciesId.HISUI_DECIDUEYE, SpeciesId.SCIZOR, SpeciesId.KLEAVOR ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TYROGUE ], 20: [ SpeciesId.HITMONTOP ]}, { 1: [ SpeciesId.RALTS ], 20: [ SpeciesId.KIRLIA ], 30: [SpeciesId.GALLADE]}, SpeciesId.EMBOAR, SpeciesId.CHESNAUGHT, SpeciesId.PANGORO, SpeciesId.SIRFETCHD, SpeciesId.HISUI_DECIDUEYE, SpeciesId.SCIZOR, SpeciesId.KLEAVOR ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.CELESTEELA ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.IRON_HANDS ]}
   },
@@ -2706,7 +2737,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.DRATINI ], 30: [ SpeciesId.DRAGONAIR ], 55: [ SpeciesId.DRAGONITE ]}, { 1: [ SpeciesId.FRIGIBAX ], 35: [ SpeciesId.ARCTIBAX ], 54: [ SpeciesId.BAXCALIBUR ]}, { 1: [ SpeciesId.DREEPY ], 50: [ SpeciesId.DRAKLOAK ], 60: [ SpeciesId.DRAGAPULT ]}, SpeciesId.TROPIUS, { 1: [ SpeciesId.DURALUDON ], 50: [ SpeciesId.ARCHALUDON ]}, { 1: [ SpeciesId.LARVESTA ], 59: [ SpeciesId.VOLCARONA ]}
+      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.BULBASAUR ], 16: [ SpeciesId.IVYSAUR ], 32: [ SpeciesId.VENUSAUR ]}, { 1: [ SpeciesId.DRATINI ], 30: [ SpeciesId.DRAGONAIR ], 55: [ SpeciesId.DRAGONITE ]}, { 1: [ SpeciesId.FRIGIBAX ], 35: [ SpeciesId.ARCTIBAX ], 54: [ SpeciesId.BAXCALIBUR ]}, { 1: [ SpeciesId.DREEPY ], 50: [ SpeciesId.DRAKLOAK ], 60: [ SpeciesId.DRAGAPULT ]}, SpeciesId.TROPIUS, { 1: [ SpeciesId.DURALUDON ], 50: [ SpeciesId.ARCHALUDON ]}, { 1: [ SpeciesId.LARVESTA ], 59: [ SpeciesId.VOLCARONA ]}
     ]
     },
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.AERODACTYL, SpeciesId.DRUDDIGON, { 1: [ SpeciesId.TYRUNT ], 59: [ SpeciesId.TYRANTRUM ]}, SpeciesId.DRACOZOLT, SpeciesId.DRACOVISH, { 1: [ SpeciesId.CHARMANDER ], 16: [ SpeciesId.CHARMELEON ], 36: [ SpeciesId.CHARIZARD ]}, { 1: [ SpeciesId.TREECKO ], 16: [ SpeciesId.GROVYLE ], 36: [ SpeciesId.SCEPTILE ]}, { 1: [ SpeciesId.SNIVY ], 17: [ SpeciesId.SERVINE ], 36: [ SpeciesId.SERPERIOR ]}, { 1: [ SpeciesId.ARCHEN ], 37: [ SpeciesId.ARCHEOPS ]}]},
@@ -2718,7 +2749,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [ SpeciesId.DRAGONITE, SpeciesId.FLYGON, SpeciesId.GARCHOMP, SpeciesId.HAXORUS, SpeciesId.DRAMPA, SpeciesId.BAXCALIBUR,  SpeciesId.SALAMENCE, SpeciesId.GOODRA, SpeciesId.KOMMO_O, SpeciesId.TYRANITAR, SpeciesId.DRAGAPULT, SpeciesId.ARBOK, SpeciesId.NIDOQUEEN, SpeciesId.NIDOKING, SpeciesId.MAROWAK, SpeciesId.VENOMOTH, SpeciesId.DUDUNSPARCE, SpeciesId.SCRAFTY, SpeciesId.KROOKODILE, SpeciesId.STEELIX, SpeciesId.RHYPERIOR, SpeciesId.KINGDRA, SpeciesId.AGGRON, SpeciesId.AMPHAROS, SpeciesId.RAMPARDOS, SpeciesId.BASTIODON, SpeciesId.YANMEGA, SpeciesId.SCOLIPEDE, SpeciesId.CHANDELURE, SpeciesId.GOLURK, SpeciesId.DRAGALGE, SpeciesId.AURORUS, SpeciesId.NOIVERN, SpeciesId.SALAZZLE, SpeciesId.DRAPION, SpeciesId.ALOLA_EXEGGUTOR, SpeciesId.FLAPPLE, SpeciesId.APPLETUN, SpeciesId.HYDRAPPLE, SpeciesId.SCOVILLAIN, SpeciesId.SCIZOR, SpeciesId.KLEAVOR ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.AERODACTYL, SpeciesId.DRUDDIGON, SpeciesId.TYRANTRUM, SpeciesId.DRACOZOLT, SpeciesId.DRACOVISH, SpeciesId.TROPIUS, SpeciesId.ARCHALUDON, SpeciesId.CHARIZARD, SpeciesId.FERALIGATR, SpeciesId.SCEPTILE, SpeciesId.SERPERIOR, SpeciesId.VOLCARONA, SpeciesId.ARCHEOPS ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.VENUSAUR, SpeciesId.AERODACTYL, SpeciesId.DRUDDIGON, SpeciesId.TYRANTRUM, SpeciesId.DRACOZOLT, SpeciesId.DRACOVISH, SpeciesId.TROPIUS, SpeciesId.ARCHALUDON, SpeciesId.CHARIZARD, SpeciesId.SCEPTILE, SpeciesId.SERPERIOR, SpeciesId.VOLCARONA, SpeciesId.ARCHEOPS ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.POIPOLE ], 45: [ SpeciesId.NAGANADEL ]}]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
   },
@@ -2749,7 +2780,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [ SpeciesId.ABSOL, SpeciesId.SPIRITOMB, { 1: [ SpeciesId.ZORUA ], 30: [ SpeciesId.ZOROARK ]}, { 1: [ SpeciesId.DEINO ], 50: [ SpeciesId.ZWEILOUS ], 64: [ SpeciesId.HYDREIGON ]}, { 1: [ SpeciesId.SNORUNT ], 42: [ SpeciesId.GLALIE ]}, { 1: [ SpeciesId.SNORUNT ], 42: [ SpeciesId.FROSLASS ]}]
+      [TimeOfDay.ALL]: [ SpeciesId.ABSOL, SpeciesId.SPIRITOMB, { 1: [ SpeciesId.ZORUA ], 30: [ SpeciesId.ZOROARK ]}, { 1: [ SpeciesId.OSHAWOTT ], 17: [ SpeciesId.DEWOTT ], 36: [ SpeciesId.HISUI_SAMUROTT ]}, { 1: [ SpeciesId.DEINO ], 50: [ SpeciesId.ZWEILOUS ], 64: [ SpeciesId.HYDREIGON ]}, { 1: [ SpeciesId.SNORUNT ], 42: [ SpeciesId.GLALIE ]}, { 1: [ SpeciesId.SNORUNT ], 42: [ SpeciesId.FROSLASS ]}]
     },
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.UMBREON, { 1: [ SpeciesId.DREEPY ], 50: [ SpeciesId.DRAKLOAK ], 60: [ SpeciesId.DRAGAPULT ]}]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.DARKRAI ]},
@@ -2806,7 +2837,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [ SpeciesId.HOUNDOOM, SpeciesId.SABLEYE, SpeciesId.ABSOL, SpeciesId.HONCHKROW, SpeciesId.SPIRITOMB, SpeciesId.LIEPARD, SpeciesId.ZOROARK, SpeciesId.HYDREIGON, SpeciesId.THIEVUL, SpeciesId.GRIMMSNARL, SpeciesId.MABOSSTIFF, SpeciesId.KINGAMBIT, SpeciesId.SHIFTRY, SpeciesId.SKUNTANK, SpeciesId.SCRAFTY, SpeciesId.KROOKODILE, SpeciesId.MANDIBUZZ, SpeciesId.BOMBIRDIER, SpeciesId.SUDOWOODO, SpeciesId.MISMAGIUS, SpeciesId.BANETTE, SpeciesId.DRIFBLIM, SpeciesId.DUSKNOIR, SpeciesId.GENGAR, SpeciesId.COFAGRIGUS, SpeciesId.CHANDELURE, SpeciesId.GOURGEIST, SpeciesId.HOUNDSTONE ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.UMBREON, SpeciesId.HISUI_SAMUROTT, SpeciesId.AEGISLASH, SpeciesId.DRAGAPULT, SpeciesId.RUNERIGUS, SpeciesId.GHOLDENGO, SpeciesId.HISUI_ZOROARK, SpeciesId.TYRANITAR ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.UMBREON, SpeciesId.AEGISLASH, SpeciesId.DRAGAPULT, SpeciesId.RUNERIGUS, SpeciesId.GHOLDENGO, SpeciesId.HISUI_ZOROARK, SpeciesId.TYRANITAR ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.GALAR_MOLTRES ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.YVELTAL ]}
   },
@@ -2852,7 +2883,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [ SpeciesId.ABSOL, SpeciesId.SPIRITOMB, { 1: [ SpeciesId.ZORUA ], 30: [ SpeciesId.ZOROARK ]}, { 1: [ SpeciesId.DEINO ], 50: [ SpeciesId.ZWEILOUS ], 64: [ SpeciesId.HYDREIGON ]}, { 1: [ SpeciesId.HONEDGE ], 35: [ SpeciesId.DOUBLADE ], 45: [ SpeciesId.AEGISLASH ]}, { 1: [ SpeciesId.DREEPY ], 50: [ SpeciesId.DRAKLOAK ], 60: [ SpeciesId.DRAGAPULT ]}, { 1: [ SpeciesId.GALAR_YAMASK ], 34: [ SpeciesId.RUNERIGUS ]}, { 1: [ SpeciesId.GIMMIGHOUL ], 40: [ SpeciesId.GHOLDENGO ]}]},
+      [TimeOfDay.ALL]: [ SpeciesId.ABSOL, SpeciesId.SPIRITOMB, { 1: [ SpeciesId.ZORUA ], 30: [ SpeciesId.ZOROARK ]}, { 1: [ SpeciesId.DEINO ], 50: [ SpeciesId.ZWEILOUS ], 64: [ SpeciesId.HYDREIGON ]}, { 1: [ SpeciesId.HONEDGE ], 35: [ SpeciesId.DOUBLADE ], 45: [ SpeciesId.AEGISLASH ]}, { 1: [ SpeciesId.LITTEN ], 17: [ SpeciesId.TORRACAT ], 34: [ SpeciesId.INCINEROAR ]}, { 1: [ SpeciesId.DREEPY ], 50: [ SpeciesId.DRAKLOAK ], 60: [ SpeciesId.DRAGAPULT ]}, { 1: [ SpeciesId.GALAR_YAMASK ], 34: [ SpeciesId.RUNERIGUS ]}, { 1: [ SpeciesId.GIMMIGHOUL ], 40: [ SpeciesId.GHOLDENGO ]}]},
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.UMBREON, { 1: [ SpeciesId.HISUI_ZORUA ], 30: [ SpeciesId.HISUI_ZOROARK ]}, { 1: [ SpeciesId.LARVITAR ], 30: [ SpeciesId.PUPITAR ], 55: [ SpeciesId.TYRANITAR ]}]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.SPECTRIER ]},
     [BiomePoolTier.BOSS]: {
@@ -2862,7 +2893,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [ SpeciesId.HOUNDOOM, SpeciesId.SABLEYE, SpeciesId.ABSOL, SpeciesId.HONCHKROW, SpeciesId.SPIRITOMB, SpeciesId.LIEPARD, SpeciesId.ZOROARK, SpeciesId.HYDREIGON, SpeciesId.THIEVUL, SpeciesId.GRIMMSNARL, SpeciesId.MABOSSTIFF, SpeciesId.KINGAMBIT, SpeciesId.SHIFTRY, SpeciesId.SKUNTANK, SpeciesId.SCRAFTY, SpeciesId.KROOKODILE, SpeciesId.MANDIBUZZ, SpeciesId.BOMBIRDIER, SpeciesId.SUDOWOODO, SpeciesId.MISMAGIUS, SpeciesId.BANETTE, SpeciesId.DRIFBLIM, SpeciesId.DUSKNOIR, SpeciesId.GENGAR, SpeciesId.COFAGRIGUS, SpeciesId.CHANDELURE, SpeciesId.GOURGEIST, SpeciesId.HOUNDSTONE, SpeciesId.PIDGEOT, SpeciesId.UNFEZANT, SpeciesId.FEAROW, SpeciesId.ALOLA_PERSIAN, SpeciesId.DODRIO, SpeciesId.MIGHTYENA, SpeciesId.STARAPTOR, SpeciesId.FARFETCHD, SpeciesId.SWELLOW, SpeciesId.SQUAWKABILLY, SpeciesId.CHATOT, SpeciesId.ARCHEOPS, SpeciesId.TALONFLAME, SpeciesId.HAWLUCHA, SpeciesId.CORVIKNIGHT ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.UMBREON, SpeciesId.HISUI_SAMUROTT, SpeciesId.AEGISLASH, SpeciesId.DRAGAPULT, SpeciesId.RUNERIGUS, SpeciesId.GHOLDENGO, SpeciesId.HISUI_ZOROARK, SpeciesId.TYRANITAR ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.UMBREON, SpeciesId.INCINEROAR, SpeciesId.AEGISLASH, SpeciesId.DRAGAPULT, SpeciesId.RUNERIGUS, SpeciesId.GHOLDENGO, SpeciesId.HISUI_ZOROARK, SpeciesId.TYRANITAR ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.SPECTRIER ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
   },
@@ -2914,7 +2945,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [ SpeciesId.ABSOL, SpeciesId.SPIRITOMB, { 1: [ SpeciesId.ZORUA ], 30: [ SpeciesId.ZOROARK ]}, { 1: [ SpeciesId.DEINO ], 50: [ SpeciesId.ZWEILOUS ], 64: [ SpeciesId.HYDREIGON ]}, { 1: [ SpeciesId.HONEDGE ], 35: [ SpeciesId.DOUBLADE ], 45: [ SpeciesId.AEGISLASH ]}, { 1: [ SpeciesId.DREEPY ], 50: [ SpeciesId.DRAKLOAK ], 60: [ SpeciesId.DRAGAPULT ]}, { 1: [ SpeciesId.GALAR_YAMASK ], 34: [ SpeciesId.RUNERIGUS ]}, { 1: [ SpeciesId.GIMMIGHOUL ], 40: [ SpeciesId.GHOLDENGO ]}]},
+      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.TREECKO ], 16: [ SpeciesId.GROVYLE ], 36: [ SpeciesId.SCEPTILE ]}, SpeciesId.ABSOL, SpeciesId.SPIRITOMB, { 1: [ SpeciesId.ZORUA ], 30: [ SpeciesId.ZOROARK ]}, { 1: [ SpeciesId.DEINO ], 50: [ SpeciesId.ZWEILOUS ], 64: [ SpeciesId.HYDREIGON ]}, { 1: [ SpeciesId.HONEDGE ], 35: [ SpeciesId.DOUBLADE ], 45: [ SpeciesId.AEGISLASH ]}, { 1: [ SpeciesId.ROWLET ], 17: [ SpeciesId.DARTRIX ], 34: [ SpeciesId.DECIDUEYE ]}, { 1: [ SpeciesId.DREEPY ], 50: [ SpeciesId.DRAKLOAK ], 60: [ SpeciesId.DRAGAPULT ]}, { 1: [ SpeciesId.GALAR_YAMASK ], 34: [ SpeciesId.RUNERIGUS ]}, { 1: [ SpeciesId.SPRIGATITO ], 16: [ SpeciesId.FLORAGATO ], 36: [ SpeciesId.MEOWSCARADA ]}, { 1: [ SpeciesId.GIMMIGHOUL ], 40: [ SpeciesId.GHOLDENGO ]}]},
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.UMBREON, { 1: [ SpeciesId.HISUI_ZORUA ], 30: [ SpeciesId.HISUI_ZOROARK ]}, { 1: [ SpeciesId.LARVITAR ], 30: [ SpeciesId.PUPITAR ], 55: [ SpeciesId.TYRANITAR ]}]},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.IRON_JUGULIS ]},
     [BiomePoolTier.BOSS]: {
@@ -2924,7 +2955,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [ SpeciesId.HOUNDOOM, SpeciesId.SABLEYE, SpeciesId.ABSOL, SpeciesId.HONCHKROW, SpeciesId.SPIRITOMB, SpeciesId.LIEPARD, SpeciesId.ZOROARK, SpeciesId.HYDREIGON, SpeciesId.THIEVUL, SpeciesId.GRIMMSNARL, SpeciesId.MABOSSTIFF, SpeciesId.KINGAMBIT, SpeciesId.SHIFTRY, SpeciesId.SKUNTANK, SpeciesId.SCRAFTY, SpeciesId.KROOKODILE, SpeciesId.MANDIBUZZ, SpeciesId.BOMBIRDIER, SpeciesId.SUDOWOODO, SpeciesId.MISMAGIUS, SpeciesId.BANETTE, SpeciesId.DRIFBLIM, SpeciesId.DUSKNOIR, SpeciesId.GENGAR, SpeciesId.COFAGRIGUS, SpeciesId.CHANDELURE, SpeciesId.GOURGEIST, SpeciesId.HOUNDSTONE, SpeciesId.PIDGEOT, SpeciesId.UNFEZANT, SpeciesId.FEAROW, SpeciesId.ALOLA_PERSIAN, SpeciesId.DODRIO, SpeciesId.MIGHTYENA, SpeciesId.STARAPTOR, SpeciesId.FARFETCHD, SpeciesId.SWELLOW, SpeciesId.SQUAWKABILLY, SpeciesId.CHATOT, SpeciesId.ARCHEOPS, SpeciesId.TALONFLAME, SpeciesId.HAWLUCHA, SpeciesId.CORVIKNIGHT, SpeciesId.ARBOK, SpeciesId.NIDOQUEEN, SpeciesId.NIDOKING, SpeciesId.CROBAT, SpeciesId.VILEPLUME, SpeciesId.FORRETRESS, SpeciesId.ALOLA_NINETALES, SpeciesId.VENOMOTH, SpeciesId.ALOLA_MUK, SpeciesId.GRIMMSNARL ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.UMBREON, SpeciesId.HISUI_SAMUROTT, SpeciesId.AEGISLASH, SpeciesId.DRAGAPULT, SpeciesId.RUNERIGUS, SpeciesId.GHOLDENGO, SpeciesId.HISUI_ZOROARK, SpeciesId.TYRANITAR ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.UMBREON, SpeciesId.SCEPTILE, SpeciesId.AEGISLASH, SpeciesId.DECIDUEYE, SpeciesId.DRAGAPULT, SpeciesId.RUNERIGUS, SpeciesId.GHOLDENGO, SpeciesId.HISUI_ZOROARK, SpeciesId.TYRANITAR, SpeciesId.MEOWSCARADA ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.IRON_JUGULIS ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
   },
@@ -3018,7 +3049,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [ SpeciesId.VESPIQUEN, { 1: [ SpeciesId.CHERUBI ], 25: [ SpeciesId.CHERRIM ]}, { 1: [ SpeciesId.SEWADDLE ], 20: [ SpeciesId.SWADLOON ], 30: [ SpeciesId.LEAVANNY ]}],
       [TimeOfDay.DUSK]: [ SpeciesId.SHROOMISH, { 1: [ SpeciesId.PURRLOIN ], 20: [ SpeciesId.LIEPARD ]}, { 1: [ SpeciesId.FOONGUS ], 39: [ SpeciesId.AMOONGUSS ]}],
       [TimeOfDay.NIGHT]: [{ 1: [ SpeciesId.SPINARAK ], 22: [ SpeciesId.ARIADOS ]}, SpeciesId.SHROOMISH, { 1: [ SpeciesId.PURRLOIN ], 20: [ SpeciesId.LIEPARD ]}, { 1: [ SpeciesId.FOONGUS ], 39: [ SpeciesId.AMOONGUSS ]}],
-      [TimeOfDay.ALL]: [ SpeciesId.AIPOM, { 1: [ SpeciesId.BLITZLE ], 27: [ SpeciesId.ZEBSTRIKA ]}, { 1: [ SpeciesId.PIKIPEK ], 14: [ SpeciesId.TRUMBEAK ], 28: [ SpeciesId.TOUCANNON ]}]
+      [TimeOfDay.ALL]: [ SpeciesId.AIPOM, { 1: [ SpeciesId.BLITZLE ], 27: [ SpeciesId.ZEBSTRIKA ]}, { 1: [ SpeciesId.YUNGOOS ], 30: [ SpeciesId.GUMSHOOS ]}, { 1: [ SpeciesId.PIKIPEK ], 14: [ SpeciesId.TRUMBEAK ], 28: [ SpeciesId.TOUCANNON ]}, { 1: [ SpeciesId.LECHONK ], 18: [ SpeciesId.OINKOLOGNE ]}]
     },
     [BiomePoolTier.UNCOMMON]: {
       [TimeOfDay.DAWN]: [ SpeciesId.EXEGGCUTE, SpeciesId.TROPIUS, SpeciesId.COMBEE, SpeciesId.KOMALA ],
@@ -3036,7 +3067,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       ]
     },
     [BiomePoolTier.RARE]: {
-      [TimeOfDay.DAWN]: [{ 1: [ SpeciesId.FOONGUS ], 39: [ SpeciesId.AMOONGUSS ]}, SpeciesId.PASSIMIAN, { 1: [ SpeciesId.GALAR_PONYTA ], 40: [ SpeciesId.GALAR_RAPIDASH ]}],
+      [TimeOfDay.DAWN]: [{ 1: [ SpeciesId.TREECKO ], 16: [ SpeciesId.GROVYLE ], 36: [ SpeciesId.SCEPTILE ]}, { 1: [ SpeciesId.FOONGUS ], 39: [ SpeciesId.AMOONGUSS ]}, SpeciesId.PASSIMIAN, { 1: [ SpeciesId.GALAR_PONYTA ], 40: [ SpeciesId.GALAR_RAPIDASH ]}],
       [TimeOfDay.DAY]: [{ 1: [ SpeciesId.FOONGUS ], 39: [ SpeciesId.AMOONGUSS ]}, SpeciesId.PASSIMIAN ],
       [TimeOfDay.DUSK]: [ SpeciesId.ORANGURU ],
       [TimeOfDay.NIGHT]: [ SpeciesId.ORANGURU ],
@@ -3047,7 +3078,8 @@ export const biomePokemonPools: BiomePokemonPools = {
         SpeciesId.SEVIPER,
         SpeciesId.CARNIVINE,
         { 1: [ SpeciesId.SNIVY ], 17: [ SpeciesId.SERVINE ], 36: [ SpeciesId.SERPERIOR ]},
-        { 1: [ SpeciesId.GROOKEY ], 16: [ SpeciesId.THWACKEY ], 35: [ SpeciesId.RILLABOOM ]}
+        { 1: [ SpeciesId.GROOKEY ], 16: [ SpeciesId.THWACKEY ], 35: [ SpeciesId.RILLABOOM ]},
+        { 1: [ SpeciesId.BULBASAUR ], 16: [ SpeciesId.IVYSAUR ], 32: [ SpeciesId.VENUSAUR ]}
       ]
     },
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.KANGASKHAN, SpeciesId.CHATOT, SpeciesId.KLEAVOR ]},
@@ -3057,14 +3089,14 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [ SpeciesId.EXEGGUTOR, SpeciesId.TROPIUS, SpeciesId.CHERRIM, SpeciesId.LEAVANNY, SpeciesId.KOMALA ],
       [TimeOfDay.DUSK]: [ SpeciesId.BRELOOM, SpeciesId.TANGROWTH, SpeciesId.AMOONGUSS, SpeciesId.PANGORO ],
       [TimeOfDay.NIGHT]: [ SpeciesId.BRELOOM, SpeciesId.TANGROWTH, SpeciesId.AMOONGUSS, SpeciesId.PANGORO ],
-      [TimeOfDay.ALL]: [ SpeciesId.SEVIPER, SpeciesId.AMBIPOM, SpeciesId.CARNIVINE, SpeciesId.YANMEGA, SpeciesId.GALVANTULA, SpeciesId.PYROAR, SpeciesId.TOUCANNON, SpeciesId.LURANTIS, SpeciesId.FALINKS ]
+      [TimeOfDay.ALL]: [ SpeciesId.SEVIPER, SpeciesId.AMBIPOM, SpeciesId.CARNIVINE, SpeciesId.YANMEGA, SpeciesId.GALVANTULA, SpeciesId.PYROAR, SpeciesId.GUMSHOOS, SpeciesId.TOUCANNON, SpeciesId.LURANTIS, SpeciesId.FALINKS, SpeciesId.OINKOLOGNE ]
     },
     [BiomePoolTier.BOSS_RARE]: {
       [TimeOfDay.DAWN]: [ SpeciesId.AMOONGUSS, SpeciesId.GALAR_RAPIDASH ],
       [TimeOfDay.DAY]: [ SpeciesId.AMOONGUSS ],
       [TimeOfDay.DUSK]: [],
       [TimeOfDay.NIGHT]: [],
-      [TimeOfDay.ALL]: [ SpeciesId.KANGASKHAN, SpeciesId.SCIZOR, SpeciesId.SLAKING, SpeciesId.LEAFEON, SpeciesId.SERPERIOR, SpeciesId.RILLABOOM, SpeciesId.KLEAVOR ]
+      [TimeOfDay.ALL]: [ SpeciesId.VENUSAUR, SpeciesId.KANGASKHAN, SpeciesId.SCIZOR, SpeciesId.SLAKING, SpeciesId.SCEPTILE, SpeciesId.LEAFEON, SpeciesId.SERPERIOR, SpeciesId.RILLABOOM, SpeciesId.KLEAVOR ]
     },
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.TAPU_LELE, SpeciesId.ZARUDE, SpeciesId.MUNKIDORI ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.MEW, SpeciesId.SLITHER_WING ]}
@@ -3159,7 +3191,7 @@ export const biomePokemonPools: BiomePokemonPools = {
         { 1: [ SpeciesId.HATENNA ], 32: [ SpeciesId.HATTREM ], 42: [ SpeciesId.HATTERENE ]}
       ]
     },
-    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.AUDINO, SpeciesId.MIMIKYU, { 1: [ SpeciesId.HAPPINY ], 25: [ SpeciesId.CHANSEY ], 35: [ SpeciesId.BLISSEY ]}, SpeciesId.INDEEDEE, { 1: [ SpeciesId.HISUI_ZORUA ], 30: [ SpeciesId.HISUI_ZOROARK ]}]},
+    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.CHIKORITA ], 16: [ SpeciesId.BAYLEEF ], 32: [ SpeciesId.MEGANIUM ]}, SpeciesId.AUDINO, SpeciesId.MIMIKYU, { 1: [ SpeciesId.HAPPINY ], 25: [ SpeciesId.CHANSEY ], 35: [ SpeciesId.BLISSEY ]}, SpeciesId.INDEEDEE, { 1: [ SpeciesId.HISUI_ZORUA ], 30: [ SpeciesId.HISUI_ZOROARK ]}, { 1: [ SpeciesId.SPRIGATITO ], 16: [ SpeciesId.FLORAGATO ], 36: [ SpeciesId.MEOWSCARADA ]}]},
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ETERNAL_FLOETTE ]},
     [BiomePoolTier.BOSS]: {
@@ -3169,7 +3201,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [],
       [TimeOfDay.ALL]: [ SpeciesId.WIGGLYTUFF, SpeciesId.MAWILE, SpeciesId.TOGEKISS, SpeciesId.AUDINO, SpeciesId.AROMATISSE, SpeciesId.SLURPUFF, SpeciesId.CARBINK, SpeciesId.RIBOMBEE, SpeciesId.SHIINOTIC, SpeciesId.COMFEY, SpeciesId.HATTERENE, SpeciesId.ALCREMIE, SpeciesId.MR_MIME, SpeciesId.GRANBULL, SpeciesId.WHIMSICOTT, SpeciesId.DEDENNE, SpeciesId.KLEFKI, SpeciesId.DACHSBUN, SpeciesId.GALAR_RAPIDASH, SpeciesId.ALOLA_NINETALES, SpeciesId.FARIGIRAF, SpeciesId.CINCCINO, SpeciesId.SAWSBUCK, SpeciesId.MAUSHOLD, SpeciesId.GRIMMSNARL, SpeciesId.TINKATON ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.ETERNAL_FLOETTE, SpeciesId.MIMIKYU, SpeciesId.BLISSEY, SpeciesId.INDEEDEE, SpeciesId.HISUI_ZOROARK ]},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.MEGANIUM, SpeciesId.ETERNAL_FLOETTE, SpeciesId.MIMIKYU, SpeciesId.BLISSEY, SpeciesId.INDEEDEE, SpeciesId.HISUI_ZOROARK, SpeciesId.MEOWSCARADA ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.IRON_VALIANT ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.XERNEAS ]}
   },
@@ -3201,7 +3233,7 @@ export const biomePokemonPools: BiomePokemonPools = {
         { 1: [ SpeciesId.LITWICK ], 41: [ SpeciesId.LAMPENT ]}
       ]
     },
-    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.GIMMIGHOUL ], 40: [ SpeciesId.GHOLDENGO ]}]},
+    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.FENNEKIN ], 16: [ SpeciesId.BRAIXEN ], 36: [ SpeciesId.DELPHOX ]}, { 1: [ SpeciesId.GIMMIGHOUL ], 40: [ SpeciesId.GHOLDENGO ]}]},
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.HOOPA, SpeciesId.TAPU_KOKO ]},
     [BiomePoolTier.BOSS]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.CHIMECHO, SpeciesId.COFAGRIGUS, SpeciesId.GOLURK, SpeciesId.AEGISLASH ]},
@@ -3253,7 +3285,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [{ 1: [ SpeciesId.SNORUNT ], 42: [ SpeciesId.GLALIE ]}, { 1: [ SpeciesId.SNORUNT ], 42: [ SpeciesId.FROSLASS ]}, { 1: [ SpeciesId.CUBCHOO ], 37: [ SpeciesId.BEARTIC ]}],
       [TimeOfDay.DUSK]: [ SpeciesId.SNEASEL, { 1: [ SpeciesId.TEDDIURSA ], 30: [ SpeciesId.URSARING ]}, { 1: [ SpeciesId.SNOM ], 20: [ SpeciesId.FROSMOTH ]}, { 1: [ SpeciesId.SNORUNT ], 42: [ SpeciesId.GLALIE ]}, { 1: [ SpeciesId.SNORUNT ], 42: [ SpeciesId.FROSLASS ]}],
       [TimeOfDay.NIGHT]: [ SpeciesId.SNEASEL, { 1: [ SpeciesId.TEDDIURSA ], 30: [ SpeciesId.URSARING ]}, { 1: [ SpeciesId.SNOM ], 20: [ SpeciesId.FROSMOTH ]}, { 1: [ SpeciesId.SNORUNT ], 42: [ SpeciesId.GLALIE ]}, { 1: [ SpeciesId.SNORUNT ], 42: [ SpeciesId.FROSLASS ]}],
-      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.SWINUB ], 33: [ SpeciesId.PILOSWINE ]}, { 1: [ SpeciesId.SNOVER ], 40: [ SpeciesId.ABOMASNOW ]}, SpeciesId.EISCUE, { 1: [ SpeciesId.SENTRET ], 15: [ SpeciesId.FURRET ]}]
+      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.SWINUB ], 33: [ SpeciesId.PILOSWINE ]}, { 1: [ SpeciesId.SNOVER ], 40: [ SpeciesId.ABOMASNOW ]}, SpeciesId.EISCUE, { 1: [ SpeciesId.ZIGZAGOON ], 20: [ SpeciesId.LINOONE ]}, { 1: [ SpeciesId.SENTRET ], 15: [ SpeciesId.FURRET ]}]
     },
     [BiomePoolTier.UNCOMMON]: {
       [TimeOfDay.DAWN]: [ SpeciesId.SNEASEL, { 1: [ SpeciesId.TEDDIURSA ], 30: [ SpeciesId.URSARING ]}, SpeciesId.STANTLER ],
@@ -3277,7 +3309,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.ALL]: [{ 1: [ SpeciesId.GALAR_MR_MIME ], 42: [ SpeciesId.MR_RIME ]}, SpeciesId.ARCTOZOLT, SpeciesId.HISUI_AVALUGG ]
     },
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.CHIEN_PAO ]},
-    [BiomePoolTier.BOSS]: { [TimeOfDay.DAWN]: [ SpeciesId.WYRDEER ], [TimeOfDay.DAY]: [ SpeciesId.WYRDEER ], [TimeOfDay.DUSK]: [ SpeciesId.FROSMOTH ], [TimeOfDay.NIGHT]: [ SpeciesId.FROSMOTH ], [TimeOfDay.ALL]: [ SpeciesId.ABOMASNOW, SpeciesId.URSALUNA, { 1: [ SpeciesId.CUBCHOO ], 37: [ SpeciesId.BEARTIC ]}, { 1: [ SpeciesId.SNORUNT ], 42: [ SpeciesId.GLALIE ]}, { 1: [ SpeciesId.SNORUNT ], 42: [ SpeciesId.FROSLASS ]}, { 1: [ SpeciesId.SENTRET ], 15: [ SpeciesId.FURRET ]}, { 1: [ SpeciesId.SKIDDO ], 32: [ SpeciesId.GOGOAT ]}]},
+    [BiomePoolTier.BOSS]: { [TimeOfDay.DAWN]: [ SpeciesId.WYRDEER ], [TimeOfDay.DAY]: [ SpeciesId.WYRDEER ], [TimeOfDay.DUSK]: [ SpeciesId.FROSMOTH ], [TimeOfDay.NIGHT]: [ SpeciesId.FROSMOTH ], [TimeOfDay.ALL]: [ SpeciesId.ABOMASNOW, SpeciesId.URSALUNA, { 1: [ SpeciesId.CUBCHOO ], 37: [ SpeciesId.BEARTIC ]}, { 1: [ SpeciesId.SNORUNT ], 42: [ SpeciesId.GLALIE ]}, { 1: [ SpeciesId.SNORUNT ], 42: [ SpeciesId.FROSLASS ]}, { 1: [ SpeciesId.SENTRET ], 15: [ SpeciesId.FURRET ]}, { 1: [ SpeciesId.ZIGZAGOON ], 20: [ SpeciesId.LINOONE ]}, { 1: [ SpeciesId.SKIDDO ], 32: [ SpeciesId.GOGOAT ]}]},
     [BiomePoolTier.BOSS_RARE]: {
       [TimeOfDay.DAWN]: [ SpeciesId.SNEASLER, SpeciesId.GALAR_DARMANITAN ],
       [TimeOfDay.DAY]: [ SpeciesId.SNEASLER, SpeciesId.GALAR_DARMANITAN ],
@@ -3294,7 +3326,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.DAY]: [],
       [TimeOfDay.DUSK]: [ SpeciesId.SNEASEL, { 1: [ SpeciesId.TEDDIURSA ], 30: [ SpeciesId.URSARING ]}, { 1: [ SpeciesId.SNOM ], 20: [ SpeciesId.FROSMOTH ]}, { 1: [ SpeciesId.HOOTHOOT ], 20: [ SpeciesId.NOCTOWL ]}, { 1: [ SpeciesId.MURKROW ], 30: [ SpeciesId.HONCHKROW ]}],
       [TimeOfDay.NIGHT]: [ SpeciesId.SNEASEL, { 1: [ SpeciesId.TEDDIURSA ], 30: [ SpeciesId.URSARING ]}, { 1: [ SpeciesId.SNOM ], 20: [ SpeciesId.FROSMOTH ]}, { 1: [ SpeciesId.HOOTHOOT ], 20: [ SpeciesId.NOCTOWL ]}, { 1: [ SpeciesId.MURKROW ], 30: [ SpeciesId.HONCHKROW ]}],
-      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.SWINUB ], 33: [ SpeciesId.PILOSWINE ]}, { 1: [ SpeciesId.SNOVER ], 40: [ SpeciesId.ABOMASNOW ]}, SpeciesId.EISCUE, { 1: [ SpeciesId.PIDGEY ], 18: [ SpeciesId.PIDGEOTTO ], 36: [ SpeciesId.PIDGEOT ]}, { 1: [ SpeciesId.SPEAROW ], 20: [ SpeciesId.FEAROW ]}, { 1: [ SpeciesId.DODUO ], 31: [ SpeciesId.DODRIO ]}, SpeciesId.FARFETCHD, { 1: [ SpeciesId.SNORUNT ], 42: [ SpeciesId.GLALIE ]}, { 1: [ SpeciesId.SNORUNT ], 42: [ SpeciesId.FROSLASS ]}, { 1: [ SpeciesId.PIDOVE ], 21: [ SpeciesId.TRANQUILL ], 32: [ SpeciesId.UNFEZANT ]}, { 1: [ SpeciesId.STARLY ], 14: [ SpeciesId.STARAVIA ], 34: [ SpeciesId.STARAPTOR ]}]
+      [TimeOfDay.ALL]: [{ 1: [ SpeciesId.SWINUB ], 33: [ SpeciesId.PILOSWINE ]}, { 1: [ SpeciesId.SNOVER ], 40: [ SpeciesId.ABOMASNOW ]}, SpeciesId.EISCUE, { 1: [ SpeciesId.PIDGEY ], 18: [ SpeciesId.PIDGEOTTO ], 36: [ SpeciesId.PIDGEOT ]}, { 1: [ SpeciesId.SPEAROW ], 20: [ SpeciesId.FEAROW ]}, { 1: [ SpeciesId.DODUO ], 31: [ SpeciesId.DODRIO ]}, SpeciesId.FARFETCHD, { 1: [ SpeciesId.SNORUNT ], 42: [ SpeciesId.GLALIE ]}, { 1: [ SpeciesId.SNORUNT ], 42: [ SpeciesId.FROSLASS ]}, { 1: [ SpeciesId.PIDOVE ], 21: [ SpeciesId.TRANQUILL ], 32: [ SpeciesId.UNFEZANT ]}, { 1: [ SpeciesId.STARLY ], 14: [ SpeciesId.STARAVIA ], 34: [ SpeciesId.STARAPTOR ]}, { 1: [ SpeciesId.WOOLOO ], 24: [ SpeciesId.DUBWOOL ]}]
     },
     [BiomePoolTier.UNCOMMON]: {
       [TimeOfDay.DAWN]: [ SpeciesId.SNEASEL, { 1: [ SpeciesId.TEDDIURSA ], 30: [ SpeciesId.URSARING ]}, SpeciesId.STANTLER ],
@@ -3318,7 +3350,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.ALL]: [{ 1: [ SpeciesId.GALAR_MR_MIME ], 42: [ SpeciesId.MR_RIME ]}, SpeciesId.ARCTOZOLT, SpeciesId.HISUI_AVALUGG ]
     },
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.GLASTRIER ]},
-    [BiomePoolTier.BOSS]: { [TimeOfDay.DAWN]: [ SpeciesId.WYRDEER ], [TimeOfDay.DAY]: [ SpeciesId.WYRDEER ], [TimeOfDay.DUSK]: [ SpeciesId.FROSMOTH, SpeciesId.NOCTOWL, SpeciesId.HONCHKROW ], [TimeOfDay.NIGHT]: [ SpeciesId.FROSMOTH, SpeciesId.NOCTOWL, SpeciesId.HONCHKROW ], [TimeOfDay.ALL]: [ SpeciesId.ABOMASNOW, SpeciesId.URSALUNA, SpeciesId.PIDGEOT, SpeciesId.FEAROW, SpeciesId.DODRIO, SpeciesId.FARFETCHD, SpeciesId.GLALIE, SpeciesId.FROSLASS, SpeciesId.UNFEZANT, SpeciesId.TALONFLAME, SpeciesId.CORVIKNIGHT ]},
+    [BiomePoolTier.BOSS]: { [TimeOfDay.DAWN]: [ SpeciesId.WYRDEER ], [TimeOfDay.DAY]: [ SpeciesId.WYRDEER ], [TimeOfDay.DUSK]: [ SpeciesId.FROSMOTH, SpeciesId.NOCTOWL, SpeciesId.HONCHKROW ], [TimeOfDay.NIGHT]: [ SpeciesId.FROSMOTH, SpeciesId.NOCTOWL, SpeciesId.HONCHKROW ], [TimeOfDay.ALL]: [ SpeciesId.ABOMASNOW, SpeciesId.URSALUNA, SpeciesId.PIDGEOT, SpeciesId.FEAROW, SpeciesId.DODRIO, SpeciesId.FARFETCHD, SpeciesId.GLALIE, SpeciesId.FROSLASS, SpeciesId.UNFEZANT, SpeciesId.TALONFLAME, SpeciesId.CORVIKNIGHT, SpeciesId.DUBWOOL ]},
     [BiomePoolTier.BOSS_RARE]: {
       [TimeOfDay.DAWN]: [ SpeciesId.SNEASLER, SpeciesId.GALAR_DARMANITAN ],
       [TimeOfDay.DAY]: [ SpeciesId.SNEASLER, SpeciesId.GALAR_DARMANITAN ],
@@ -3392,7 +3424,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [ SpeciesId.ALOLA_MAROWAK ],
       [TimeOfDay.ALL]: [ SpeciesId.BRUXISH ]
     },
-    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []},
+    [BiomePoolTier.RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [{ 1: [ SpeciesId.PIPLUP ], 16: [ SpeciesId.PRINPLUP ], 36: [ SpeciesId.EMPOLEON ]}]},
     [BiomePoolTier.SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []},
     [BiomePoolTier.ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.VICTINI ]},
     [BiomePoolTier.BOSS]: {
@@ -3402,7 +3434,7 @@ export const biomePokemonPools: BiomePokemonPools = {
       [TimeOfDay.NIGHT]: [ SpeciesId.ALOLA_RATICATE, SpeciesId.ALOLA_PERSIAN, SpeciesId.ALOLA_MAROWAK ],
       [TimeOfDay.ALL]: [ SpeciesId.ORICORIO, SpeciesId.BRUXISH, SpeciesId.ALOLA_SANDSLASH, SpeciesId.ALOLA_NINETALES, SpeciesId.ALOLA_DUGTRIO, SpeciesId.ALOLA_GOLEM, SpeciesId.ALOLA_MUK ]
     },
-    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []},
+    [BiomePoolTier.BOSS_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.EMPOLEON ]},
     [BiomePoolTier.BOSS_SUPER_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: [ SpeciesId.VICTINI ]},
     [BiomePoolTier.BOSS_ULTRA_RARE]: { [TimeOfDay.DAWN]: [], [TimeOfDay.DAY]: [], [TimeOfDay.DUSK]: [], [TimeOfDay.NIGHT]: [], [TimeOfDay.ALL]: []}
   },

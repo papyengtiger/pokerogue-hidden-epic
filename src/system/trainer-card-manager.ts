@@ -2,7 +2,7 @@ import { TrainerCardCategory, type TrainerCardId } from "#enums/trainer-card-id"
 import { trainerStrategyManager } from "#system/trainer-strategy-manager";
 import { CardMultiplierAttr, type CardNumericKind, HarmonyCardAttr } from "#trainers/trainer-card/card-attrs";
 import { trainerCardById } from "#trainers/trainer-card/trainer-card";
-import { TrainingSlotType } from "#trainers/trainer-strategy";
+import { type TrainerStrategy, TrainingSlotType } from "#trainers/trainer-strategy";
 
 export interface TrainerCardSaveData {
   owned: TrainerCardId[];
@@ -19,8 +19,31 @@ export class TrainerCardManager {
 
   configureSlots(types: readonly TrainerCardCategory[]): void {
     const previous = this.pendingEquipped ?? this.equipped;
+    const changed = types.length !== this.slotTypes.length || types.some((type, i) => type !== this.slotTypes[i]);
     this.slotTypes = [...types];
-    this.equipped = this.validateEquipped(previous);
+    if (this.pendingEquipped !== null || !changed) {
+      this.equipped = this.validateEquipped(previous);
+    } else {
+      // Dedicated slots first, wildcard slots second. Unplaced cards remain owned.
+      const remaining = [...new Set(previous.filter((id): id is TrainerCardId => !!id && this.owned.has(id)))];
+      this.equipped = types.map(() => null);
+      const fill = (wildcard: boolean) => {
+        types.forEach((type, index) => {
+          if ((type === TrainerCardCategory.EPIC) !== wildcard) {
+            return;
+          }
+          const at = remaining.findIndex(id => {
+            const card = trainerCardById.get(id);
+            return !!card && (wildcard || card.category === type);
+          });
+          if (at >= 0) {
+            this.equipped[index] = remaining.splice(at, 1)[0];
+          }
+        });
+      };
+      fill(false);
+      fill(true);
+    }
     if (types.length > 0) {
       this.pendingEquipped = null;
     }
@@ -42,17 +65,41 @@ export class TrainerCardManager {
     });
   }
 
-  syncSlotsWithStrategy(): void {
-    const strategySlots = trainerStrategyManager.getSlots();
-
-    const types: TrainerCardCategory[] = [
+  private getStrategySlotTypes(strategy: TrainerStrategy): TrainerCardCategory[] {
+    const strategySlots = strategy.slots;
+    return [
       ...new Array(strategySlots[TrainingSlotType.BATTLE]).fill(TrainerCardCategory.BATTLE),
       ...new Array(strategySlots[TrainingSlotType.GROWTH]).fill(TrainerCardCategory.GROWTH),
       ...new Array(strategySlots[TrainingSlotType.FRIEND]).fill(TrainerCardCategory.FRIEND),
       ...new Array(strategySlots[TrainingSlotType.EPIC]).fill(TrainerCardCategory.EPIC),
     ];
+  }
 
-    this.configureSlots(types);
+  syncSlotsWithStrategy(): void {
+    this.configureSlots(this.getStrategySlotTypes(trainerStrategyManager.currentStrategy));
+  }
+
+  /** Read-only: count valid, distinct, owned cards in the current strategy's slots. */
+  getStrategyLoadoutStatus(): { filled: number; total: number; complete: boolean } {
+    const types = this.getStrategySlotTypes(trainerStrategyManager.currentStrategy);
+    const total = types.length;
+    // An unsynchronized layout or a pending save must never activate effects.
+    if (
+      this.pendingEquipped !== null
+      || total === 0
+      || this.slotTypes.length !== total
+      || this.equipped.length !== total
+      || types.some((type, i) => type !== this.slotTypes[i])
+    ) {
+      return { filled: 0, total, complete: false };
+    }
+    const filled = this.validateEquipped(this.equipped).filter(id => id !== null).length;
+    return { filled, total, complete: filled === total };
+  }
+
+  /** Only the selected strategy can grant effects, and only with a full loadout. */
+  hasCompleteStrategyLoadout(strategy: TrainerStrategy | null | undefined): boolean {
+    return !!strategy && strategy.id === trainerStrategyManager.currentId && this.getStrategyLoadoutStatus().complete;
   }
 
   /** Starting a NEW run erases all run-owned cards and slot equipment. */
@@ -126,6 +173,12 @@ export class TrainerCardManager {
       id => (id && trainerCardById.get(id)?.attrs.some(attr => attr instanceof HarmonyCardAttr)) || false,
     );
     return harmony ? 1 + (multiplier - 1) * 1.2 : multiplier;
+  }
+
+  canBypassBossCaptureBarrier(): boolean {
+    return this.equipped.some(
+      id => id !== null && trainerCardById.get(id)?.attrs.some(attr => attr.kind === "BOSS_CAPTURE_BYPASS"),
+    );
   }
 
   exportSaveData(): TrainerCardSaveData {

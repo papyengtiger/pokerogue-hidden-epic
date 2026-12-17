@@ -38,6 +38,9 @@ export const MysteriousChallengersEncounter: MysteryEncounter = MysteryEncounter
   ])
   .withOnInit(() => {
     const encounter = globalScene.currentBattle.mysteryEncounter!;
+    // Rebuild all three choices from the current arena on every initialization.
+    // Never append to a previous encounter (or a re-initialized session).
+    const enemyPartyConfigs: EnemyPartyConfig[] = [];
     // Calculates what trainers are available for battle in the encounter
 
     // Normal difficulty trainer is randomly pulled from biome
@@ -48,7 +51,7 @@ export const MysteriousChallengersEncounter: MysteryEncounter = MysteryEncounter
       female = !!randSeedInt(2);
     }
     const normalSpriteKey = normalConfig.getSpriteKey(female, normalConfig.doubleOnly);
-    encounter.enemyPartyConfigs.push({
+    enemyPartyConfigs.push({
       trainerConfig: normalConfig,
       female,
     });
@@ -78,7 +81,7 @@ export const MysteriousChallengersEncounter: MysteryEncounter = MysteryEncounter
       female = !!randSeedInt(2);
     }
     const hardSpriteKey = hardConfig.getSpriteKey(female, hardConfig.doubleOnly);
-    encounter.enemyPartyConfigs.push({
+    enemyPartyConfigs.push({
       trainerConfig: hardConfig,
       levelAdditiveModifier: 1,
       female,
@@ -98,12 +101,14 @@ export const MysteriousChallengersEncounter: MysteryEncounter = MysteryEncounter
       female = !!randSeedInt(2);
     }
     const brutalSpriteKey = brutalConfig.getSpriteKey(female, brutalConfig.doubleOnly);
-    encounter.enemyPartyConfigs.push({
+    enemyPartyConfigs.push({
       trainerConfig: brutalConfig,
       levelAdditiveModifier: 1.5,
       female,
     });
 
+    // Keep the selected battle configs in the same order as the intro sprites.
+    encounter.enemyPartyConfigs = enemyPartyConfigs;
     encounter.spriteConfigs = [
       {
         spriteKey: normalSpriteKey,

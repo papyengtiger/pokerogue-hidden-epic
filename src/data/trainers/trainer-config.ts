@@ -7,6 +7,7 @@ import { getMysteryMonster } from "#data/balance/mystery-monster-species-list";
 import { allMoves, allSpecies, modifierTypes } from "#data/data-lists";
 import { doubleBattleDialogue } from "#data/double-battle-dialogue";
 import { Gender } from "#data/gender";
+import { getGenesisBattleParty } from "#data/genesis/genesis-battles";
 import type { PokemonSpecies, PokemonSpeciesFilter } from "#data/pokemon-species";
 import { AbilityId } from "#enums/ability-id";
 import { EggTier } from "#enums/egg-type";
@@ -279,11 +280,12 @@ export class TrainerConfig {
     this.hasVoucher = hasVoucher;
   }
 
-  setTitle(title: string): TrainerConfig {
+  setTitle(title: string, fallback?: string): TrainerConfig {
     title = toCamelCase(title);
 
-    // Get the title from the i18n file
-    this.title = i18next.t(`titles:${title}`);
+    // Custom roles retain a readable title until other locales are translated.
+    this.title =
+      fallback === undefined ? i18next.t(`titles:${title}`) : i18next.t(`titles:${title}`, { defaultValue: fallback });
 
     return this;
   }
@@ -297,6 +299,15 @@ export class TrainerConfig {
     let trainerType = trainerTypeToDeriveFrom ? trainerTypeToDeriveFrom : this.trainerType;
     switch (trainerType) {
       case TrainerType.MFO_55:
+      case TrainerType.GENESIS_8:
+      case TrainerType.GENESIS_25:
+      case TrainerType.GENESIS_55:
+      case TrainerType.GENESIS_95:
+      case TrainerType.GENESIS_145:
+      case TrainerType.GENESIS_185:
+      case TrainerType.GENESIS_245:
+      case TrainerType.GENESIS_345:
+      case TrainerType.GENESIS_395:
         trainerType = TrainerType.MFO;
         break;
       case TrainerType.RIVAL_2:
@@ -869,8 +880,9 @@ export class TrainerConfig {
    * @param name - The name of the trainer.
    * @returns The updated TrainerConfig instance.
    */
-  setLocalizedName(name: string): TrainerConfig {
-    this.name = i18next.t(`trainerNames:${toCamelCase(name)}`);
+  setLocalizedName(name: string, fallback?: string): TrainerConfig {
+    const key = `trainerNames:${toCamelCase(name)}`;
+    this.name = fallback === undefined ? i18next.t(key) : i18next.t(key, { defaultValue: fallback });
     return this;
   }
 
@@ -1183,7 +1195,42 @@ function getSpeciesFilterRandomPartyMemberFunc(
 }
 
 let t = 0;
+/** Sequential scripted Mystery Monster party. Existing M.F.O trainer sprite is reused for preview. */
+function createGenesisLegionConfig(type: TrainerType, wave: number): TrainerConfig {
+  const party = getGenesisBattleParty(wave);
+  if (!party?.length) {
+    throw new Error(`[GENESIS_PARTY_UNDEFINED] ${wave}`);
+  }
+  const config = new TrainerConfig(type)
+    .setName("mfo")
+    .setBoss()
+    .setStaticParty()
+    .setMoneyMultiplier(3)
+    .setPartyTemplates(new TrainerPartyTemplate(party.length, PartyMemberStrength.STRONG))
+    .setEncounterBgm("dangerous_enemy_encount")
+    .setBattleBgm("dangerous_enemy")
+    .setMixedBattleBgm("dangerous_enemy");
+  party.forEach((id, slot) => {
+    config.setPartyMemberFunc(
+      slot,
+      (level: number, _strength: PartyMemberStrength): EnemyPokemon =>
+        globalScene.addMysteryMonster(getMysteryMonster(id), level, TrainerSlot.TRAINER, false),
+    );
+  });
+  return config;
+}
+
 export const trainerConfigs: TrainerConfigs = {
+  [TrainerType.GENESIS_8]: createGenesisLegionConfig(TrainerType.GENESIS_8, 8),
+  [TrainerType.GENESIS_25]: createGenesisLegionConfig(TrainerType.GENESIS_25, 25),
+  [TrainerType.GENESIS_55]: createGenesisLegionConfig(TrainerType.GENESIS_55, 55),
+  [TrainerType.GENESIS_95]: createGenesisLegionConfig(TrainerType.GENESIS_95, 95),
+  [TrainerType.GENESIS_145]: createGenesisLegionConfig(TrainerType.GENESIS_145, 145),
+  [TrainerType.GENESIS_185]: createGenesisLegionConfig(TrainerType.GENESIS_185, 185),
+  [TrainerType.GENESIS_245]: createGenesisLegionConfig(TrainerType.GENESIS_245, 245),
+  [TrainerType.GENESIS_345]: createGenesisLegionConfig(TrainerType.GENESIS_345, 345),
+  [TrainerType.GENESIS_395]: createGenesisLegionConfig(TrainerType.GENESIS_395, 395),
+
   [TrainerType.UNKNOWN]: new TrainerConfig(0).setHasGenders(),
   [TrainerType.ACE_TRAINER]: new TrainerConfig(++t)
     .setHasGenders("Ace Trainer Female")
@@ -3949,38 +3996,51 @@ export const trainerConfigs: TrainerConfigs = {
     .setMixedBattleBgm("battle_paldea_gym"),
   [TrainerType.ILIMA]: new TrainerConfig(++t)
     .initForGymLeader(signatureSpecies["ILIMA"], true, PokemonType.NORMAL, true, -1)
+    .setTitle("trialCaptain", "Trial Captain")
     .setMixedBattleBgm("battle_alola_trial_captain"),
   [TrainerType.LANA]: new TrainerConfig(++t)
     .initForGymLeader(signatureSpecies["LANA"], true, PokemonType.WATER, true, -1)
+    .setTitle("trialCaptain", "Trial Captain")
     .setMixedBattleBgm("battle_alola_trial_captain"),
   [TrainerType.KIAWE]: new TrainerConfig(++t)
     .initForGymLeader(signatureSpecies["KIAWE"], true, PokemonType.FIRE, true, -1)
+    .setTitle("trialCaptain", "Trial Captain")
     .setMixedBattleBgm("battle_alola_trial_captain"),
   [TrainerType.MALLOW]: new TrainerConfig(++t)
     .initForGymLeader(signatureSpecies["MALLOW"], true, PokemonType.GRASS, true, -1)
+    .setTitle("trialCaptain", "Trial Captain")
     .setMixedBattleBgm("battle_alola_trial_captain"),
   [TrainerType.SOPHOCLES]: new TrainerConfig(++t)
     .initForGymLeader(signatureSpecies["SOPHOCLES"], true, PokemonType.ELECTRIC, true, -1)
+    .setTitle("trialCaptain", "Trial Captain")
     .setMixedBattleBgm("battle_alola_trial_captain"),
   [TrainerType.MINA]: new TrainerConfig(++t)
     .initForGymLeader(signatureSpecies["MINA"], true, PokemonType.FAIRY, true, -1)
+    .setTitle("trialCaptain", "Trial Captain")
     .setMixedBattleBgm("battle_alola_trial_captain"),
   [TrainerType.HALA]: new TrainerConfig(++t)
     .initForGymLeader(signatureSpecies["HALA"], true, PokemonType.FIGHTING, true, -1)
+    .setTitle("islandKahuna", "Island Kahuna")
     .setMixedBattleBgm("battle_alola_kahuna"),
   [TrainerType.OLIVIA]: new TrainerConfig(++t)
     .initForGymLeader(signatureSpecies["OLIVIA"], true, PokemonType.ROCK, true, -1)
+    .setTitle("islandKahunaFemale", "Island Kahuna")
     .setMixedBattleBgm("battle_alola_kahuna"),
   [TrainerType.NANU]: new TrainerConfig(++t)
     .initForGymLeader(signatureSpecies["NANU"], true, PokemonType.DARK, true, -1)
+    .setTitle("islandKahuna", "Island Kahuna")
     .setMixedBattleBgm("battle_alola_kahuna"),
   [TrainerType.HAPU]: new TrainerConfig(++t)
     .initForGymLeader(signatureSpecies["HAPU"], true, PokemonType.GROUND, true, -1)
+    .setTitle("islandKahunaFemale", "Island Kahuna")
     .setMixedBattleBgm("battle_alola_kahuna"),
   [TrainerType.RYUKI]: new TrainerConfig(++t)
     .initForGymLeader(signatureSpecies["RYUKI"], true, PokemonType.DRAGON, true, -1)
+    .setTitle("chiefTrainer", "Chief Trainer")
     .setMixedBattleBgm("battle_alola_trial_captain"),
   [TrainerType.TARRAGON]: new TrainerConfig(TrainerType.TARRAGON)
+    .setLocalizedName("Tarragon", "Tarragon")
+    .setTitle("royalTrainer", "Royale Trainer")
     .setBoss()
     .setStaticParty()
     .setPartyTemplates(trainerPartyTemplates.SIX_WEAK_BALANCED)
@@ -4001,6 +4061,8 @@ export const trainerConfigs: TrainerConfigs = {
     .setSpecialtyType(PokemonType.GROUND)
     .setMixedBattleBgm("battle_kalos_za_royale_trainer"),
   [TrainerType.CANARI]: new TrainerConfig(TrainerType.CANARI)
+    .setLocalizedName("Canari", "Canari")
+    .setTitle("royalTrainer", "Royale Trainer")
     .setBoss()
     .setStaticParty()
     .setPartyTemplates(trainerPartyTemplates.SIX_WEAK_BALANCED)
@@ -4022,6 +4084,8 @@ export const trainerConfigs: TrainerConfigs = {
     .setSpecialtyType(PokemonType.ELECTRIC)
     .setMixedBattleBgm("battle_canari"),
   [TrainerType.IVOR]: new TrainerConfig(TrainerType.IVOR)
+    .setLocalizedName("Ivor", "Ivor")
+    .setTitle("royalTrainer", "Royale Trainer")
     .setBoss()
     .setStaticParty()
     .setPartyTemplates(trainerPartyTemplates.SIX_WEAK_BALANCED)
@@ -4043,6 +4107,8 @@ export const trainerConfigs: TrainerConfigs = {
     .setSpecialtyType(PokemonType.FIGHTING)
     .setMixedBattleBgm("battle_ivor"),
   [TrainerType.CORBEAU]: new TrainerConfig(TrainerType.CORBEAU)
+    .setLocalizedName("Corbeau", "Corbeau")
+    .setTitle("royalTrainer", "Royale Trainer")
     .setBoss()
     .setStaticParty()
     .setPartyTemplates(trainerPartyTemplates.SIX_WEAK_BALANCED)
@@ -4064,6 +4130,8 @@ export const trainerConfigs: TrainerConfigs = {
     .setSpecialtyType(PokemonType.POISON)
     .setMixedBattleBgm("battle_corbeau"),
   [TrainerType.JACINTHE]: new TrainerConfig(TrainerType.JACINTHE)
+    .setLocalizedName("Jacinthe", "Jacinthe")
+    .setTitle("royalTrainer", "Royale Trainer")
     .setBoss()
     .setStaticParty()
     .setPartyTemplates(trainerPartyTemplates.SIX_WEAK_BALANCED)
@@ -4085,6 +4153,8 @@ export const trainerConfigs: TrainerConfigs = {
     .setSpecialtyType(PokemonType.FAIRY)
     .setMixedBattleBgm("battle_jacinthe"),
   [TrainerType.JACINTHE_HOLO]: new TrainerConfig(TrainerType.JACINTHE_HOLO)
+    .setLocalizedName("Jacinthe Holo", "Jacinthe Holo")
+    .setTitle("royalTrainer", "Royale Trainer")
     .setBoss()
     .setStaticParty()
     .setPartyTemplates(trainerPartyTemplates.FIVE_WEAK_BALANCED)
@@ -4105,6 +4175,8 @@ export const trainerConfigs: TrainerConfigs = {
     .setSpecialtyType(PokemonType.FAIRY)
     .setMixedBattleBgm("battle_jacinthe"),
   [TrainerType.GRISHAM]: new TrainerConfig(TrainerType.GRISHAM)
+    .setLocalizedName("Grisham", "Grisham")
+    .setTitle("royalTrainer", "Royale Trainer")
     .setBoss()
     .setStaticParty()
     .setPartyTemplates(trainerPartyTemplates.SIX_WEAK_BALANCED)
@@ -4126,6 +4198,8 @@ export const trainerConfigs: TrainerConfigs = {
     .setSpecialtyType(PokemonType.FIRE)
     .setMixedBattleBgm("battle_grisharm_griselle"),
   [TrainerType.GRISELLE]: new TrainerConfig(TrainerType.GRISELLE)
+    .setLocalizedName("Griselle", "Griselle")
+    .setTitle("royalTrainer", "Royale Trainer")
     .setBoss()
     .setStaticParty()
     .setPartyTemplates(trainerPartyTemplates.FIVE_WEAK)
@@ -4146,6 +4220,8 @@ export const trainerConfigs: TrainerConfigs = {
     .setSpecialtyType(PokemonType.FIRE)
     .setMixedBattleBgm("battle_grisharm_griselle"),
   [TrainerType.GWYNN]: new TrainerConfig(TrainerType.GWYNN)
+    .setLocalizedName("Gwynn", "Gwynn")
+    .setTitle("royalTrainer", "Royale Trainer")
     .setBoss()
     .setStaticParty()
     .setPartyTemplates(trainerPartyTemplates.SIX_WEAK)
@@ -4167,6 +4243,8 @@ export const trainerConfigs: TrainerConfigs = {
     .setSpecialtyType(PokemonType.GHOST)
     .setMixedBattleBgm("battle_kalos_za_royale_trainer"),
   [TrainerType.PHILIPPE]: new TrainerConfig(TrainerType.PHILIPPE)
+    .setLocalizedName("Philippe", "Philippe")
+    .setTitle("royalTrainer", "Royale Trainer")
     .setBoss()
     .setStaticParty()
     .setPartyTemplates(trainerPartyTemplates.SIX_WEAK)
@@ -4188,6 +4266,8 @@ export const trainerConfigs: TrainerConfigs = {
     .setSpecialtyType(PokemonType.STEEL)
     .setMixedBattleBgm("battle_kalos_za_royale_trainer"),
   [TrainerType.EMMA]: new TrainerConfig(TrainerType.EMMA)
+    .setLocalizedName("Emma", "Emma")
+    .setTitle("royalTrainer", "Royale Trainer")
     .setBoss()
     .setStaticParty()
     .setPartyTemplates(trainerPartyTemplates.SIX_WEAK)
@@ -4248,6 +4328,8 @@ export const trainerConfigs: TrainerConfigs = {
     )
     .setMixedBattleBgm("battle_kalos_za_royale_trainer"),
   [TrainerType.LEBANNE]: new TrainerConfig(TrainerType.LEBANNE)
+    .setLocalizedName("Lebanne", "Lebanne")
+    .setTitle("royalTrainer", "Royale Trainer")
     .setBoss()
     .setStaticParty()
     .setPartyTemplates(trainerPartyTemplates.SIX_WEAK)
@@ -6132,6 +6214,7 @@ export const trainerConfigs: TrainerConfigs = {
     .setInstantTera(4), // Tera Fighting Kommo-o
   [TrainerType.GEETA]: new TrainerConfig(++t)
     .initForChampion(false)
+    .setTitle("chiefChampion", "Top Champion")
     .setMixedBattleBgm("battle_champion_geeta")
     .setPartyMemberFunc(
       0,
@@ -7721,57 +7804,112 @@ export const trainerConfigs: TrainerConfigs = {
     .setPartyTemplateFunc(() => {
       // new Battle()의 생성자 안에서 호출됩니다. 이 시점에는 currentBattle이
       // 아직 null이거나 이전 전투이므로 새 전투의 waveIndex를 우선 사용합니다.
-      const wave = (globalScene as typeof globalScene & { anotherPendingBattleWave?: number }).anotherPendingBattleWave
+      const wave =
+        (globalScene as typeof globalScene & { anotherPendingBattleWave?: number }).anotherPendingBattleWave
         ?? globalScene.currentBattle?.waveIndex
         ?? 1;
       // 8~95층 4마리, 145~185층 5마리, 245층부터 6마리.
       return new TrainerPartyTemplate(wave < 145 ? 4 : wave < 245 ? 5 : 6, PartyMemberStrength.STRONG);
     })
-    .setPartyMemberFunc(0, getRandomPartyMemberFunc([
-      SpeciesId.BULBASAUR, SpeciesId.CHIKORITA, SpeciesId.TREECKO,
-      SpeciesId.TURTWIG, SpeciesId.SNIVY, SpeciesId.CHESPIN,
-      SpeciesId.ROWLET, SpeciesId.GROOKEY, SpeciesId.SPRIGATITO,
-    ]))
-    .setPartyMemberFunc(1, getRandomPartyMemberFunc([
-      SpeciesId.CHARMANDER, SpeciesId.CYNDAQUIL, SpeciesId.TORCHIC,
-      SpeciesId.CHIMCHAR, SpeciesId.TEPIG, SpeciesId.FENNEKIN,
-      SpeciesId.LITTEN, SpeciesId.SCORBUNNY, SpeciesId.FUECOCO,
-    ]))
-    .setPartyMemberFunc(2, getRandomPartyMemberFunc([
-      SpeciesId.SQUIRTLE, SpeciesId.TOTODILE, SpeciesId.MUDKIP,
-      SpeciesId.PIPLUP, SpeciesId.OSHAWOTT, SpeciesId.FROAKIE,
-      SpeciesId.POPPLIO, SpeciesId.SOBBLE, SpeciesId.QUAXLY,
-    ]))
-    .setPartyMemberFunc(3, getRandomPartyMemberFunc([
-      SpeciesId.DRATINI, SpeciesId.LARVITAR, SpeciesId.BAGON,
-      SpeciesId.BELDUM, SpeciesId.GIBLE, SpeciesId.DEINO,
-      SpeciesId.GOOMY, SpeciesId.JANGMO_O, SpeciesId.DREEPY, SpeciesId.DURALUDON,
-    ]))
+    .setPartyMemberFunc(
+      0,
+      getRandomPartyMemberFunc([
+        SpeciesId.BULBASAUR,
+        SpeciesId.CHIKORITA,
+        SpeciesId.TREECKO,
+        SpeciesId.TURTWIG,
+        SpeciesId.SNIVY,
+        SpeciesId.CHESPIN,
+        SpeciesId.ROWLET,
+        SpeciesId.GROOKEY,
+        SpeciesId.SPRIGATITO,
+      ]),
+    )
+    .setPartyMemberFunc(
+      1,
+      getRandomPartyMemberFunc([
+        SpeciesId.CHARMANDER,
+        SpeciesId.CYNDAQUIL,
+        SpeciesId.TORCHIC,
+        SpeciesId.CHIMCHAR,
+        SpeciesId.TEPIG,
+        SpeciesId.FENNEKIN,
+        SpeciesId.LITTEN,
+        SpeciesId.SCORBUNNY,
+        SpeciesId.FUECOCO,
+      ]),
+    )
+    .setPartyMemberFunc(
+      2,
+      getRandomPartyMemberFunc([
+        SpeciesId.SQUIRTLE,
+        SpeciesId.TOTODILE,
+        SpeciesId.MUDKIP,
+        SpeciesId.PIPLUP,
+        SpeciesId.OSHAWOTT,
+        SpeciesId.FROAKIE,
+        SpeciesId.POPPLIO,
+        SpeciesId.SOBBLE,
+        SpeciesId.QUAXLY,
+      ]),
+    )
+    .setPartyMemberFunc(
+      3,
+      getRandomPartyMemberFunc([
+        SpeciesId.DRATINI,
+        SpeciesId.LARVITAR,
+        SpeciesId.BAGON,
+        SpeciesId.BELDUM,
+        SpeciesId.GIBLE,
+        SpeciesId.DEINO,
+        SpeciesId.GOOMY,
+        SpeciesId.JANGMO_O,
+        SpeciesId.DREEPY,
+        SpeciesId.DURALUDON,
+      ]),
+    )
     // 다섯 번째 슬롯: 145층부터 에픽 알 등급 포켓몬.
     // EggTier는 이로치 등급(VariantTier.EPIC)과 별도입니다.
-    .setPartyMemberFunc(4, getSpeciesFilterRandomPartyMemberFunc(
-      species => {
-        const rootSpecies = species.getRootSpeciesId();
-        // 마나피알은 일반 종족별 알 등급과 무관하게 에픽으로 취급합니다.
-        return rootSpecies === SpeciesId.MANAPHY
-          || rootSpecies === SpeciesId.PHIONE
-          || speciesEggTiers[rootSpecies] === EggTier.EPIC;
-      },
-      TrainerSlot.TRAINER,
-      true,
-    ))
+    .setPartyMemberFunc(
+      4,
+      getSpeciesFilterRandomPartyMemberFunc(
+        species => {
+          const rootSpecies = species.getRootSpeciesId();
+          // 마나피알은 일반 종족별 알 등급과 무관하게 에픽으로 취급합니다.
+          return (
+            rootSpecies === SpeciesId.MANAPHY
+            || rootSpecies === SpeciesId.PHIONE
+            || speciesEggTiers[rootSpecies] === EggTier.EPIC
+          );
+        },
+        TrainerSlot.TRAINER,
+        true,
+      ),
+    )
     // 여섯 번째 슬롯: 245층부터 레전더리 알 등급 포켓몬.
     // 어나더 보스 등장 개체 등 스토리 핵심 개체는 기존 제외 목록 유지.
-    .setPartyMemberFunc(5, getSpeciesFilterRandomPartyMemberFunc(
-      species => speciesEggTiers[species.getRootSpeciesId()] === EggTier.LEGENDARY && ![
-        SpeciesId.ETERNATUS, SpeciesId.RAYQUAZA, SpeciesId.NECROZMA,
-        SpeciesId.GIRATINA, SpeciesId.DIALGA, SpeciesId.PALKIA,
-        SpeciesId.KYUREM, SpeciesId.ARCEUS, SpeciesId.ZYGARDE,
-        SpeciesId.TERAPAGOS, SpeciesId.CALYREX,
-      ].includes(species.getRootSpeciesId()),
-      TrainerSlot.TRAINER,
-      true,
-    )),
+    .setPartyMemberFunc(
+      5,
+      getSpeciesFilterRandomPartyMemberFunc(
+        species =>
+          speciesEggTiers[species.getRootSpeciesId()] === EggTier.LEGENDARY
+          && ![
+            SpeciesId.ETERNATUS,
+            SpeciesId.RAYQUAZA,
+            SpeciesId.NECROZMA,
+            SpeciesId.GIRATINA,
+            SpeciesId.DIALGA,
+            SpeciesId.PALKIA,
+            SpeciesId.KYUREM,
+            SpeciesId.ARCEUS,
+            SpeciesId.ZYGARDE,
+            SpeciesId.TERAPAGOS,
+            SpeciesId.CALYREX,
+          ].includes(species.getRootSpeciesId()),
+        TrainerSlot.TRAINER,
+        true,
+      ),
+    ),
   // 디 아더 245/295/300층 피아나 — 전투별 6마리 고정, 1차전 한 자리만 랜덤
   [TrainerType.ZINNIA]: new TrainerConfig(TrainerType.ZINNIA)
     .setName("피아나")

@@ -1,5 +1,6 @@
 import type { GameMode } from "#app/game-mode";
 import { globalScene } from "#app/global-scene";
+import { getGenesisBattleParty } from "#data/genesis/genesis-battles";
 import { ArenaTagType } from "#enums/arena-tag-type";
 import { BattleSpec } from "#enums/battle-spec";
 import { BattleType } from "#enums/battle-type";
@@ -127,8 +128,20 @@ export class Battle {
 
     this.enemyLevels =
       battleType !== BattleType.TRAINER
-        ? new Array(double ? 2 : 1).fill(null).map(() => this.getLevelForWave())
-        : trainer?.getPartyLevels(this.waveIndex).map(level => trainer.extremeGymLevelScaled ? level : Math.max(1, Math.floor(level * difficultyMultiplier)));
+        ? new Array(
+            gameMode.modeId === GameModes.GENESIS && getGenesisBattleParty(waveIndex)?.length === 1
+              ? 1
+              : double
+                ? 2
+                : 1,
+          )
+            .fill(null)
+            .map(() => this.getLevelForWave())
+        : trainer
+            ?.getPartyLevels(this.waveIndex)
+            .map(level =>
+              trainer.extremeGymLevelScaled ? level : Math.max(1, Math.floor(level * difficultyMultiplier)),
+            );
   }
 
   private initBattleSpec(): void {
@@ -311,6 +324,23 @@ export class Battle {
       }
     }
     const wildOpponents = globalScene.getEnemyParty();
+    // 제네시스 최종 구간의 일반 야생전은 전설/패러독스 전용곡 대신 기존 아더 BGM을 유지한다.
+    // 트레이너전, 스토리 고정전 및 미스터리몬스터의 전용 BGM은 기존대로 처리한다.
+    if (
+      this.gameMode.modeId === GameModes.GENESIS
+      && this.waveIndex >= 391
+      && this.waveIndex <= 400
+      && globalScene.arena?.biomeType === BiomeId.OTHER
+      && this.battleType === BattleType.WILD
+      && this.battleSpec !== BattleSpec.FINAL_BOSS
+      && !this.isPracticeBattle
+      && !this.mysteryEncounter
+      && !getGenesisBattleParty(this.waveIndex)
+      && wildOpponents.length > 0
+      && wildOpponents.every(pokemon => !pokemon.isMysteryMonster())
+    ) {
+      return "other";
+    }
     for (const pokemon of wildOpponents) {
       // ========================================
       // 미스터리몬스터 전용 BGM
@@ -324,8 +354,11 @@ export class Battle {
           case MysteryMonsterId.MFO:
           case MysteryMonsterId.MNO248:
             return "battle_mystery_flying_object";
+          case MysteryMonsterId.MYSTERIUS:
           case MysteryMonsterId.DEMONSTERY:
             return "battle_weird_monster";
+          case MysteryMonsterId.MEW20:
+            return "battle_final";
         }
       }
       if (this.battleSpec === BattleSpec.FINAL_BOSS) {

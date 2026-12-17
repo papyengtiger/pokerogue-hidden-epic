@@ -1,8 +1,10 @@
 import { FixedBattleConfig, getRandomTrainerFunc } from "#app/battle";
 import { Trainer } from "#app/field/trainer";
-import { createExtremeLeaderTrainer, EXTREME_LEADER_WAVES } from "#data/extreme/extreme-leaders";
 import { globalScene } from "#app/global-scene";
 import { randSeedInt } from "#app/utils/common";
+import { createExtremeLeaderTrainer, EXTREME_LEADER_WAVES } from "#data/extreme/extreme-leaders";
+import { GENESIS_VILLAIN_BASE_WAVES, GENESIS_VILLAIN_REMATCH_OFFSET } from "#data/genesis/genesis-battles";
+import { THEOTHER_LEAGUE_ROUNDS } from "#data/theother/theother-league-waves";
 import { BattleType } from "#enums/battle-type";
 import { ClassicFixedBossWaves } from "#enums/fixed-boss-waves";
 import { ModifierTier } from "#enums/modifier-tier";
@@ -511,6 +513,27 @@ export const monthlyFixedBattles: FixedBattleConfigs = {
     ),
 };
 
+/** Fresh configs keep the classic schedule untouched and use one regional seed in both rounds. */
+function theOtherLeagueRound(waves: readonly number[]): FixedBattleConfigs {
+  const sourceWaves = [
+    ClassicFixedBossWaves.ELITE_FOUR_1,
+    ClassicFixedBossWaves.ELITE_FOUR_2,
+    ClassicFixedBossWaves.ELITE_FOUR_3,
+    ClassicFixedBossWaves.ELITE_FOUR_4,
+    ClassicFixedBossWaves.CHAMPION,
+  ];
+  return Object.fromEntries(
+    waves.map((wave, index) => [
+      wave,
+      new FixedBattleConfig()
+        .setBattleType(BattleType.TRAINER)
+        .setDouble(false)
+        .setSeedOffsetWave(ClassicFixedBossWaves.ELITE_FOUR_1)
+        .setGetTrainerFunc(classicFixedBattles[sourceWaves[index]].getTrainer),
+    ]),
+  );
+}
+
 /**
  * 디 아더(THEOTHER) 전용 고정 트레이너전.
  * 클래식의 빌런전은 유지하지만, 라이벌전과 기존 사천왕/챔피언 층은
@@ -549,24 +572,16 @@ export const theOtherFixedBattles: FixedBattleConfigs = {
     .setBattleType(BattleType.TRAINER)
     .setGetTrainerFunc(() => new Trainer(TrainerType.MFO_55, TrainerVariant.DEFAULT)),
 
-  // 1차 사천왕/챔피언 (190~200층)
-  190: classicFixedBattles[ClassicFixedBossWaves.ELITE_FOUR_1],
-  192: classicFixedBattles[ClassicFixedBossWaves.ELITE_FOUR_2],
-  194: classicFixedBattles[ClassicFixedBossWaves.ELITE_FOUR_3],
-  196: classicFixedBattles[ClassicFixedBossWaves.ELITE_FOUR_4],
-  200: classicFixedBattles[ClassicFixedBossWaves.CHAMPION],
+  // 1차 사천왕/챔피언 (192, 194, 196, 198, 200층)
+  ...theOtherLeagueRound(THEOTHER_LEAGUE_ROUNDS[0]),
 
   // 피아나 1차전 — 실제 TrainerType.ZINNIA 등록 확인 필요
   245: new FixedBattleConfig()
     .setBattleType(BattleType.TRAINER)
     .setGetTrainerFunc(() => new Trainer(TrainerType.ZINNIA, TrainerVariant.DEFAULT)),
 
-  // 2차 사천왕/챔피언 (280~290층)
-  280: classicFixedBattles[ClassicFixedBossWaves.ELITE_FOUR_1],
-  282: classicFixedBattles[ClassicFixedBossWaves.ELITE_FOUR_2],
-  284: classicFixedBattles[ClassicFixedBossWaves.ELITE_FOUR_3],
-  286: classicFixedBattles[ClassicFixedBossWaves.ELITE_FOUR_4],
-  290: classicFixedBattles[ClassicFixedBossWaves.CHAMPION],
+  // 2차 사천왕/챔피언 (282, 284, 286, 288, 290층)
+  ...theOtherLeagueRound(THEOTHER_LEAGUE_ROUNDS[1]),
 
   // 피아나 2차전
   295: new FixedBattleConfig()
@@ -579,25 +594,27 @@ export const theOtherFixedBattles: FixedBattleConfigs = {
     .setGetTrainerFunc(() => new Trainer(TrainerType.ZINNIA, TrainerVariant.DEFAULT)),
 };
 
-
 /** 어나더 게이트 전용 고정 전투. 클래식 빌런전과 5층 일반 트레이너는 보존합니다. */
 export const anotherFixedBattles: FixedBattleConfigs = {
   ...Object.fromEntries(
     Object.entries(classicFixedBattles).filter(([key]) => {
       const wave = Number(key);
-      return wave <= 200 && ![
-        ClassicFixedBossWaves.RIVAL_1,
-        ClassicFixedBossWaves.RIVAL_2,
-        ClassicFixedBossWaves.RIVAL_3,
-        ClassicFixedBossWaves.RIVAL_4,
-        ClassicFixedBossWaves.RIVAL_5,
-        ClassicFixedBossWaves.RIVAL_6,
-        ClassicFixedBossWaves.ELITE_FOUR_1,
-        ClassicFixedBossWaves.ELITE_FOUR_2,
-        ClassicFixedBossWaves.ELITE_FOUR_3,
-        ClassicFixedBossWaves.ELITE_FOUR_4,
-        ClassicFixedBossWaves.CHAMPION,
-      ].includes(wave);
+      return (
+        wave <= 200
+        && ![
+          ClassicFixedBossWaves.RIVAL_1,
+          ClassicFixedBossWaves.RIVAL_2,
+          ClassicFixedBossWaves.RIVAL_3,
+          ClassicFixedBossWaves.RIVAL_4,
+          ClassicFixedBossWaves.RIVAL_5,
+          ClassicFixedBossWaves.RIVAL_6,
+          ClassicFixedBossWaves.ELITE_FOUR_1,
+          ClassicFixedBossWaves.ELITE_FOUR_2,
+          ClassicFixedBossWaves.ELITE_FOUR_3,
+          ClassicFixedBossWaves.ELITE_FOUR_4,
+          ClassicFixedBossWaves.CHAMPION,
+        ].includes(wave)
+      );
     }),
   ),
   ...Object.fromEntries(
@@ -619,4 +636,96 @@ export const anotherFixedBattles: FixedBattleConfigs = {
   386: classicFixedBattles[ClassicFixedBossWaves.ELITE_FOUR_3],
   388: classicFixedBattles[ClassicFixedBossWaves.ELITE_FOUR_4],
   390: classicFixedBattles[ClassicFixedBossWaves.CHAMPION],
+};
+
+/** Use the classic regional trainer pools, but a single Genesis-specific seed
+ * for all five league members and their rematches. Never mutate the classic configs.
+ */
+function genesisLeagueBattle(wave: number): FixedBattleConfig {
+  return new FixedBattleConfig()
+    .setBattleType(BattleType.TRAINER)
+    .setDouble(false)
+    .setSeedOffsetWave(192)
+    .setGetTrainerFunc(classicFixedBattles[wave].getTrainer);
+}
+
+/** Keep the classic team selection seed across both Genesis halves.
+ * Build a fresh config so the classic/Another/The Other settings are never mutated.
+ * For late boss rematches use the existing stronger second-battle trainer type.
+ */
+function genesisVillainBattle(baseWave: number, rematch = false): FixedBattleConfig {
+  const sourceWave =
+    rematch && baseWave === ClassicFixedBossWaves.EVIL_BOSS_1 ? ClassicFixedBossWaves.EVIL_BOSS_2 : baseWave;
+  const source = classicFixedBattles[sourceWave];
+  const config = new FixedBattleConfig()
+    .setBattleType(BattleType.TRAINER)
+    .setSeedOffsetWave(ClassicFixedBossWaves.EVIL_GRUNT_1)
+    .setGetTrainerFunc(source.getTrainer);
+  if (source.customModifierRewardSettings) {
+    config.setCustomModifierRewards(source.customModifierRewardSettings);
+  }
+  return config;
+}
+
+/** Genesis scripted encounters; independent of The Other and Another. */
+export const genesisFixedBattles: FixedBattleConfigs = {
+  // Classic ordinary trainer and first-half evil-team encounters.
+  [ClassicFixedBossWaves.TOWN_YOUNGSTER]: classicFixedBattles[ClassicFixedBossWaves.TOWN_YOUNGSTER],
+  ...Object.fromEntries(GENESIS_VILLAIN_BASE_WAVES.map(wave => [wave, genesisVillainBattle(wave)])),
+  // Same evil team reappears in the second half, with current-wave levels.
+  ...Object.fromEntries(
+    GENESIS_VILLAIN_BASE_WAVES.map(wave => [wave + GENESIS_VILLAIN_REMATCH_OFFSET, genesisVillainBattle(wave, true)]),
+  ),
+
+  // 1차 사천왕/챔피언 (191~200층)
+  192: genesisLeagueBattle(ClassicFixedBossWaves.ELITE_FOUR_1),
+  194: genesisLeagueBattle(ClassicFixedBossWaves.ELITE_FOUR_2),
+  196: genesisLeagueBattle(ClassicFixedBossWaves.ELITE_FOUR_3),
+  198: genesisLeagueBattle(ClassicFixedBossWaves.ELITE_FOUR_4),
+  200: genesisLeagueBattle(ClassicFixedBossWaves.CHAMPION),
+  // 2차 사천왕/챔피언 (381~390층): 동일 지역/트레이너, 현재 층의 파티 생성.
+  382: genesisLeagueBattle(ClassicFixedBossWaves.ELITE_FOUR_1),
+  384: genesisLeagueBattle(ClassicFixedBossWaves.ELITE_FOUR_2),
+  386: genesisLeagueBattle(ClassicFixedBossWaves.ELITE_FOUR_3),
+  388: genesisLeagueBattle(ClassicFixedBossWaves.ELITE_FOUR_4),
+  390: genesisLeagueBattle(ClassicFixedBossWaves.CHAMPION),
+
+  8: new FixedBattleConfig()
+    .setBattleType(BattleType.TRAINER)
+    .setDouble(false)
+    .setGetTrainerFunc(() => new Trainer(TrainerType.GENESIS_8, TrainerVariant.DEFAULT)),
+  25: new FixedBattleConfig()
+    .setBattleType(BattleType.TRAINER)
+    .setDouble(false)
+    .setGetTrainerFunc(() => new Trainer(TrainerType.GENESIS_25, TrainerVariant.DEFAULT)),
+  55: new FixedBattleConfig()
+    .setBattleType(BattleType.TRAINER)
+    .setDouble(false)
+    .setGetTrainerFunc(() => new Trainer(TrainerType.GENESIS_55, TrainerVariant.DEFAULT)),
+  95: new FixedBattleConfig()
+    .setBattleType(BattleType.TRAINER)
+    .setDouble(false)
+    .setGetTrainerFunc(() => new Trainer(TrainerType.GENESIS_95, TrainerVariant.DEFAULT)),
+  145: new FixedBattleConfig()
+    .setBattleType(BattleType.TRAINER)
+    .setDouble(false)
+    .setGetTrainerFunc(() => new Trainer(TrainerType.GENESIS_145, TrainerVariant.DEFAULT)),
+  185: new FixedBattleConfig()
+    .setBattleType(BattleType.TRAINER)
+    .setDouble(false)
+    .setGetTrainerFunc(() => new Trainer(TrainerType.GENESIS_185, TrainerVariant.DEFAULT)),
+  245: new FixedBattleConfig()
+    .setBattleType(BattleType.TRAINER)
+    .setDouble(false)
+    .setGetTrainerFunc(() => new Trainer(TrainerType.GENESIS_245, TrainerVariant.DEFAULT)),
+  345: new FixedBattleConfig()
+    .setBattleType(BattleType.TRAINER)
+    .setDouble(false)
+    .setGetTrainerFunc(() => new Trainer(TrainerType.GENESIS_345, TrainerVariant.DEFAULT)),
+  395: new FixedBattleConfig()
+    .setBattleType(BattleType.TRAINER)
+    .setDouble(false)
+    .setGetTrainerFunc(() => new Trainer(TrainerType.GENESIS_395, TrainerVariant.DEFAULT)),
+  295: new FixedBattleConfig().setBattleType(BattleType.WILD).setDouble(false),
+  400: new FixedBattleConfig().setBattleType(BattleType.WILD).setDouble(false),
 };

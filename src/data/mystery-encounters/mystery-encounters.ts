@@ -34,7 +34,62 @@ import { UncommonBreedEncounter } from "#mystery-encounters/uncommon-breed-encou
 import { WeirdDreamEncounter } from "#mystery-encounters/weird-dream-encounter";
 import { getBiomeName } from "#utils/common";
 
-export const EXTREME_ENCOUNTER_BIOMES = [
+/** Hidden Epic: new biomes inherit encounter eligibility from a thematic base biome.
+ * This is only an encounter-pool mapping; the actual arena and NPC theme are unchanged.
+ */
+export const mysteryEncounterBiomeParents: ReadonlyMap<BiomeId, BiomeId> = new Map([
+  [BiomeId.MAGMA_CAVERN, BiomeId.VOLCANO],
+  [BiomeId.LAVA_LAKE, BiomeId.VOLCANO],
+  [BiomeId.BLAZE_FIELD, BiomeId.VOLCANO],
+  [BiomeId.INFERNO_FOREST, BiomeId.VOLCANO],
+  [BiomeId.SPA, BiomeId.LAKE],
+  [BiomeId.RIVER, BiomeId.LAKE],
+  [BiomeId.LOG_CAVE, BiomeId.CAVE],
+  [BiomeId.SPARK_CAVE, BiomeId.CAVE],
+  [BiomeId.LIGHTNING_FIELD, BiomeId.POWER_PLANT],
+  [BiomeId.THUNDER_MOUNTAIN, BiomeId.MOUNTAIN],
+  [BiomeId.SNOW_MOUNTAIN, BiomeId.ICE_CAVE],
+  [BiomeId.SNOWY_FIELD, BiomeId.SNOWY_FOREST],
+  [BiomeId.GLACIER_LAKE, BiomeId.ICE_CAVE],
+  [BiomeId.POLLUTED_CAVE, BiomeId.CAVE],
+  [BiomeId.BLACK_MOUNTAIN, BiomeId.MOUNTAIN],
+  [BiomeId.POLLUTED_RIVER, BiomeId.SWAMP],
+  [BiomeId.MUSHROOM_FOREST, BiomeId.FOREST],
+  [BiomeId.AMUSEMENT_PARK, BiomeId.METROPOLIS],
+  [BiomeId.CASTLE, BiomeId.TEMPLE],
+  [BiomeId.STAR_MOUNTAIN, BiomeId.MOUNTAIN],
+  [BiomeId.DARK_FOREST, BiomeId.FOREST],
+  [BiomeId.BLACK_FIELD, BiomeId.WASTELAND],
+  [BiomeId.ABANDONED_CASTLE, BiomeId.RUINS],
+  [BiomeId.GHOST_SHIP, BiomeId.SEA],
+  [BiomeId.DESERTED_HOUSE, BiomeId.GRAVEYARD],
+  [BiomeId.SKY, BiomeId.SPACE],
+  [BiomeId.VORTEX_CAVE, BiomeId.CAVE],
+  [BiomeId.GREEN_MOUNTAIN, BiomeId.MOUNTAIN],
+  [BiomeId.FAIRY_FOREST, BiomeId.FOREST],
+  [BiomeId.SAND_CAVE, BiomeId.DESERT],
+  [BiomeId.CANYON, BiomeId.BADLANDS],
+  [BiomeId.BAMBOO_FOREST, BiomeId.FOREST],
+  [BiomeId.WYVERN_MOUNTAIN, BiomeId.MOUNTAIN],
+  [BiomeId.DRAGON_TEMPLE, BiomeId.TEMPLE],
+  [BiomeId.DRAGON_FOREST, BiomeId.FOREST],
+  [BiomeId.DRAKE_LAKE, BiomeId.LAKE],
+  [BiomeId.SHARP_FIELD, BiomeId.BADLANDS],
+  [BiomeId.GLACIER, BiomeId.ICE_CAVE],
+  [BiomeId.SEWER, BiomeId.SLUM],
+]);
+
+function expandEncounterBiomes(biomes: BiomeId[]): BiomeId[] {
+  const base = new Set(biomes);
+  return [
+    ...base,
+    ...Array.from(mysteryEncounterBiomeParents)
+      .filter(([, parent]) => base.has(parent))
+      .map(([biome]) => biome),
+  ];
+}
+
+export const EXTREME_ENCOUNTER_BIOMES = expandEncounterBiomes([
   BiomeId.SEA,
   BiomeId.SEABED,
   BiomeId.BADLANDS,
@@ -45,9 +100,9 @@ export const EXTREME_ENCOUNTER_BIOMES = [
   BiomeId.ABYSS,
   BiomeId.SPACE,
   BiomeId.END,
-];
+]);
 
-export const NON_EXTREME_ENCOUNTER_BIOMES = [
+export const NON_EXTREME_ENCOUNTER_BIOMES = expandEncounterBiomes([
   BiomeId.TOWN,
   BiomeId.PLAINS,
   BiomeId.GRASS,
@@ -73,7 +128,7 @@ export const NON_EXTREME_ENCOUNTER_BIOMES = [
   BiomeId.SNOWY_FOREST,
   BiomeId.ISLAND,
   BiomeId.LABORATORY,
-];
+]);
 
 /**
  * Places where you could very reasonably expect to encounter a single human
@@ -83,7 +138,7 @@ export const NON_EXTREME_ENCOUNTER_BIOMES = [
  * + DESERT
  * + ICE_CAVE
  */
-export const HUMAN_TRANSITABLE_BIOMES = [
+export const HUMAN_TRANSITABLE_BIOMES = expandEncounterBiomes([
   BiomeId.TOWN,
   BiomeId.PLAINS,
   BiomeId.GRASS,
@@ -112,12 +167,12 @@ export const HUMAN_TRANSITABLE_BIOMES = [
   BiomeId.SNOWY_FOREST,
   BiomeId.ISLAND,
   BiomeId.LABORATORY,
-];
+]);
 
 /**
  * Places where you could expect a town or city, some form of large civilization
  */
-export const CIVILIZATION_ENCOUNTER_BIOMES = [
+export const CIVILIZATION_ENCOUNTER_BIOMES = expandEncounterBiomes([
   BiomeId.TOWN,
   BiomeId.PLAINS,
   BiomeId.GRASS,
@@ -133,7 +188,7 @@ export const CIVILIZATION_ENCOUNTER_BIOMES = [
   BiomeId.CONSTRUCTION_SITE,
   BiomeId.SLUM,
   BiomeId.ISLAND,
-];
+]);
 
 export const allMysteryEncounters: {
   [encounterType: number]: MysteryEncounter;
@@ -224,6 +279,11 @@ export const mysteryEncountersByBiome = new Map<BiomeId, MysteryEncounterType[]>
   [BiomeId.ISLAND, []],
   [BiomeId.LABORATORY, []],
 ]);
+
+// Independent arrays: adding an encounter to one biome cannot mutate its parent.
+for (const [biome, parent] of mysteryEncounterBiomeParents) {
+  mysteryEncountersByBiome.set(biome, [...(mysteryEncountersByBiome.get(parent) ?? [])]);
+}
 
 export function initMysteryEncounters() {
   allMysteryEncounters[MysteryEncounterType.MYSTERIOUS_CHALLENGERS] = MysteriousChallengersEncounter;

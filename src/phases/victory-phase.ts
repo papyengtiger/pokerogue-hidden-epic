@@ -1,23 +1,35 @@
 import { timedEventManager } from "#app/global-event-manager";
 import { globalScene } from "#app/global-scene";
 import { modifierTypes } from "#data/data-lists";
+import { getGenesisBattlePlan } from "#data/genesis/genesis-battles";
+import { getGenesisVictoryStory } from "#data/genesis/genesis-story";
+import { claimGenesisWaveVictory } from "#data/genesis/genesis-wave-rewards";
 import { MonsterHouseRank, monsterHouseManager } from "#data/monster-house/monster-house-manager";
 import { mysteryTimeManager } from "#data/mystery-time/mystery-time-manager";
+import { isTrapPokemonSealed } from "#data/trap/trap-seal-state";
 import { BattleType } from "#enums/battle-type";
 import type { BattlerIndex } from "#enums/battler-index";
 import { ClassicFixedBossWaves } from "#enums/fixed-boss-waves";
 import { GameModes } from "#enums/game-modes";
 import { ModifierTier } from "#enums/modifier-tier";
+import { MysteryMonsterId } from "#enums/mystery-monster-id";
+import type { MysteryMonster } from "#field/pokemon";
 import { handleMysteryEncounterVictory } from "#mystery-encounters/encounter-phase-utils";
 import { PokemonPhase } from "#phases/pokemon-phase";
 import { showTheOtherMfoVictoryStory } from "#phases/trainer-victory-phase";
+import i18next from "i18next";
 
 export class VictoryPhase extends PokemonPhase {
   public readonly phaseName = "VictoryPhase";
   /** If true, indicates that the phase is intended for EXP purposes only, and not to continue a battle to next phase */
   isExpOnly: boolean;
 
-  constructor(battlerIndex: BattlerIndex | number, isExpOnly = false) {
+  constructor(
+    battlerIndex: BattlerIndex | number,
+    isExpOnly = false,
+    private readonly skipExp = false,
+    private readonly monsterHousePokemonId?: number,
+  ) {
     super(battlerIndex);
 
     this.isExpOnly = isExpOnly;
@@ -28,25 +40,34 @@ export class VictoryPhase extends PokemonPhase {
 
     const isMysteryEncounter = globalScene.currentBattle.isBattleMysteryEncounter();
 
-    if (!isMysteryEncounter || !globalScene.currentBattle.mysteryEncounter?.preventGameStatsUpdates) {
-      globalScene.gameData.gameStats.pokemonDefeated++;
+    if (!this.skipExp) {
+      if (!isMysteryEncounter || !globalScene.currentBattle.mysteryEncounter?.preventGameStatsUpdates) {
+        globalScene.gameData.gameStats.pokemonDefeated++;
+      }
+
+      const pokemon =
+        this.monsterHousePokemonId !== undefined
+          ? monsterHouseManager.getMembers().find(p => p?.id === this.monsterHousePokemonId)
+          : this.getPokemon();
+
+      if (!pokemon) {
+        console.warn("[VICTORY_PHASE_POKEMON_NOT_FOUND]", {
+          battlerIndex: (this as any).battlerIndex,
+          isExpOnly: this.isExpOnly,
+        });
+
+        return this.end();
+      }
+
+      const expValue = pokemon.getExpValue();
+      globalScene.applyPartyExp(expValue, true);
     }
 
-    const pokemon = this.getPokemon();
-
-    if (!pokemon) {
-      console.warn("[VICTORY_PHASE_POKEMON_NOT_FOUND]", {
-        battlerIndex: (this as any).battlerIndex,
-        isExpOnly: this.isExpOnly,
-      });
-
+    if (this.isExpOnly) {
       return this.end();
     }
 
-    const expValue = pokemon.getExpValue();
-    globalScene.applyPartyExp(expValue, true);
-
-    if (this.isExpOnly) {
+    if (monsterHouseManager.isActive() && !monsterHouseManager.isCleared()) {
       return this.end();
     }
 
@@ -58,12 +79,44 @@ export class VictoryPhase extends PokemonPhase {
     if (
       !globalScene
         .getEnemyParty()
-        .find(p => (globalScene.currentBattle.battleType === BattleType.WILD ? p.isOnField() : !p?.isFainted(true)))
+        .find(
+          p =>
+            p
+            && !isTrapPokemonSealed(p)
+            && (globalScene.currentBattle.battleType === BattleType.WILD ? p.isOnField() : !p.isFainted(true)),
+        )
     ) {
       /*
        * BattleEndPhase가 소굴 상태를 초기화할 수 있으므로
        * 큐에 넣기 전에 등급과 보상 지급 여부를 확정한다.
        */
+      // A replaced or malformed 400F encounter must never count as Genesis completion.
+      if (
+        globalScene.gameMode.modeId === GameModes.GENESIS
+        && globalScene.currentBattle.waveIndex === 400
+        && !globalScene
+          .getEnemyParty()
+          .some(
+            p =>
+              p?.isMysteryMonster()
+              && (p as MysteryMonster).mysterySpecies.id === MysteryMonsterId.MEW20
+              && p.isFainted(true),
+          )
+      ) {
+        console.error("[GENESIS_FINAL_BOSS_MISSING]");
+        globalScene.ui.showText("제네시스 최종 보스 정보가 올바르지 않습니다. 세션을 확인해 주세요.");
+        return this.end();
+      }
+      // Only mystery-monster plans require a roster claim. League/evil-team/ordinary
+      // fixed trainers must follow the normal victory flow.
+      const isGenesisFixedClear =
+        globalScene.gameMode.modeId === GameModes.GENESIS
+        && getGenesisBattlePlan(globalScene.currentBattle.waveIndex) !== undefined;
+      if (isGenesisFixedClear && !claimGenesisWaveVictory(globalScene.currentBattle)) {
+        // Reject duplicate completion or a partial/wrong scripted enemy party.
+        console.warn("[GENESIS_WAVE_CLEAR_NOT_CLAIMED]", globalScene.currentBattle.waveIndex);
+        return this.end();
+      }
       const monsterHouseRank = monsterHouseManager.getRank();
 
       const grantMonsterHouseReward = monsterHouseManager.claimClearReward();
@@ -337,6 +390,32 @@ export class VictoryPhase extends PokemonPhase {
         globalScene.score += gameMode.getClearScoreBonus();
         globalScene.updateScoreText();
         globalScene.phaseManager.pushNew("GameOverPhase", true);
+      }
+
+      // The final-boss resolution and epilogue are handled by GameOverPhase.
+      // For other scripted battles, play dialogue before the queued rewards.
+      if (isGenesisFixedClear && !gameMode.isWaveFinal(currentWaveIndex)) {
+        const lines = getGenesisVictoryStory(currentWaveIndex, i18next.language);
+        if (lines.length > 0) {
+          let next = 0;
+          const advance = (): void => {
+            if (next >= lines.length) {
+              this.end();
+              return;
+            }
+            const [speaker, message] = lines[next++];
+            let continued = false;
+            globalScene.ui.showDialogue(message, speaker, null, () => {
+              if (continued) {
+                return;
+              }
+              continued = true;
+              advance();
+            });
+          };
+          advance();
+          return;
+        }
       }
 
       // 디 아더 야생 보스전(95/145/195층)의 승리 대사.

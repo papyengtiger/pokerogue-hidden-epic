@@ -1,12 +1,14 @@
 import type { PokeballCounts } from "#app/battle-scene";
+import type { ExtremeRunState } from "#app/game-mode";
 import type { Tutorial } from "#app/tutorial";
 import type { MonsterHouseSaveData } from "#data/monster-house/monster-house-manager";
 import type { MysteryTimeSaveData } from "#data/mystery-time/mystery-time-manager";
+import type { TrapDexData } from "#data/trap/trap-dex";
+import type { TrapSessionSaveData } from "#data/trap/trap-save-types";
 import type { AbilityId } from "#enums/ability-id";
 import type { BattleType } from "#enums/battle-type";
 import type { GameDifficulty } from "#enums/game-difficulty";
 import type { GameModes } from "#enums/game-modes";
-import type { ExtremeRunState } from "#app/game-mode";
 import type { MarkId } from "#enums/mark-id";
 import type { MoveId } from "#enums/move-id";
 import type { MysteryEncounterType } from "#enums/mystery-encounter-type";
@@ -188,12 +190,19 @@ export interface BerryPlanterSlotSaveData {
 
 export type ResourceInventoryData = Record<string, number>;
 
+/** Consecutive misses for each species' same-species eggs. */
+export interface SameSpeciesEggPity {
+  shinyMisses: number;
+  variantMisses: number;
+}
+
 export interface SystemSaveData {
   trainerId: number;
   secretId: number;
   gender: PlayerGender;
   clearVoucherRewards?: Record<string, number[]>;
   dexData: DexData;
+  trapDex?: TrapDexData;
   starterData: StarterData;
   gameStats: GameStats;
   unlocks: Unlocks;
@@ -205,6 +214,7 @@ export interface SystemSaveData {
   timestamp: number;
   eggPity: number[];
   unlockPity: number[];
+  sameSpeciesEggPity?: Record<number, SameSpeciesEggPity>;
 
   companionData?: CompanionSaveData;
 
@@ -271,6 +281,8 @@ export interface SessionSaveData {
   monsterHouse?: MonsterHouseSaveData;
 
   mysteryTime?: MysteryTimeSaveData;
+
+  trapSession?: TrapSessionSaveData;
 
   trainerStrategy?: TrainerStrategySaveData;
   trainerCardData?: TrainerCardSaveData;

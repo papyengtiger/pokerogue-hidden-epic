@@ -17,10 +17,11 @@ import {
   getPokeballTintColor,
 } from "#data/pokeball";
 import { getStatusEffectCatchRateMultiplier } from "#data/status-effect";
+import { isUncatchableStoryFinalBoss } from "#data/story-final-boss-capture";
 import { BattlerIndex } from "#enums/battler-index";
 import { ChallengeType } from "#enums/challenge-type";
 import { EggTier } from "#enums/egg-type";
-import type { PokeballType } from "#enums/pokeball";
+import { PokeballType } from "#enums/pokeball";
 import { StatusEffect } from "#enums/status-effect";
 import { SwitchType } from "#enums/switch-type";
 import { UiMode } from "#enums/ui-mode";
@@ -76,7 +77,28 @@ export class AttemptCapturePhase extends PokemonPhase {
       theftActive: kecleonShopManager.isTheftBattleActive(),
     });
 
+    if (
+      this.targetPokemonId !== undefined
+      && (!monsterHouseManager.isActive()
+        || monsterHouseManager.isEnemyProcessed(this.targetPokemonId)
+        || !globalScene.getEnemyParty().some(p => p.id === this.targetPokemonId && !p.isFainted()))
+    ) {
+      return this.end();
+    }
     const pokemon = this.getCaptureTarget();
+    if (
+      !pokemon
+      || (monsterHouseManager.isActive()
+        && (monsterHouseManager.isEnemyProcessed(pokemon.id) || monsterHouseManager.isLockedBoss(pokemon)))
+    ) {
+      return this.end();
+    }
+    // Check before quest guarantees, ball consumption and every capture-rate override.
+    if (isUncatchableStoryFinalBoss(pokemon)) {
+      globalScene.ui.showText(i18next.t("battle:noPokeballForceFinalBoss"), null, () => this.end(), 1500, true);
+      return;
+    }
+
     // 미스터리몬스터는 포획 불가
     if (pokemon.isMysteryMonster()) {
       globalScene.ui.showText("미스터리몬스터는 포획할 수 없다!", null, () => this.end(), 1500, true);
@@ -157,10 +179,16 @@ export class AttemptCapturePhase extends PokemonPhase {
         : 1;
     // EXTREME 포켓볼 탈출: 자연 포획률만 20% 감소.
     // 의뢰 확정 포획, 마스터볼(-1), 포획 금지 및 트레이너 포획은 변경하지 않습니다.
-    const extremeCatchFactor = !pokemon.hasTrainer() && catchRate > 0 && pokeballMultiplier > 0
-      && !isQuestTarget ? getExtremeCardFactor("CATCH_RATE") : 1;
+    const extremeCatchFactor =
+      !pokemon.hasTrainer() && catchRate > 0 && pokeballMultiplier > 0 && !isQuestTarget
+        ? getExtremeCardFactor("CATCH_RATE")
+        : 1;
     const modifiedCatchRate = Math.round(
-      (((_3m - _2h) * catchRate * pokeballMultiplier) / _3m) * statusMultiplier * shinyMultiplier * cardCatchMultiplier * extremeCatchFactor,
+      (((_3m - _2h) * catchRate * pokeballMultiplier) / _3m)
+        * statusMultiplier
+        * shinyMultiplier
+        * cardCatchMultiplier
+        * extremeCatchFactor,
     );
     console.log("[TRAINER_CARD_CATCH_RATE]", {
       pokemon: pokemon.getName(),
@@ -323,6 +351,7 @@ export class AttemptCapturePhase extends PokemonPhase {
 
   failCatch(_shakeCount: number) {
     const pokemon = this.getCaptureTarget();
+    pokemon.captureFailures = Math.min(3, (pokemon.captureFailures ?? 0) + 1);
     globalScene.playSound("se/pb_rel");
     pokemon.setY(this.originalY);
     if (pokemon.status?.effect !== StatusEffect.SLEEP) {
@@ -368,8 +397,17 @@ export class AttemptCapturePhase extends PokemonPhase {
         active: pokemon.isActive?.(true),
       });
 
+      const captureBattle = globalScene.currentBattle;
       globalScene.time.delayedCall(250, () => {
-        globalScene.phaseManager.unshiftNew("AttemptCapturePhase", 0, this.pokeballType, this.targetPokemonId);
+        if (
+          globalScene.currentBattle === captureBattle
+          && monsterHouseManager.isActive()
+          && !monsterHouseManager.isCleared()
+          && this.targetPokemonId !== undefined
+          && !monsterHouseManager.isEnemyProcessed(this.targetPokemonId)
+        ) {
+          globalScene.phaseManager.unshiftNew("AttemptCapturePhase", 0, this.pokeballType, this.targetPokemonId);
+        }
       });
 
       this.end();
@@ -382,39 +420,20 @@ export class AttemptCapturePhase extends PokemonPhase {
       return;
     }
 
-    const speciesForm = !pokemon.fusionSpecies ? pokemon.getSpeciesForm() : pokemon.getFusionSpeciesForm();
-
     if (
-      speciesForm.abilityHidden
-      && (pokemon.fusionSpecies ? pokemon.fusionAbilityIndex : pokemon.abilityIndex)
-        === speciesForm.getAbilityCount() - 1
+      monsterHouseManager.isActive()
+      && (monsterHouseManager.isEnemyProcessed(pokemon.id) || monsterHouseManager.isLockedBoss(pokemon))
     ) {
-      globalScene.validateAchv(achvs.HIDDEN_ABILITY);
+      this.removePb();
+      this.end();
+      return;
     }
 
-    if (pokemon.species.subLegendary) {
-      globalScene.validateAchv(achvs.CATCH_SUB_LEGENDARY);
-    }
-
-    if (pokemon.species.legendary) {
-      globalScene.validateAchv(achvs.CATCH_LEGENDARY);
-    }
-
-    if (pokemon.species.mythical) {
-      globalScene.validateAchv(achvs.CATCH_MYTHICAL);
-    }
-
+    this.validateCaptureAchievements(pokemon);
     globalScene.pokemonInfoContainer.show(pokemon, true);
-
-    void globalScene.gameData.setPokemonCaught(pokemon, true, false, false).then(() => {
-      globalScene.gameData.updateSpeciesDexIvs(pokemon.species.getRootSpeciesId(true), pokemon.ivs);
-
-      // 소굴에서는 중간 포획 시 VictoryPhase를 거치지 않으므로
-      // 도감/스타팅 해금 데이터를 즉시 시스템 데이터에 저장
-      if (monsterHouseManager.isActive()) {
-        void globalScene.gameData.saveSystem();
-      }
-    });
+    const caughtDataPromise = this.registerCaughtData(pokemon);
+    // Attach a rejection handler immediately, even while the player is choosing a party slot.
+    void caughtDataPromise.catch(error => console.error("[CAPTURE_DATA_FAILED]", error));
     const addStatus = new BooleanHolder(true);
     applyChallenges(ChallengeType.POKEMON_ADD_TO_PARTY, pokemon, addStatus);
 
@@ -429,71 +448,120 @@ export class AttemptCapturePhase extends PokemonPhase {
           monsterHouse: monsterHouseManager.isActive(),
         });
 
-        const end = () => {
-          if (monsterHouseManager.isActive()) {
-            monsterHouseManager.registerEnemyCaptured();
-
-            if (monsterHouseManager.canReleaseBoss()) {
-              monsterHouseManager.releaseBoss();
-            }
-
-            const bossReleased = monsterHouseManager.isBossReleased();
-
-            /*
-             * SwitchSummonPhase는 enemyParty의 실제 배열 순서를 바꾸므로
-             * bossIndex 같은 배열 인덱스로 우두머리를 판정하면 안 된다.
-             * MonsterHouseManager가 보관하는 고유 Pokemon ID 판정을 사용한다.
-             */
-            const hasReservePartyMember = globalScene
-              .getEnemyParty()
-              .some(
-                p =>
-                  p !== pokemon
-                  && !p.isFainted()
-                  && !p.isOnField()
-                  && (bossReleased || !monsterHouseManager.isBossPokemon(p)),
-              );
-
-            if (hasReservePartyMember) {
-              const expValue = pokemon.getExpValue();
-              globalScene.applyPartyExp(expValue, true);
-
-              console.log("[MONSTER_HOUSE_CAPTURE_CONTINUE]", {
-                pokemon: pokemon.getName(),
-                expValue,
-                remaining: monsterHouseManager.getRemainingEnemies(),
-                bossReleased,
-              });
-
-              // 포획한 개체가 필드에서 사라졌으므로
-              // 다음 살아있는 소굴 개체를 필드에 소환한다.
-              globalScene.phaseManager.unshiftNew("SwitchSummonPhase", SwitchType.SWITCH, 0, -1, false, false);
-            } else {
-              globalScene.phaseManager.unshiftNew("VictoryPhase", this.battlerIndex);
-            }
-
-            console.log("[MONSTER_HOUSE_CAPTURE_FLOW]", {
-              pokemon: pokemon.getName(),
-              defeated: monsterHouseManager.getDefeatedEnemies(),
-              captured: monsterHouseManager.getCapturedEnemies(),
-              remaining: monsterHouseManager.getRemainingEnemies(),
-              bossReleased: monsterHouseManager.isBossReleased(),
-              hasReservePartyMember,
-            });
-          } else {
-            globalScene.phaseManager.unshiftNew("VictoryPhase", this.battlerIndex);
-          }
-
+        const finishPhase = () => {
           globalScene.pokemonInfoContainer.hide();
           this.removePb();
           this.end();
+        };
+        let finishing = false;
+        const end = () => {
+          if (finishing) {
+            return;
+          }
+          finishing = true;
+          void (async () => {
+            try {
+              await caughtDataPromise;
+            } catch (error) {
+              console.error("[CAPTURE_DATA_FAILED]", error);
+            }
+            if (monsterHouseManager.isActive()) {
+              if (!monsterHouseManager.registerEnemyCaptured(pokemon.id)) {
+                console.warn("[MONSTER_HOUSE_CAPTURE_DUPLICATE]", { id: pokemon.id });
+                finishPhase();
+                return;
+              }
+              const manager = monsterHouseManager;
+              if (
+                questCompletedThisCapture
+                && questManager.isAcceptedQuestClear()
+                && !globalScene.phaseManager.hasPhaseOfType("QuestClearPromptPhase")
+              ) {
+                globalScene.phaseManager.unshiftNew("QuestClearPromptPhase");
+              }
+              const manualExp = pokemon.getExpValue();
+              const caughtBoss = manager.isBossPokemon(pokemon);
+              const result = caughtBoss ? this.disperseRemainingMonsterHouseMembers() : { count: 0, pendingKoExp: 0 };
+              // Save only actual captures; dispersed members grant no capture rewards.
+              void globalScene.gameData
+                .saveSystem()
+                .then(saved => {
+                  if (!saved) {
+                    console.error("[MONSTER_HOUSE_CAPTURE_SAVE_FAILED]");
+                  }
+                })
+                .catch(error => console.error("[MONSTER_HOUSE_CAPTURE_SAVE_FAILED]", error));
+              if (manager.isCleared()) {
+                globalScene.phaseManager.cancelMonsterHouseCombatAfterCapture();
+                globalScene.applyPartyExp(manualExp + result.pendingKoExp, true);
+                const queueVictory = () => {
+                  if (
+                    !globalScene.phaseManager.hasPhaseOfType("BattleEndPhase")
+                    && !globalScene.phaseManager.hasPhaseOfType("VictoryPhase", phase => !phase.isExpOnly)
+                  ) {
+                    globalScene.phaseManager.unshiftNew("VictoryPhase", this.battlerIndex, false, true);
+                  }
+                  finishPhase();
+                };
+                if (result.count > 0) {
+                  globalScene.ui.showText(
+                    `우두머리 포획 성공!\n남은 ${result.count}마리가 흩어졌다!`,
+                    null,
+                    queueVictory,
+                    0,
+                    true,
+                  );
+                } else {
+                  queueVictory();
+                }
+                return;
+              }
+              globalScene.applyPartyExp(manualExp + result.pendingKoExp, true);
+              const wasBossReleased = manager.isBossReleased();
+              if (manager.canReleaseBoss()) {
+                manager.releaseBoss();
+              }
+              const party = globalScene.getEnemyParty();
+              const eligible = (p: EnemyPokemon) =>
+                p && !p.isFainted() && !p.isOnField() && !manager.isEnemyProcessed(p.id) && !manager.isLockedBoss(p);
+              const normalIndex = party.findIndex(p => eligible(p) && !manager.isBossPokemon(p));
+              const next = normalIndex >= 0 ? normalIndex : party.findIndex(eligible);
+              if (!wasBossReleased && manager.isBossReleased()) {
+                globalScene.phaseManager.queueMessage(
+                  "우두머리를 포획할 수 있게 되었다!\n다른 개체도 계속 포획할 수 있다!\n우두머리를 포획하면 남은 개체는 해산한다!",
+                  0,
+                  true,
+                );
+              } else if (!manager.isBossReleased()) {
+                globalScene.phaseManager.queueMessage(
+                  `소굴 포획 진행도: ${manager.getCapturedEnemies()}/${manager.getCaptureQuota()}`,
+                  700,
+                  false,
+                );
+              }
+              if (next >= 0) {
+                globalScene.phaseManager.unshiftNew("SwitchSummonPhase", SwitchType.SWITCH, 0, next, false, false);
+              } else {
+                // Recover any pending KO or missing reserve via the existing recovery phase.
+                globalScene.phaseManager.queueMonsterHouseSpreadEnd();
+              }
+            } else {
+              globalScene.phaseManager.unshiftNew("VictoryPhase", this.battlerIndex);
+            }
+            finishPhase();
+          })().catch(error => {
+            console.error("[MONSTER_HOUSE_CAPTURE_FINISH_FAILED]", error);
+            finishPhase();
+          });
         };
         const removePokemon = () => {
           globalScene.addFaintedEnemyScore(pokemon);
           pokemon.hp = 0;
           pokemon.doSetStatus(StatusEffect.FAINT);
-          globalScene.clearEnemyHeldItemModifiers();
-          pokemon.leaveField(true, true, true);
+          const inMonsterHouse = monsterHouseManager.isActive();
+          globalScene.clearEnemyHeldItemModifiers(inMonsterHouse ? pokemon : undefined);
+          // Keep the original roster object alive until BattleEndPhase (EXP/clear rewards need it).
+          pokemon.leaveField(true, true, !inMonsterHouse);
         };
 
         // 의뢰 완료 여부를 포획 처리 전체에서 공유
@@ -514,6 +582,16 @@ export class AttemptCapturePhase extends PokemonPhase {
           });
 
           const newPokemon = pokemon.addToParty(this.pokeballType, slotIndex);
+          if (newPokemon && this.pokeballType === PokeballType.HEAL_BALL) {
+            newPokemon.hp = newPokemon.getMaxHp();
+            newPokemon.resetStatus(false, false, false, false);
+            newPokemon.getMoveset(true).forEach(move => {
+              move.ppUsed = 0;
+            });
+            newPokemon.friendship = Math.min(255, newPokemon.friendship + 10);
+          } else if (newPokemon && this.pokeballType === PokeballType.FRIEND_BALL) {
+            newPokemon.friendship = Math.min(255, newPokemon.friendship + 50);
+          }
           const modifiers = globalScene.findModifiers(
             m => m instanceof PokemonHeldItemModifier && m.pokemonId === pokemon.id,
             false,
@@ -564,6 +642,11 @@ export class AttemptCapturePhase extends PokemonPhase {
                 newPokemon
                   .loadAssets()
                   .then(() => {
+                    // Heal Ball clears status before the back sprite is loaded.
+                    // Restore normal animation speed now that its assets are available.
+                    if (this.pokeballType === PokeballType.HEAL_BALL && !newPokemon.status) {
+                      newPokemon.setFrameRate(10);
+                    }
                     console.log("[CAPTURE_NEW_POKEMON_ASSETS_LOADED]", {
                       pokemon: pokemon.getName(),
                       pokemonId: pokemon.id,
@@ -586,6 +669,10 @@ export class AttemptCapturePhase extends PokemonPhase {
             })
             .catch(error => {
               console.error("[CAPTURE_MODIFIER_TRANSFER_FAILED]", error);
+              if (monsterHouseManager.isActive()) {
+                removePokemon();
+                end();
+              }
             });
         };
 
@@ -691,6 +778,70 @@ export class AttemptCapturePhase extends PokemonPhase {
       0,
       true,
     );
+  }
+
+  private validateCaptureAchievements(pokemon: EnemyPokemon): void {
+    const speciesForm = !pokemon.fusionSpecies ? pokemon.getSpeciesForm() : pokemon.getFusionSpeciesForm();
+
+    if (
+      speciesForm.abilityHidden
+      && (pokemon.fusionSpecies ? pokemon.fusionAbilityIndex : pokemon.abilityIndex)
+        === speciesForm.getAbilityCount() - 1
+    ) {
+      globalScene.validateAchv(achvs.HIDDEN_ABILITY);
+    }
+
+    if (pokemon.species.subLegendary) {
+      globalScene.validateAchv(achvs.CATCH_SUB_LEGENDARY);
+    }
+
+    if (pokemon.species.legendary) {
+      globalScene.validateAchv(achvs.CATCH_LEGENDARY);
+    }
+
+    if (pokemon.species.mythical) {
+      globalScene.validateAchv(achvs.CATCH_MYTHICAL);
+    }
+  }
+
+  private async registerCaughtData(pokemon: EnemyPokemon): Promise<void> {
+    await globalScene.gameData.setPokemonCaught(pokemon, true, false, false);
+    globalScene.gameData.updateSpeciesDexIvs(pokemon.species.getRootSpeciesId(true), pokemon.ivs);
+  }
+
+  /** The boss was actually caught; surviving members flee without granting catch or KO rewards. */
+  private disperseRemainingMonsterHouseMembers(): { count: number; pendingKoExp: number } {
+    const manager = monsterHouseManager;
+    let count = 0;
+    let pendingKoExp = 0;
+    // Already-fainted members are real KOs, not fleeing members.
+    for (const target of manager.getUnprocessedFaintedMembers() as EnemyPokemon[]) {
+      if (manager.registerEnemyDefeated(target.id)) {
+        globalScene.gameData.gameStats.pokemonDefeated++;
+        pendingKoExp += target.getExpValue();
+        if (target.isOnField()) {
+          target.leaveField(true, true, false);
+        }
+      }
+    }
+    for (const target of manager.getAliveMembers() as EnemyPokemon[]) {
+      if (!manager.registerEnemyDispersed(target.id)) {
+        continue;
+      }
+      count++;
+      // HP=0 is the internal retired-slot sentinel only. Do not queue FaintPhase,
+      // register catch data, grant EXP/RP, update quests, or transfer held items.
+      target.hp = 0;
+      target.doSetStatus(StatusEffect.FAINT);
+      globalScene.clearEnemyHeldItemModifiers(target);
+      if (target.isOnField()) {
+        target.leaveField(true, true, false);
+      }
+      target.setVisible(false);
+    }
+    manager.endSpreadAttack();
+    console.log("[MONSTER_HOUSE_DISPERSED]", { count, pendingKoExp, remaining: manager.getRemainingEnemies() });
+    return { count, pendingKoExp };
   }
 
   private getEggTierRoguePoints(tier?: EggTier): number {

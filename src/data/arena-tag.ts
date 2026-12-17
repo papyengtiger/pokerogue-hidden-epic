@@ -66,7 +66,7 @@ import { Stat } from "#enums/stat";
 import { StatusEffect } from "#enums/status-effect";
 import type { Arena } from "#field/arena";
 import type { Pokemon } from "#field/pokemon";
-import { isSpreadMove } from "#moves/move-utils";
+import { isDualRinkConverted, isSpreadMove } from "#moves/move-utils";
 import type {
   ArenaScreenTagType,
   ArenaTagData,
@@ -645,7 +645,15 @@ class WideGuardTag extends ConditionalProtectTag {
   }
 
   override get condition(): ProtectConditionFunc {
-    return moveId => isSpreadMove(allMoves[moveId]);
+    return moveId => {
+      const move = allMoves[moveId];
+      if (isSpreadMove(move)) {
+        return true;
+      }
+      const phase = globalScene.phaseManager.getCurrentPhase();
+      const user = phase.is("MoveEffectPhase") ? phase.getUserPokemon() : null;
+      return !!user && isDualRinkConverted(user, move);
+    };
   }
 }
 
@@ -806,10 +814,24 @@ class WaterSportTag extends WeakenMoveTypeTag {
   }
 }
 
+/** Returns the type used by the shared one-turn Normal-type conversion effect. */
+export function getNormalMoveConversionType(sourceMove?: MoveId): PokemonType {
+  switch (sourceMove) {
+    case MoveId.HYDRO_BLOW:
+      return PokemonType.WATER;
+    case MoveId.GLACIATED_CROSS:
+      return PokemonType.ICE;
+    case MoveId.DARKNESS_TACKLE:
+      return PokemonType.DARK;
+    default:
+      return PokemonType.ELECTRIC;
+  }
+}
+
 /**
- * Arena Tag class for {@link https://bulbapedia.bulbagarden.net/wiki/Ion_Deluge_(move) | Ion Deluge}
- * and the secondary effect of {@link https://bulbapedia.bulbagarden.net/wiki/Plasma_Fists_(move) | Plasma Fists}.
- * Converts Normal-type moves to Electric type for the rest of the turn.
+ * Shared field-wide type conversion for Ion Deluge, Plasma Fists,
+ * Hydro Blow, Glaciated Cross and Darkness Tackle.
+ * Changes Normal-type moves for the rest of the turn.
  */
 export class IonDelugeTag extends ArenaTag {
   public readonly tagType = ArenaTagType.ION_DELUGE;
@@ -818,21 +840,58 @@ export class IonDelugeTag extends ArenaTag {
   }
 
   protected override get onAddMessageKey(): string {
-    return "arenaTag:plasmaFistsOnAdd";
+    switch (this.sourceMove) {
+      case MoveId.HYDRO_BLOW:
+        return "arenaTag:hydroBlowOnAdd";
+      case MoveId.GLACIATED_CROSS:
+        return "arenaTag:glaciatedCrossOnAdd";
+      case MoveId.DARKNESS_TACKLE:
+        return "arenaTag:darknessTackleOnAdd";
+      default:
+        return "arenaTag:plasmaFistsOnAdd";
+    }
   }
 
   protected override get onRemoveMessageKey(): string {
     return "";
   }
 
+  public override onAdd(quiet = false): void {
+    if (quiet) {
+      return;
+    }
+
+    const korean = (i18next.resolvedLanguage ?? i18next.language ?? "ko").startsWith("ko");
+    let defaultValue: string;
+    switch (this.sourceMove) {
+      case MoveId.HYDRO_BLOW:
+        defaultValue = korean
+          ? "물방울이 배틀필드에 흩날리기 시작했다!"
+          : "Water droplets scattered across the battlefield!";
+        break;
+      case MoveId.GLACIATED_CROSS:
+        defaultValue = korean
+          ? "얼음 결정이 배틀필드에 흩날리기 시작했다!"
+          : "Ice crystals scattered across the battlefield!";
+        break;
+      case MoveId.DARKNESS_TACKLE:
+        defaultValue = korean ? "칠흑의 기운이 배틀필드를 뒤덮었다!" : "Pitch-black energy enveloped the battlefield!";
+        break;
+      default:
+        super.onAdd(quiet);
+        return;
+    }
+    globalScene.phaseManager.queueMessage(i18next.t(this.onAddMessageKey, { defaultValue }));
+  }
+
   /**
-   * Converts Normal-type moves to Electric type
+   * Converts Normal-type moves to the type determined by the move that set the tag.
    * @param moveType a {@linkcode NumberHolder} containing a move's {@linkcode PokemonType}
    * @returns `true` if the given move type changed; `false` otherwise.
    */
   override apply(moveType: NumberHolder): boolean {
     if (moveType.value === PokemonType.NORMAL) {
-      moveType.value = PokemonType.ELECTRIC;
+      moveType.value = getNormalMoveConversionType(this.sourceMove);
       return true;
     }
     return false;
@@ -845,7 +904,7 @@ export class IonDelugeTag extends ArenaTag {
  * Uniquely, adding a tag multiple times may stack multiple "layers" of the effect, increasing its severity.
  */
 export abstract class EntryHazardTag extends SerializableArenaTag {
-  public declare abstract readonly tagType: EntryHazardTagType;
+  declare public abstract readonly tagType: EntryHazardTagType;
   /**
    * The current number of layers this tag has. \
    * Starts at `1` and increases each time the trap is laid.

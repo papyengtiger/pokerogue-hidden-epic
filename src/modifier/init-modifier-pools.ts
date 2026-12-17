@@ -18,17 +18,20 @@ import { MoveId } from "#enums/move-id";
 import { PokeballType } from "#enums/pokeball";
 import { SpeciesFormKey } from "#enums/species-form-key";
 import { SpeciesId } from "#enums/species-id";
+import { PERMANENT_STATS } from "#enums/stat";
 import { StatusEffect } from "#enums/status-effect";
 import { Unlockables } from "#enums/unlockables";
 import type { Pokemon } from "#field/pokemon";
 import {
   BerryModifier,
   CalyrexReinsUnifiedModifier,
+  canGrantEffortPoints,
+  canUseFreshStartMochi,
   DawnWingsBeadModifier,
   DoubleBattleChanceBoosterModifier,
+  DuskManeBeadModifier,
   ExtraTrainerCardModifier,
   LockTrainerCardTiersModifier,
-  DuskManeBeadModifier,
   SpeciesCritBoosterModifier,
   SpeciesHealingBellModifier,
   SturdyMealModifier,
@@ -48,6 +51,20 @@ import {
 import { WeightedModifierType } from "#modifiers/modifier-type";
 import type { WeightedModifierTypeWeightFunc } from "#types/modifier-types";
 
+/** Vitamins are consumable training items; skip when no target can gain EVs. */
+function vitaminWeight(weight: number): WeightedModifierTypeWeightFunc {
+  return (party: Pokemon[]) =>
+    party.some(pokemon => PERMANENT_STATS.some(stat => canGrantEffortPoints(pokemon, stat))) ? weight : 0;
+}
+
+/** Weight for the new consumables in the player reward pool only. */
+function evTrainingWeight(weight: number): WeightedModifierTypeWeightFunc {
+  return (party: Pokemon[]) =>
+    party.some(pokemon => pokemon.isPlayer() && PERMANENT_STATS.some(stat => canGrantEffortPoints(pokemon, stat)))
+      ? weight
+      : 0;
+}
+
 /**
  * Initialize the wild modifier pool
  */
@@ -57,7 +74,7 @@ function initWildModifierPool() {
     return m;
   });
   wildModifierPool[ModifierTier.GREAT] = [
-    new WeightedModifierType(modifierTypes.BASE_STAT_BOOSTER, 1),
+    new WeightedModifierType(modifierTypes.BASE_STAT_BOOSTER, vitaminWeight(1), 1),
     new WeightedModifierType(modifierTypes.WHITE_HERB, 7),
     new WeightedModifierType(modifierTypes.TYPE_SPECIFIC_MOVE_BOOSTER, 7),
     new WeightedModifierType(modifierTypes.AIR_BALLOON, 7),
@@ -505,14 +522,21 @@ function initWildModifierPool() {
  */
 /** 클래식·디 아더·어나더: 스토리에서 지급하는 해금 아이템은 일반 보상 풀에서 제외. */
 function isStoryRewardRestrictedMode(): boolean {
-  return globalScene.gameMode.isClassic || globalScene.gameMode.modeId === GameModes.THEOTHER || globalScene.gameMode.modeId === GameModes.ANOTHER;
+  return (
+    globalScene.gameMode.isClassic
+    || globalScene.gameMode.modeId === GameModes.THEOTHER
+    || globalScene.gameMode.modeId === GameModes.ANOTHER
+  );
 }
 
 const allZMoveIds: Set<Moves> = new Set(Object.keys(zmovesSpecies).map(Number));
 const allMaxMoveIds: Set<Moves> = new Set(Object.keys(maxmovesSpecies).map(Number));
 function initCommonModifierPool() {
   const arr = [
+    new WeightedModifierType(modifierTypes.HEAL_BALL, () => (hasMaximumBalls(PokeballType.HEAL_BALL) ? 0 : 6), 6),
+    new WeightedModifierType(modifierTypes.FRIEND_BALL, () => (hasMaximumBalls(PokeballType.FRIEND_BALL) ? 0 : 6), 6),
     new WeightedModifierType(modifierTypes.POKEBALL, () => (hasMaximumBalls(PokeballType.POKEBALL) ? 0 : 6), 6),
+    new WeightedModifierType(modifierTypes.EV_FEATHER, evTrainingWeight(6), 6),
     new WeightedModifierType(modifierTypes.RARE_CANDY, 2),
     new WeightedModifierType(
       modifierTypes.POTION,
@@ -589,6 +613,11 @@ function initCommonModifierPool() {
  */
 function initGreatModifierPool() {
   const arr = [
+    new WeightedModifierType(modifierTypes.NEST_BALL, () => (hasMaximumBalls(PokeballType.NEST_BALL) ? 0 : 6), 6),
+    new WeightedModifierType(modifierTypes.NET_BALL, () => (hasMaximumBalls(PokeballType.NET_BALL) ? 0 : 6), 6),
+    new WeightedModifierType(modifierTypes.SAFARI_BALL, () => (hasMaximumBalls(PokeballType.SAFARI_BALL) ? 0 : 6), 6),
+    new WeightedModifierType(modifierTypes.SPORT_BALL, () => (hasMaximumBalls(PokeballType.SPORT_BALL) ? 0 : 6), 6),
+    new WeightedModifierType(modifierTypes.ANTIQUE_BALL, () => (hasMaximumBalls(PokeballType.ANTIQUE_BALL) ? 0 : 6), 6),
     new WeightedModifierType(modifierTypes.GREAT_BALL, () => (hasMaximumBalls(PokeballType.GREAT_BALL) ? 0 : 6), 6),
     new WeightedModifierType(modifierTypes.WHITE_HERB, 7),
     new WeightedModifierType(modifierTypes.TR_COMMON, 14),
@@ -1096,7 +1125,7 @@ function initGreatModifierPool() {
       },
       4,
     ),
-    new WeightedModifierType(modifierTypes.BASE_STAT_BOOSTER, 3),
+    new WeightedModifierType(modifierTypes.BASE_STAT_BOOSTER, vitaminWeight(3), 3),
     new WeightedModifierType(modifierTypes.TERA_SHARD, (party: Pokemon[]) =>
       party.filter(p => !(p.hasSpecies(SpeciesId.TERAPAGOS) || p.hasSpecies(SpeciesId.OGERPON))).length > 0 ? 10 : 0,
     ),
@@ -1212,6 +1241,7 @@ function initGreatModifierPool() {
         ? 7
         : 0;
     }),
+    new WeightedModifierType(modifierTypes.SYNCHRO_MACHINE, 4),
   ];
 
   arr.forEach(m => m.setTier(ModifierTier.GREAT));
@@ -1223,7 +1253,27 @@ function initGreatModifierPool() {
  */
 function initUltraModifierPool() {
   const arr = [
+    new WeightedModifierType(modifierTypes.DIVE_BALL, () => (hasMaximumBalls(PokeballType.DIVE_BALL) ? 0 : 15), 15),
+    new WeightedModifierType(modifierTypes.DUSK_BALL, () => (hasMaximumBalls(PokeballType.DUSK_BALL) ? 0 : 15), 15),
+    new WeightedModifierType(modifierTypes.MOON_BALL, () => (hasMaximumBalls(PokeballType.MOON_BALL) ? 0 : 15), 15),
+    new WeightedModifierType(modifierTypes.LOVE_BALL, () => (hasMaximumBalls(PokeballType.LOVE_BALL) ? 0 : 15), 15),
+    new WeightedModifierType(modifierTypes.HARD_BALL, () => (hasMaximumBalls(PokeballType.HARD_BALL) ? 0 : 15), 15),
+    new WeightedModifierType(
+      modifierTypes.FEATHER_BALL,
+      () => (hasMaximumBalls(PokeballType.FEATHER_BALL) ? 0 : 15),
+      15,
+    ),
+    new WeightedModifierType(modifierTypes.MEGA_BALL, () => (hasMaximumBalls(PokeballType.MEGA_BALL) ? 0 : 15), 15),
+    new WeightedModifierType(modifierTypes.STONE_BALL, () => (hasMaximumBalls(PokeballType.STONE_BALL) ? 0 : 15), 15),
+    new WeightedModifierType(modifierTypes.SKY_BALL, () => (hasMaximumBalls(PokeballType.SKY_BALL) ? 0 : 15), 15),
+    new WeightedModifierType(
+      modifierTypes.BLIZZARD_BALL,
+      () => (hasMaximumBalls(PokeballType.BLIZZARD_BALL) ? 0 : 15),
+      15,
+    ),
+    new WeightedModifierType(modifierTypes.ORIGIN_BALL, () => (hasMaximumBalls(PokeballType.ORIGIN_BALL) ? 0 : 15), 15),
     new WeightedModifierType(modifierTypes.ULTRA_BALL, () => (hasMaximumBalls(PokeballType.ULTRA_BALL) ? 0 : 15), 15),
+    new WeightedModifierType(modifierTypes.EV_MOCHI, evTrainingWeight(6), 6),
     new WeightedModifierType(modifierTypes.ABILITY_CAPSULE, 7),
     new WeightedModifierType(
       modifierTypes.DNA_SPLICERS,
@@ -2757,6 +2807,7 @@ function initUltraModifierPool() {
     new WeightedModifierType(modifierTypes.QUICK_CLAW, 3),
     new WeightedModifierType(modifierTypes.WIDE_LENS, 7),
     new WeightedModifierType(modifierTypes.POWER_SHELL, 4),
+    new WeightedModifierType(modifierTypes.ROGUE_RADAR, 2),
   ];
 
   arr.forEach(m => m.setTier(ModifierTier.ULTRA));
@@ -2765,7 +2816,26 @@ function initUltraModifierPool() {
 
 function initRogueModifierPool() {
   const arr = [
+    new WeightedModifierType(modifierTypes.TIMER_BALL, () => (hasMaximumBalls(PokeballType.TIMER_BALL) ? 0 : 16), 16),
+    new WeightedModifierType(modifierTypes.LEVEL_BALL, () => (hasMaximumBalls(PokeballType.LEVEL_BALL) ? 0 : 16), 16),
+    new WeightedModifierType(modifierTypes.HEAVY_BALL, () => (hasMaximumBalls(PokeballType.HEAVY_BALL) ? 0 : 16), 16),
+    new WeightedModifierType(modifierTypes.FAST_BALL, () => (hasMaximumBalls(PokeballType.FAST_BALL) ? 0 : 16), 16),
+    new WeightedModifierType(modifierTypes.LURE_BALL, () => (hasMaximumBalls(PokeballType.LURE_BALL) ? 0 : 16), 16),
+    new WeightedModifierType(modifierTypes.DREAM_BALL, () => (hasMaximumBalls(PokeballType.DREAM_BALL) ? 0 : 16), 16),
+    new WeightedModifierType(modifierTypes.POWER_BALL, () => (hasMaximumBalls(PokeballType.POWER_BALL) ? 0 : 1), 1),
+    new WeightedModifierType(
+      modifierTypes.ULTRA_ANTIQUE_BALL,
+      () => (hasMaximumBalls(PokeballType.ULTRA_ANTIQUE_BALL) ? 0 : 16),
+      16,
+    ),
+    new WeightedModifierType(
+      modifierTypes.PREMIER_BALL,
+      () => (hasMaximumBalls(PokeballType.PREMIER_BALL) ? 0 : 16),
+      16,
+    ),
+    new WeightedModifierType(modifierTypes.REPEAT_BALL, () => (hasMaximumBalls(PokeballType.REPEAT_BALL) ? 0 : 16), 16),
     new WeightedModifierType(modifierTypes.ROGUE_BALL, () => (hasMaximumBalls(PokeballType.ROGUE_BALL) ? 0 : 16), 16),
+    new WeightedModifierType(modifierTypes.EV_HERBA_MYSTICA, evTrainingWeight(6), 6),
     // 실버볼: 카드 선택지 +1, 최대 3개. 최대 중첩 시 보상에서 제외.
     new WeightedModifierType(
       modifierTypes.SILVER_POKEBALL,
@@ -2777,7 +2847,7 @@ function initRogueModifierPool() {
       },
       4,
     ),
-    new WeightedModifierType(modifierTypes.QUICK_BALL, () => (hasMaximumBalls(PokeballType.ROGUE_BALL) ? 0 : 16), 16),
+    new WeightedModifierType(modifierTypes.QUICK_BALL, () => (hasMaximumBalls(PokeballType.QUICK_BALL) ? 0 : 16), 16),
     new WeightedModifierType(
       modifierTypes.BOOSTER_ENERGY,
       (party: Pokemon[]) => {
@@ -2841,7 +2911,10 @@ function initRogueModifierPool() {
     // 카드 기록: 카드 등급 고정 리롤 허용, 로그볼 등급. 1개 보유하면 추가 등장하지 않음.
     new WeightedModifierType(
       modifierTypes.CARD_RECORD,
-      () => isStoryRewardRestrictedMode() || globalScene.findModifier(m => m instanceof LockTrainerCardTiersModifier) ? 0 : 3,
+      () =>
+        isStoryRewardRestrictedMode() || globalScene.findModifier(m => m instanceof LockTrainerCardTiersModifier)
+          ? 0
+          : 3,
       3,
     ),
     new WeightedModifierType(modifierTypes.SUPER_EXP_CHARM, skipInLastClassicWaveOrDefault(8)),
@@ -2862,17 +2935,38 @@ function initRogueModifierPool() {
  */
 function initMasterModifierPool() {
   const arr = [
+    new WeightedModifierType(modifierTypes.GS_BALL, () => (hasMaximumBalls(PokeballType.GS_BALL) ? 0 : 20), 20),
+    new WeightedModifierType(modifierTypes.BEAST_BALL, () => (hasMaximumBalls(PokeballType.BEAST_BALL) ? 0 : 20), 20),
+    new WeightedModifierType(
+      modifierTypes.STRANGE_BALL,
+      () => (hasMaximumBalls(PokeballType.STRANGE_BALL) ? 0 : 20),
+      20,
+    ),
+    new WeightedModifierType(
+      modifierTypes.CHERISH_BALL,
+      () => (hasMaximumBalls(PokeballType.CHERISH_BALL) ? 0 : 20),
+      20,
+    ),
+    new WeightedModifierType(modifierTypes.LUXURY_BALL, () => (hasMaximumBalls(PokeballType.LUXURY_BALL) ? 0 : 20), 20),
+    new WeightedModifierType(modifierTypes.PARK_BALL, () => (hasMaximumBalls(PokeballType.PARK_BALL) ? 0 : 20), 20),
     new WeightedModifierType(modifierTypes.MASTER_BALL, () => (hasMaximumBalls(PokeballType.MASTER_BALL) ? 0 : 24), 24),
     new WeightedModifierType(modifierTypes.GOLD_BOTTLE_CAP, 10),
-    new WeightedModifierType(modifierTypes.ABILITY_SHIELD, 14),
+    // 순백떡: 노력치가 있는 포켓몬의 EV 전체 초기화 + 해당 계열의 사탕 1,000개.
+    // 플레이어 일반 보상 전용; 적/런 시작 보상 풀에는 넣지 않는다.
+    new WeightedModifierType(
+      modifierTypes.FRESH_START_MOCHI,
+      (party: Pokemon[]) => (party.some(pokemon => pokemon.isPlayer() && canUseFreshStartMochi(pokemon)) ? 8 : 0),
+      8,
+    ),
+    new WeightedModifierType(modifierTypes.ABILITY_SHIELD, 4),
     new WeightedModifierType(modifierTypes.SHINY_CHARM, 14),
     new WeightedModifierType(modifierTypes.MARK_CHARM, 14),
     new WeightedModifierType(modifierTypes.HEALING_CHARM, 18),
     new WeightedModifierType(modifierTypes.MULTI_LENS, 18),
-    new WeightedModifierType(modifierTypes.GOLDEN_INCENSE, 14),
+    new WeightedModifierType(modifierTypes.GOLDEN_INCENSE, 4),
     new WeightedModifierType(modifierTypes.MOLD_BREAKER_BRACER, 14),
-    new WeightedModifierType(modifierTypes.CHAMPION_BELT, 10),
-    new WeightedModifierType(modifierTypes.SCHOLAR_TOME, 10),
+    new WeightedModifierType(modifierTypes.CHAMPION_BELT, 1),
+    new WeightedModifierType(modifierTypes.SCHOLAR_TOME, 1),
     new WeightedModifierType(
       modifierTypes.VOUCHER_PREMIUM,
       (_party: Pokemon[], rerollCount: number) =>
@@ -2898,12 +2992,14 @@ function initMasterModifierPool() {
 function initTrainerModifierPool() {
   trainerModifierPool[ModifierTier.COMMON] = [
     new WeightedModifierType(modifierTypes.BERRY, 8),
-    new WeightedModifierType(modifierTypes.BASE_STAT_BOOSTER, 3),
+    new WeightedModifierType(modifierTypes.BASE_STAT_BOOSTER, vitaminWeight(3), 3),
   ].map(m => {
     m.setTier(ModifierTier.COMMON);
     return m;
   });
-  trainerModifierPool[ModifierTier.GREAT] = [new WeightedModifierType(modifierTypes.BASE_STAT_BOOSTER, 3)].map(m => {
+  trainerModifierPool[ModifierTier.GREAT] = [
+    new WeightedModifierType(modifierTypes.BASE_STAT_BOOSTER, vitaminWeight(3), 3),
+  ].map(m => {
     m.setTier(ModifierTier.GREAT);
     return m;
   });
@@ -2988,7 +3084,7 @@ function initEnemyBuffModifierPool() {
  */
 function initDailyStarterModifierPool() {
   dailyStarterModifierPool[ModifierTier.COMMON] = [
-    new WeightedModifierType(modifierTypes.BASE_STAT_BOOSTER, 1),
+    new WeightedModifierType(modifierTypes.BASE_STAT_BOOSTER, vitaminWeight(1), 1),
     new WeightedModifierType(modifierTypes.BERRY, 3),
   ].map(m => {
     m.setTier(ModifierTier.COMMON);
@@ -6425,10 +6521,10 @@ function lureWeightFunc(maxBattles: number, weight: number): WeightedModifierTyp
 }
 
 /**
- * Used to check if the player has max of a given ball type in Classic
+ * Used to check if the player has max of a given ball type
  * @param ballType The {@linkcode PokeballType} being checked
  * @returns boolean: true if the player has the maximum of a given ball type
  */
 function hasMaximumBalls(ballType: PokeballType): boolean {
-  return globalScene.gameMode.isClassic && globalScene.pokeballCounts[ballType] >= MAX_PER_TYPE_POKEBALLS;
+  return (globalScene.pokeballCounts?.[ballType] ?? 0) >= MAX_PER_TYPE_POKEBALLS;
 }

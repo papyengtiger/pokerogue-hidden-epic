@@ -1,18 +1,21 @@
 import { MAX_TERAS_PER_ARENA } from "#app/constants";
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
+import { canUseRogueScanner } from "#data/monster-house/rogue-scanner";
 import { getTypeRgb } from "#data/type";
 import { Button } from "#enums/buttons";
 import { Command } from "#enums/command";
 import { PokemonType } from "#enums/pokemon-type";
 import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
-import type { CommandPhase } from "#phases/command-phase";
 import { PartyUiHandler, PartyUiMode } from "#ui/party-ui-handler";
 import { addTextObject } from "#ui/text";
 import { UiHandler } from "#ui/ui-handler";
 import { canTerastallize } from "#utils/pokemon-utils";
 import i18next from "i18next";
+
+// UI 전용 커서로, 저장된 전투 Command enum / turnCommands에는 넣지 않는다.
+const ROGUE_SCANNER_CURSOR = 1000;
 
 export class CommandUiHandler extends UiHandler {
   private commandsContainer: Phaser.GameObjects.Container;
@@ -22,6 +25,7 @@ export class CommandUiHandler extends UiHandler {
 
   private rotomDexButton: Phaser.GameObjects.Sprite;
   private trainerCardButton: Phaser.GameObjects.Text;
+  private rogueScannerButton: Phaser.GameObjects.Text;
 
   protected fieldIndex = 0;
   protected cursor2 = 0;
@@ -66,6 +70,12 @@ export class CommandUiHandler extends UiHandler {
     this.trainerCardButton.setName("trainer-card-button");
     this.commandsContainer.add(this.trainerCardButton);
 
+    // 기존 CARD 바로 아래에 배치해 기존 명령 및 로톰도감과 겹치지 않게 한다.
+    this.rogueScannerButton = addTextObject(-95, 24, "SCAN", TextStyle.WINDOW_BATTLE_COMMAND);
+    this.rogueScannerButton.setName("rogue-scanner-button");
+    this.rogueScannerButton.setVisible(false);
+    this.commandsContainer.add(this.rogueScannerButton);
+
     for (let c = 0; c < commands.length; c++) {
       const commandText = addTextObject(
         c % 2 === 0 ? 0 : 55.8,
@@ -87,13 +97,23 @@ export class CommandUiHandler extends UiHandler {
 
     this.rotomDexButton.setVisible(true);
     this.trainerCardButton.setVisible(true);
+    const scannerAvailable = canUseRogueScanner();
+    this.rogueScannerButton.setVisible(scannerAvailable);
+    if (!scannerAvailable && this.getCursor() === ROGUE_SCANNER_CURSOR) {
+      this.setCursor(Command.FIGHT);
+    }
 
-    let commandPhase: CommandPhase;
     const currentPhase = globalScene.phaseManager.getCurrentPhase();
-    if (currentPhase.is("CommandPhase")) {
-      commandPhase = currentPhase;
-    } else {
-      commandPhase = globalScene.phaseManager.getStandbyPhase() as CommandPhase;
+    const standbyPhase = globalScene.phaseManager.getStandbyPhase();
+    const commandPhase = currentPhase?.is("CommandPhase")
+      ? currentPhase
+      : standbyPhase?.is("CommandPhase")
+        ? standbyPhase
+        : undefined;
+    if (!commandPhase) {
+      // 이미 다른 Phase가 진행 중이면 command UI를 재생성하지 않는다.
+      this.commandsContainer.setVisible(false);
+      return false;
     }
 
     if (this.canTera()) {
@@ -129,6 +149,10 @@ export class CommandUiHandler extends UiHandler {
 
   processInput(button: Button): boolean {
     const ui = this.getUi();
+    const commandPhase = globalScene.phaseManager.getCurrentPhase();
+    if (!commandPhase?.is("CommandPhase") || !commandPhase.isWaitingForCommand()) {
+      return false;
+    }
 
     let success = false;
 
@@ -137,9 +161,12 @@ export class CommandUiHandler extends UiHandler {
     if (button === Button.CANCEL || button === Button.ACTION) {
       if (button === Button.ACTION) {
         switch (cursor) {
+          case ROGUE_SCANNER_CURSOR:
+            success = commandPhase.showRogueScanner();
+            break;
           // Fight
           case Command.FIGHT:
-            ui.setMode(UiMode.FIGHT, (globalScene.phaseManager.getCurrentPhase() as CommandPhase).getFieldIndex());
+            ui.setMode(UiMode.FIGHT, commandPhase.getFieldIndex());
             success = true;
             break;
           // Ball
@@ -152,7 +179,7 @@ export class CommandUiHandler extends UiHandler {
             ui.setMode(
               UiMode.PARTY,
               PartyUiMode.SWITCH,
-              (globalScene.phaseManager.getCurrentPhase() as CommandPhase).getPokemon().getFieldIndex(),
+              commandPhase.getPokemon().getFieldIndex(),
               null,
               PartyUiHandler.FilterNonFainted,
             );
@@ -160,15 +187,11 @@ export class CommandUiHandler extends UiHandler {
             break;
           // Run
           case Command.RUN:
-            (globalScene.phaseManager.getCurrentPhase() as CommandPhase).handleCommand(Command.RUN, 0);
+            commandPhase.handleCommand(Command.RUN, 0);
             success = true;
             break;
           case Command.TERA:
-            ui.setMode(
-              UiMode.FIGHT,
-              (globalScene.phaseManager.getCurrentPhase() as CommandPhase).getFieldIndex(),
-              Command.TERA,
-            );
+            ui.setMode(UiMode.FIGHT, commandPhase.getFieldIndex(), Command.TERA);
             success = true;
             break;
           case Command.ROTOM_DEX:
@@ -181,17 +204,21 @@ export class CommandUiHandler extends UiHandler {
             break;
         }
       } else {
-        (globalScene.phaseManager.getCurrentPhase() as CommandPhase).cancel();
+        commandPhase.cancel();
       }
     } else {
       switch (button) {
         case Button.UP:
-          if (cursor === Command.POKEMON || cursor === Command.RUN) {
+          if (cursor === ROGUE_SCANNER_CURSOR) {
+            success = this.setCursor(Command.TRAINER_CARD);
+          } else if (cursor === Command.POKEMON || cursor === Command.RUN) {
             success = this.setCursor(cursor - 2);
           }
           break;
         case Button.DOWN:
-          if (cursor === Command.FIGHT || cursor === Command.BALL) {
+          if (cursor === Command.TRAINER_CARD && canUseRogueScanner()) {
+            success = this.setCursor(ROGUE_SCANNER_CURSOR);
+          } else if (cursor === Command.FIGHT || cursor === Command.BALL) {
             success = this.setCursor(cursor + 2);
           }
           break;
@@ -204,7 +231,7 @@ export class CommandUiHandler extends UiHandler {
           } else if (cursor === Command.ROTOM_DEX) {
             success = this.setCursor(Command.TRAINER_CARD);
           } else if (cursor === Command.TRAINER_CARD) {
-            success = false;
+            success = canUseRogueScanner() && this.setCursor(ROGUE_SCANNER_CURSOR);
           } else if (cursor === Command.FIGHT || cursor === Command.POKEMON) {
             success = this.canTera() ? this.setCursor(Command.TERA) : this.setCursor(Command.ROTOM_DEX);
 
@@ -212,7 +239,9 @@ export class CommandUiHandler extends UiHandler {
           }
           break;
         case Button.RIGHT:
-          if (cursor === Command.TRAINER_CARD) {
+          if (cursor === ROGUE_SCANNER_CURSOR) {
+            success = this.setCursor(Command.TRAINER_CARD);
+          } else if (cursor === Command.TRAINER_CARD) {
             success = this.setCursor(Command.ROTOM_DEX);
           } else if (cursor === Command.ROTOM_DEX) {
             success = this.canTera() ? this.setCursor(Command.TERA) : this.setCursor(Command.FIGHT);
@@ -275,6 +304,9 @@ export class CommandUiHandler extends UiHandler {
 
     if (cursor === Command.TERA) {
       this.cursorObj.setVisible(false);
+    } else if (cursor === ROGUE_SCANNER_CURSOR) {
+      this.cursorObj.setPosition(-104, 31);
+      this.cursorObj.setVisible(true);
     } else if (cursor === Command.TRAINER_CARD) {
       this.cursorObj.setPosition(-104, 15);
       this.cursorObj.setVisible(true);

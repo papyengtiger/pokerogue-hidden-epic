@@ -39,10 +39,20 @@ export const HATCH_WAVES_MANAPHY_EGG = 50;
 // Rates for specific random properties in 1/x
 export const GACHA_DEFAULT_SHINY_RATE = 128;
 export const GACHA_SHINY_UP_SHINY_RATE = 64;
-export const SAME_SPECIES_EGG_SHINY_RATE = 1;
-export const SAME_SPECIES_EGG_HA_RATE = 2;
-export const MANAPHY_EGG_MANAPHY_RATE = 2;
+export const SAME_SPECIES_EGG_SHINY_RATE = 12;
+// Egg mark rates (1/x), independent of shiny and hidden ability rolls.
+export const SAME_SPECIES_EGG_MARK_RATE = 6;
+export const GACHA_DEFAULT_MARK_RATE = 4;
+export const GACHA_MARK_UP_MARK_RATE = 3;
+export const SAME_SPECIES_EGG_HA_RATE = 8;
+export const MANAPHY_EGG_MANAPHY_RATE = 8;
 export const GACHA_EGG_HA_RATE = 192;
+/** The amount of same-species eggs that need to be hatched **before** the shiny rate starts increasing */
+export const BASE_SAME_SPECIES_SHINY_INCREASE_COUNT = 15;
+/** The amount of same-species eggs that need to be hatched for it to become a guaranteed shiny */
+export const MAX_SAME_SPECIES_SHINY_INCREASE_COUNT = 21;
+/** The number of same-species **shiny** eggs that need to be hatched for it to guarantee a missing variant */
+export const MISSING_VARIANT_PITY_GUARANTEE = 11;
 
 export const GACHA_MARK_RATE_MULTIPLIER = 5;
 // Odds are 1/x

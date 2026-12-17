@@ -1,4 +1,6 @@
 import { globalScene } from "#app/global-scene";
+import { capGenesisSideEventEnd, isGenesisStoryWave } from "#data/genesis/genesis-battles";
+import { capTheOtherLeagueEventEnd, isTheOtherLeagueWave } from "#data/theother/theother-league-waves";
 import { ClassicFixedBossWaves } from "#enums/fixed-boss-waves";
 import { GameModes } from "#enums/game-modes";
 import { MarkId } from "#enums/mark-id";
@@ -188,7 +190,10 @@ export class MysteryTimeManager {
       }
     }
 
-    return endWave;
+    if (globalScene.gameMode.modeId === GameModes.THEOTHER) {
+      return capTheOtherLeagueEventEnd(startWave, endWave);
+    }
+    return globalScene.gameMode.modeId === GameModes.GENESIS ? capGenesisSideEventEnd(startWave, endWave) : endWave;
   }
 
   private getMinimumSpawnWave(): number {
@@ -270,6 +275,12 @@ export class MysteryTimeManager {
    * 현재 층이 미스터리타임 구간인지 확인.
    */
   public isMysteryTimeWave(waveIndex: number): boolean {
+    if (globalScene.gameMode.modeId === GameModes.GENESIS && isGenesisStoryWave(waveIndex)) {
+      return false;
+    }
+    if (globalScene.gameMode.modeId === GameModes.THEOTHER && isTheOtherLeagueWave(waveIndex)) {
+      return false;
+    }
     if (globalScene.gameMode.isClassic && waveIndex >= 180) {
       return false;
     }
@@ -285,6 +296,12 @@ export class MysteryTimeManager {
    * 현재 층이 미스터리타임 마지막 층인지 확인.
    */
   public isFinalWave(waveIndex: number): boolean {
+    if (globalScene.gameMode.modeId === GameModes.GENESIS && isGenesisStoryWave(waveIndex)) {
+      return false;
+    }
+    if (globalScene.gameMode.modeId === GameModes.THEOTHER && isTheOtherLeagueWave(waveIndex)) {
+      return false;
+    }
     return this.active && this.endWave !== null && waveIndex === this.endWave;
   }
 
@@ -303,6 +320,8 @@ export class MysteryTimeManager {
   public shouldSpawnOminousMonster(waveIndex = globalScene.currentBattle.waveIndex): boolean {
     return (
       this.active
+      && !(globalScene.gameMode.modeId === GameModes.GENESIS && isGenesisStoryWave(waveIndex))
+      && !(globalScene.gameMode.modeId === GameModes.THEOTHER && isTheOtherLeagueWave(waveIndex))
       && this.ominousSpawnWave !== null
       && waveIndex === this.ominousSpawnWave
       && !this.ominousSpawned
@@ -566,7 +585,14 @@ export class MysteryTimeManager {
     this.endWave = data.endWave;
 
     // 이전 버전에서 저장한 미스터리타임이 클래식 고정 전투층을 침범하지 않게 보정.
-    if (this.active && this.startWave !== null && this.endWave !== null && globalScene.gameMode.isClassic) {
+    if (
+      this.active
+      && this.startWave !== null
+      && this.endWave !== null
+      && (globalScene.gameMode.isClassic
+        || globalScene.gameMode.modeId === GameModes.GENESIS
+        || globalScene.gameMode.modeId === GameModes.THEOTHER)
+    ) {
       const safeEndWave = this.calculateEndWave(this.startWave);
       this.endWave = Math.min(this.endWave, safeEndWave);
       if (this.endWave <= this.startWave) {

@@ -15,6 +15,7 @@ export type MoveRestrictionBattlerTagType =
   | BattlerTagType.HEAL_BLOCK
   | BattlerTagType.ENCORE
   | BattlerTagType.DISABLED
+  | BattlerTagType.TRAP_MOVE_SEAL
   | BattlerTagType.GORILLA_TACTICS;
 
 /**

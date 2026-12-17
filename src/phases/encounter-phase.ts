@@ -4,18 +4,21 @@ import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
 import Overrides from "#app/overrides";
 import { handleTutorial, Tutorial } from "#app/tutorial";
+import { type AnotherStoryLine, anotherGentlemanWaves, anotherStory } from "#data/another/another-story";
 import { biomePokemonPools } from "#data/balance/biomes";
 import { getMysteryMonster } from "#data/balance/mystery-monster-species-list";
 import { BASE_HIDDEN_ABILITY_CHANCE, BASE_SHINY_CHANCE } from "#data/balance/rates";
 import { initEncounterAnims, loadEncounterAnimAssets } from "#data/battle-anims";
 import { getCharVariantFromDialogue } from "#data/dialogue";
+import { getGenesisBattleParty, isGenesisStoryWave } from "#data/genesis/genesis-battles";
+import { getGenesisEncounterStory, getGenesisPrologue } from "#data/genesis/genesis-story";
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
 import { MonsterHouseIntroVisuals } from "#data/monster-house/monster-house-intro-visuals";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
+import { getRogueScannerSummary, showRogueScannerPages } from "#data/monster-house/rogue-scanner";
 import { mysteryTimeManager } from "#data/mystery-time/mystery-time-manager";
 import { getNatureName } from "#data/nature";
 import { theOther300Story } from "#data/theother/theother-300-story";
-import { anotherStory, anotherGentlemanWaves, type AnotherStoryLine } from "#data/another/another-story";
 import { getRandomWeatherType } from "#data/weather";
 import { ArenaTagSide } from "#enums/arena-tag-side";
 import { ArenaTagType } from "#enums/arena-tag-type";
@@ -25,8 +28,8 @@ import { BattlerIndex } from "#enums/battler-index";
 import { BiomeId } from "#enums/biome-id";
 import { BiomePoolTier } from "#enums/biome-pool-tier";
 import { FieldPosition } from "#enums/field-position";
-import { GameModes } from "#enums/game-modes";
 import { GameDifficulty } from "#enums/game-difficulty";
+import { GameModes } from "#enums/game-modes";
 import { MarkId } from "#enums/mark-id";
 import { ModifierPoolType } from "#enums/modifier-pool-type";
 import { MoveId } from "#enums/move-id";
@@ -41,9 +44,8 @@ import { UiMode } from "#enums/ui-mode";
 import { EncounterPhaseEvent } from "#events/battle-scene";
 import type { EnemyPokemon, MysteryMonster, Pokemon } from "#field/pokemon";
 import {
-  BoostBugSpawnModifier,
   BerryModifier,
-  IvScannerModifier,
+  BoostBugSpawnModifier,
   overrideHeldItems,
   overrideModifiers,
   type PokemonHeldItemModifier,
@@ -83,6 +85,8 @@ export class EncounterPhase extends BattlePhase {
   private theOtherPrologueShown = false;
   /** 재귀적인 doEncounterCommon() 호출에서 같은 장면이 반복되지 않도록 처리. */
   private anotherStoryShown = new Set<string>();
+  private genesisPrologueShown = false;
+  private genesisEncounterStoryShown = false;
   private theOtherRobokidIntroShown = false;
   private theOtherMfoIntroShown = false;
   private theOtherMfo55IntroShown = false;
@@ -122,18 +126,17 @@ export class EncounterPhase extends BattlePhase {
 
   /** Extreme rules never leak into The Other, HARD 300 or other difficulties. */
   private isExtremeClassicBattle(): boolean {
-    return globalScene.gameMode.modeId === GameModes.CLASSIC
-      && globalScene.gameMode.difficulty === GameDifficulty.EXTREME;
+    return (
+      globalScene.gameMode.modeId === GameModes.CLASSIC && globalScene.gameMode.difficulty === GameDifficulty.EXTREME
+    );
   }
 
   /** Excludes companion Pokémon, as required by the 5.1.3 bundle. */
   private getExtremePlayerAverage(): number | null {
-    const eligible = globalScene.getPlayerParty().filter(
-      pokemon => !(pokemon as any).isCompanionPokemon && Number.isFinite(pokemon.level) && pokemon.level > 0,
-    );
-    return eligible.length
-      ? eligible.reduce((sum, pokemon) => sum + pokemon.level, 0) / eligible.length
-      : null;
+    const eligible = globalScene
+      .getPlayerParty()
+      .filter(pokemon => !(pokemon as any).isCompanionPokemon && Number.isFinite(pokemon.level) && pokemon.level > 0);
+    return eligible.length > 0 ? eligible.reduce((sum, pokemon) => sum + pokemon.level, 0) / eligible.length : null;
   }
 
   /** Item-copy filter used by Extreme mystery monsters and Abyss trainers. */
@@ -143,41 +146,69 @@ export class EncounterPhase extends BattlePhase {
       return false;
     }
     const forbidden = new Set([
-      "QUICK_CLAW", "KINGS_ROCK", "KING_S_ROCK", "MINI_BLACK_HOLE",
-      "HEALING_CHARM", "SHINY_CHARM", "SUPER_EXP_CHARM", "LOCK_CAPSULE",
-      "FORAGE_BAG", "LENS_CASE", "BERRY_POUCH", "SMOKE_BALL", "LUM_BERRY",
+      "QUICK_CLAW",
+      "KINGS_ROCK",
+      "KING_S_ROCK",
+      "MINI_BLACK_HOLE",
+      "HEALING_CHARM",
+      "SHINY_CHARM",
+      "SUPER_EXP_CHARM",
+      "LOCK_CAPSULE",
+      "FORAGE_BAG",
+      "LENS_CASE",
+      "BERRY_POUCH",
+      "SMOKE_BALL",
+      "LUM_BERRY",
     ]);
-    const normalize = (value: unknown): string => String(value ?? "")
-      .normalize("NFKC").toUpperCase().replace(/[^A-Z0-9가-힣]/g, "");
+    const normalize = (value: unknown): string =>
+      String(value ?? "")
+        .normalize("NFKC")
+        .toUpperCase()
+        .replace(/[^A-Z0-9가-힣]/g, "");
     const id = normalize(candidate.type?.id);
     const icon = normalize(candidate.type?.iconImage);
     const name = normalize(candidate.type?.name);
-    return !forbidden.has(String(candidate.type?.id ?? "").toUpperCase())
+    return (
+      !forbidden.has(String(candidate.type?.id ?? "").toUpperCase())
       && !forbidden.has(String(candidate.type?.iconImage ?? "").toUpperCase())
-      && ![id, icon, name].some(value => ["QUICKCLAW", "KINGSROCK", "선공손톱", "선제공격손톱", "왕의징표석", "왕의증표석"].includes(value));
+      && ![id, icon, name].some(value =>
+        ["QUICKCLAW", "KINGSROCK", "선공손톱", "선제공격손톱", "왕의징표석", "왕의증표석"].includes(value),
+      )
+    );
   }
 
   /** Run only for freshly generated Extreme mystery monsters/Abyss trainer parties. */
   private async applyExtremeMysteryHeldItems(): Promise<void> {
-    if (!this.isExtremeClassicBattle()) return;
+    if (!this.isExtremeClassicBattle()) {
+      return;
+    }
     const battle = globalScene.currentBattle;
     const isAbyssTrainer = !!(battle.trainer as any)?.isMysteryAbyssTrainer;
-    const targets = globalScene.getEnemyParty().filter(pokemon =>
-      pokemon && (pokemon.isMysteryMonster() || isAbyssTrainer),
-    );
-    if (targets.length === 0) return;
+    const targets = globalScene
+      .getEnemyParty()
+      .filter(pokemon => pokemon && (pokemon.isMysteryMonster() || isAbyssTrainer));
+    if (targets.length === 0) {
+      return;
+    }
 
     const players = globalScene.getPlayerParty().filter(p => !(p as any).isCompanionPokemon);
     const highest = players.reduce<(typeof players)[number] | null>(
-      (best, p) => !best || p.level > best.level ? p : best, null,
+      (best, p) => (!best || p.level > best.level ? p : best),
+      null,
     );
-    const sourceItems = (highest?.getHeldItems() ?? [])
-      .filter(item => this.isAllowedExtremeMysteryCopyItem(item as PokemonHeldItemModifier));
+    const sourceItems = (highest?.getHeldItems() ?? []).filter(item =>
+      this.isAllowedExtremeMysteryCopyItem(item as PokemonHeldItemModifier),
+    );
     for (const target of targets) {
       const state = target.customPokemonData as any;
-      if (state?.extremeMysteryItemCopyVersion === 1) continue;
+      if (state?.extremeMysteryItemCopyVersion === 1) {
+        continue;
+      }
       const hpRatio = target.getMaxHp() > 0 ? target.hp / target.getMaxHp() : 0;
-      for (const modifier of globalScene.findModifiers(m => m.is("PokemonHeldItemModifier") && (m as PokemonHeldItemModifier).pokemonId === target.id, false)) {
+      for (const modifier of globalScene.findModifiers(
+        m => m.is("PokemonHeldItemModifier") && (m as PokemonHeldItemModifier).pokemonId === target.id,
+        false,
+      )) {
         if ((modifier as any).pokemonId === target.id && modifier.is("PokemonHeldItemModifier")) {
           globalScene.removeModifier(modifier, true);
         }
@@ -191,16 +222,26 @@ export class EncounterPhase extends BattlePhase {
         await globalScene.addEnemyModifier(copy, true, true);
       }
       target.calculateStats();
-      target.hp = hpRatio > 0
-        ? Math.min(target.getMaxHp(), Math.max(1, Math.round(target.getMaxHp() * hpRatio))) : 0;
+      target.hp = hpRatio > 0 ? Math.min(target.getMaxHp(), Math.max(1, Math.round(target.getMaxHp() * hpRatio))) : 0;
       (target.customPokemonData as any).extremeMysteryItemCopyVersion = 1;
     }
     globalScene.updateModifiers(false);
-    console.log("[EXTREME_MYSTERY_ITEM_COPY]", { wave: battle.waveIndex, copiedFrom: highest?.id, targetCount: targets.length, items: sourceItems.length });
+    console.log("[EXTREME_MYSTERY_ITEM_COPY]", {
+      wave: battle.waveIndex,
+      copiedFrom: highest?.id,
+      targetCount: targets.length,
+      items: sourceItems.length,
+    });
   }
 
   private getHardDifficultyBoostStats(count: number): (Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD)[] {
-    const candidates: (Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD)[] = [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD];
+    const candidates: (Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD)[] = [
+      Stat.ATK,
+      Stat.DEF,
+      Stat.SPATK,
+      Stat.SPDEF,
+      Stat.SPD,
+    ];
 
     const selected: (Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD)[] = [];
 
@@ -578,7 +619,13 @@ export class EncounterPhase extends BattlePhase {
       return;
     }
 
-    const boostStats: (Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD)[] = [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD];
+    const boostStats: (Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD)[] = [
+      Stat.ATK,
+      Stat.DEF,
+      Stat.SPATK,
+      Stat.SPDEF,
+      Stat.SPD,
+    ];
 
     // ================================
     // 주간
@@ -703,8 +750,14 @@ export class EncounterPhase extends BattlePhase {
   start() {
     const wave = globalScene.currentBattle.waveIndex;
 
+    const isGenesisFixed = globalScene.gameMode.modeId === GameModes.GENESIS && isGenesisStoryWave(wave);
     // ★ 저장 후 로드된 캘리몬 추격전 복원
-    if (this.loaded && kecleonShopManager.isTheftChaseWave(wave) && kecleonShopManager.consumeTheftRestorePending()) {
+    if (
+      !isGenesisFixed
+      && this.loaded
+      && kecleonShopManager.isTheftChaseWave(wave)
+      && kecleonShopManager.consumeTheftRestorePending()
+    ) {
       console.log("[ENCOUNTER_RESTORE_KECLEON_THEFT]", {
         wave,
         startWave: kecleonShopManager.getTheftStartWave(),
@@ -720,7 +773,8 @@ export class EncounterPhase extends BattlePhase {
 
     // 기존 상점 복원
     if (
-      this.loaded
+      !isGenesisFixed
+      && this.loaded
       && kecleonShopManager.hasShop()
       && !kecleonShopManager.isTheftBattleActive()
       && kecleonShopManager.getGeneratedWave() === wave
@@ -740,6 +794,7 @@ export class EncounterPhase extends BattlePhase {
     const gateBattle = globalScene.currentBattle;
     if (
       !this.mysteryGateDecisionResolved
+      && !(globalScene.gameMode.modeId === GameModes.GENESIS && isGenesisStoryWave(wave))
       && !this.loaded
       && gateBattle.battleType === BattleType.WILD
       && !gateBattle.isBattleMysteryEncounter()
@@ -877,6 +932,8 @@ export class EncounterPhase extends BattlePhase {
     }
 
     const battle = globalScene.currentBattle;
+    const genesisParty =
+      globalScene.gameMode.modeId === GameModes.GENESIS ? getGenesisBattleParty(battle.waveIndex) : undefined;
 
     // ========================================
     // 캘리몬 추격전 여부
@@ -888,7 +945,23 @@ export class EncounterPhase extends BattlePhase {
     // ========================================
     // 캘리몬 레이드 보호
     // ========================================
-    if (isKecleonRaid) {
+    if (genesisParty) {
+      // NewBattle/manager integration must not silently substitute a story party.
+      // A conflicting active raid or gate is an invalid preview state, not a clearable story fight.
+      if (isKecleonRaid || mysteryTimeManager.isMysteryTimeWave(battle.waveIndex)) {
+        throw new Error(`[GENESIS_STORY_WAVE_EVENT_CONFLICT] ${battle.waveIndex}`);
+      }
+      const expectedType = genesisParty.length === 1 ? BattleType.WILD : BattleType.TRAINER;
+      if (battle.battleType !== expectedType || (expectedType === BattleType.TRAINER && !battle.trainer)) {
+        throw new Error(`[GENESIS_STORY_WAVE_BATTLE_TYPE] ${battle.waveIndex}`);
+      }
+      if (monsterHouseManager.isActive()) {
+        monsterHouseManager.reset();
+      }
+      if (!this.loaded && battle.enemyLevels?.length !== genesisParty.length) {
+        throw new Error(`[GENESIS_STORY_WAVE_PARTY_SIZE] ${battle.waveIndex}`);
+      }
+    } else if (isKecleonRaid) {
       // 소굴 상태가 혹시 남아 있으면 제거
       if (monsterHouseManager.isActive()) {
         console.warn("[MONSTER_HOUSE_REMOVED_BY_KECLEON_RAID]", {
@@ -1027,7 +1100,8 @@ export class EncounterPhase extends BattlePhase {
     // 적 생성/필드 배치 전에 적용해야 기술 선택 UI도 싱글 기준으로 초기화된다.
     const heldItemQuest = questManager.getActiveHeldItemFindQuest(battle.waveIndex);
     if (
-      battle.battleType === BattleType.WILD
+      !genesisParty
+      && battle.battleType === BattleType.WILD
       && !battle.isBattleMysteryEncounter()
       && !monsterHouseManager.isActive()
       && !mysteryTimeManager.isMysteryTimeWave(battle.waveIndex)
@@ -1077,12 +1151,26 @@ export class EncounterPhase extends BattlePhase {
         const level = Math.max(1, Math.round(2.5 * average));
         encounterEnemyLevels = encounterEnemyLevels.map(() => level);
         battle.enemyLevels = [...encounterEnemyLevels];
-        console.log("[EXTREME_MYSTERY_LEVEL]", { wave: battle.waveIndex, average, level, isMysteryTime, isAbyssTrainer });
+        console.log("[EXTREME_MYSTERY_LEVEL]", {
+          wave: battle.waveIndex,
+          average,
+          level,
+          isMysteryTime,
+          isAbyssTrainer,
+        });
       }
     }
 
-
-    if (!isKecleonRaid && mysteryTimeManager.shouldSpawnBoss(battle.waveIndex) && encounterEnemyLevels.length > 1) {
+    if (genesisParty?.length === 1 && !this.loaded) {
+      encounterEnemyLevels = encounterEnemyLevels.slice(0, 1);
+      battle.enemyLevels = [...encounterEnemyLevels];
+    }
+    if (
+      !genesisParty
+      && !isKecleonRaid
+      && mysteryTimeManager.shouldSpawnBoss(battle.waveIndex)
+      && encounterEnemyLevels.length > 1
+    ) {
       encounterEnemyLevels = [encounterEnemyLevels[0]];
 
       (battle as any).double = false;
@@ -1188,21 +1276,35 @@ export class EncounterPhase extends BattlePhase {
             variant: enemy.variant,
             ivs: enemy.ivs,
           });
-        } else if (
-          globalScene.gameMode.modeId === GameModes.ANOTHER
-          && battle.waveIndex === 400
-        ) {
+        } else if (globalScene.gameMode.modeId === GameModes.ANOTHER && battle.waveIndex === 400) {
           const necrozma = globalScene.addEnemyPokemon(
-            getPokemonSpecies(SpeciesId.NECROZMA), level, TrainerSlot.NONE, true,
+            getPokemonSpecies(SpeciesId.NECROZMA),
+            level,
+            TrainerSlot.NONE,
+            true,
           );
           necrozma.setBoss(true, Math.max(2, necrozma.bossSegments || 0));
           necrozma.setAnotherNecrozmaPhase(0);
           necrozma.initBattleInfo();
           battle.enemyParty[e] = necrozma;
           console.log("[ANOTHER_400_NECROZMA_SPAWN]", {
-            stage: globalScene.another400Stage, form: necrozma.getFormKey(),
-            shiny: necrozma.shiny, variant: necrozma.variant, ivs: necrozma.ivs,
+            stage: globalScene.another400Stage,
+            form: necrozma.getFormKey(),
+            shiny: necrozma.shiny,
+            variant: necrozma.variant,
+            ivs: necrozma.ivs,
           });
+        } else if (genesisParty?.length === 1 && e === 0) {
+          const storyMonster = globalScene.addMysteryMonster(
+            getMysteryMonster(genesisParty[0]),
+            level,
+            TrainerSlot.NONE,
+            true,
+          );
+          storyMonster.setBoss(true, battle.waveIndex === 400 ? 4 : 2);
+          storyMonster.initBattleInfo();
+          storyMonster.mark = MarkId.NONE;
+          battle.enemyParty[e] = storyMonster;
         } else if (otherMonsterId !== undefined) {
           const mysterySpecies = getMysteryMonster(otherMonsterId);
           const storyMonster = globalScene.addMysteryMonster(mysterySpecies, level, TrainerSlot.NONE, true);
@@ -1302,8 +1404,23 @@ export class EncounterPhase extends BattlePhase {
           boss: battle.enemyParty[e]?.isBoss(),
         });
 
-        if (globalScene.currentBattle.battleSpec === BattleSpec.FINAL_BOSS) {
-          battle.enemyParty[e].ivs = new Array(6).fill(31);
+        const generatedEnemy = battle.enemyParty[e];
+        const isEternatus =
+          generatedEnemy != null
+          && !generatedEnemy.isMysteryMonster()
+          && generatedEnemy.species.speciesId === SpeciesId.ETERNATUS;
+        const isClassicEndEternatus =
+          isEternatus
+          && globalScene.gameMode.modeId === GameModes.CLASSIC
+          && globalScene.arena.biomeType === BiomeId.END
+          && (battle.battleSpec === BattleSpec.FINAL_BOSS || globalScene.gameMode.isWaveFinal(battle.waveIndex));
+
+        if (isClassicEndEternatus) {
+          // Recalculate stats as well as IVs for the scripted Classic boss.
+          generatedEnemy.setCustomIVs(new Array(6).fill(31));
+        } else if (generatedEnemy && !isEternatus && battle.battleSpec === BattleSpec.FINAL_BOSS) {
+          // Keep the existing policy for other final-boss species.
+          generatedEnemy.ivs = new Array(6).fill(31);
         }
 
         globalScene
@@ -1546,7 +1663,7 @@ export class EncounterPhase extends BattlePhase {
         }
         const itemQuest = questManager.getActiveHeldItemFindQuest(battle.waveIndex);
 
-        if (itemQuest && battle.battleType === BattleType.WILD && itemQuest.targetItemId) {
+        if (!genesisParty && itemQuest && battle.battleType === BattleType.WILD && itemQuest.targetItemId) {
           const enemy = globalScene.getEnemyField()[0];
 
           if (enemy) {
@@ -1599,11 +1716,18 @@ export class EncounterPhase extends BattlePhase {
 
         if (shouldSave) {
           globalScene.gameData
-            .saveAll(true, battle.waveIndex % 5 === 1 || (globalScene.lastSavePlayTime ?? 0) >= 300)
+            // A local-only checkpoint cannot protect a later server-first reload.
+            // Finish syncing this encounter before letting the player proceed.
+            .saveAll(true, true)
             .then(success => {
+              // Ignore a delayed callback belonging to an encounter already replaced.
+              if (globalScene.currentBattle !== battle || globalScene.phaseManager.getCurrentPhase() !== this) {
+                return;
+              }
               globalScene.disableMenu = false;
 
               if (!success) {
+                console.error("[ENCOUNTER_SAVE_FAILED]", { wave: battle.waveIndex });
                 globalScene.reset(true);
                 return;
               }
@@ -1765,7 +1889,8 @@ export class EncounterPhase extends BattlePhase {
      */
     const additionalMultiplier = multiplier - 1;
 
-    boss.trySetShinySeed(Math.round(BASE_SHINY_CHANCE * additionalMultiplier));
+    // Rank raises shiny incidence; party mark luck improves the resulting variant.
+    boss.trySetShinySeed(Math.round(BASE_SHINY_CHANCE * additionalMultiplier), false, true);
 
     /*
      * 일반 야생 포켓몬의 최초 숨특 확률은
@@ -2971,6 +3096,27 @@ export class EncounterPhase extends BattlePhase {
   }
 
   doEncounterCommon(showEncounterMessage = true) {
+    // Genesis prologue: only on a fresh first-floor encounter, not on session restore.
+    if (
+      globalScene.gameMode.modeId === GameModes.GENESIS
+      && globalScene.currentBattle.waveIndex === 1
+      && !this.loaded
+      && !this.genesisPrologueShown
+    ) {
+      this.genesisPrologueShown = true;
+      this.playAnotherStory(getGenesisPrologue(i18next.language), () => this.doEncounterCommon(showEncounterMessage));
+      return;
+    }
+
+    if (globalScene.gameMode.modeId === GameModes.GENESIS && !this.loaded && !this.genesisEncounterStoryShown) {
+      this.genesisEncounterStoryShown = true;
+      const lines = getGenesisEncounterStory(globalScene.currentBattle.waveIndex, i18next.language);
+      if (lines.length > 0) {
+        this.playAnotherStory(lines, () => this.doEncounterCommon(showEncounterMessage));
+        return;
+      }
+    }
+
     // 어나더 스토리는 최초 신규 조우에서만 출력. 저장된 전투를 재개할 때는 반복하지 않습니다.
     if (globalScene.gameMode.modeId === GameModes.ANOTHER && !this.loaded) {
       const wave = globalScene.currentBattle.waveIndex;
@@ -2985,11 +3131,16 @@ export class EncounterPhase extends BattlePhase {
         lines = anotherStory.otherBiome;
       } else if (wave === 400) {
         key = `necrozma-${stage}`;
-        lines = stage === 0 ? anotherStory.necrozmaIntro
-          : stage === 1 ? anotherStory.necrozmaPhaseTwo
-            : anotherStory.necrozmaPhaseThree;
-      } else if ((anotherGentlemanWaves as readonly number[]).includes(wave)
-        && globalScene.currentBattle.battleType === BattleType.TRAINER) {
+        lines =
+          stage === 0
+            ? anotherStory.necrozmaIntro
+            : stage === 1
+              ? anotherStory.necrozmaPhaseTwo
+              : anotherStory.necrozmaPhaseThree;
+      } else if (
+        (anotherGentlemanWaves as readonly number[]).includes(wave)
+        && globalScene.currentBattle.battleType === BattleType.TRAINER
+      ) {
         key = `gentleman-${wave}`;
         lines = anotherStory.greenGentleman[wave as keyof typeof anotherStory.greenGentleman];
       }
@@ -3196,25 +3347,37 @@ export class EncounterPhase extends BattlePhase {
     const enemyField = globalScene.getEnemyField();
 
     if (globalScene.currentBattle.battleType === BattleType.WILD) {
-      if (monsterHouseManager.isActive() && this.monsterHouseIntroVisuals && showEncounterMessage) {
+      if (monsterHouseManager.isActive() && showEncounterMessage) {
         const intro = this.monsterHouseIntroVisuals;
-
-        intro.show().then(() => {
+        const reveal = () => {
+          if (intro) {
+            void intro.hide().then(() => {
+              intro.cleanup();
+              this.monsterHouseIntroVisuals = null;
+              this.revealMonsterHouseBattle(enemyField);
+            });
+          } else {
+            this.revealMonsterHouseBattle(enemyField);
+          }
+        };
+        const announce = () => {
           globalScene.ui.showText(
             "몬스터소굴이다!",
             null,
             () => {
-              intro.hide().then(() => {
-                intro.cleanup();
-                this.monsterHouseIntroVisuals = null;
-                this.revealMonsterHouseBattle(enemyField);
-              });
+              // 저장 전투 재개 시에는 자동 분석 안내를 반복하지 않는다.
+              const pages = this.loaded ? [] : getRogueScannerSummary();
+              showRogueScannerPages(pages, reveal);
             },
             1500,
             true,
           );
-        });
-
+        };
+        if (intro) {
+          void intro.show().then(announce);
+        } else {
+          announce();
+        }
         return;
       }
 
@@ -3272,7 +3435,13 @@ export class EncounterPhase extends BattlePhase {
 
       const rescueQuest = questManager.getActiveTrainerRescueQuest(globalScene.currentBattle.waveIndex);
 
-      if (!this.loaded && trainer && rescueQuest && rescueQuest.targetTrainerType === trainer.config.trainerType) {
+      if (
+        !(globalScene.gameMode.modeId === GameModes.GENESIS && isGenesisStoryWave(globalScene.currentBattle.waveIndex))
+        && !this.loaded
+        && trainer
+        && rescueQuest
+        && rescueQuest.targetTrainerType === trainer.config.trainerType
+      ) {
         const completedTrainerQuests = questManager.onTrainerRescued(
           trainer.config.trainerType,
           globalScene.currentBattle.waveIndex,
@@ -3470,14 +3639,6 @@ export class EncounterPhase extends BattlePhase {
       }
     });
 
-    if (![BattleType.TRAINER, BattleType.MYSTERY_ENCOUNTER].includes(globalScene.currentBattle.battleType)) {
-      const ivScannerModifier = globalScene.findModifier(m => m instanceof IvScannerModifier);
-
-      if (ivScannerModifier) {
-        enemyField.map(p => globalScene.phaseManager.pushNew("ScanIvsPhase", p.getBattlerIndex()));
-      }
-    }
-
     // ======================================
     // 주간 / 월간 최종보스 시작 기믹
     // loaded 여부와 관계없이 실행
@@ -3505,7 +3666,13 @@ export class EncounterPhase extends BattlePhase {
         const statCount = isFinalBoss ? 5 : !enemy.isBoss() ? 1 : rarityRank >= 3 ? 3 : 2;
 
         const selectedStats = isFinalBoss
-          ? ([Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD] as (Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD)[])
+          ? ([Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD] as (
+              | Stat.ATK
+              | Stat.DEF
+              | Stat.SPATK
+              | Stat.SPDEF
+              | Stat.SPD
+            )[])
           : this.getHardDifficultyBoostStats(statCount);
 
         globalScene.phaseManager.pushNew(
@@ -3544,10 +3711,13 @@ export class EncounterPhase extends BattlePhase {
     const hasCompanion =
       !!globalScene.currentBattle.companionTrainer && companionParty.some(p => p.isAllowedInBattle());
 
+    const isGenesisStoryEncounter =
+      globalScene.gameMode.modeId === GameModes.GENESIS && isGenesisStoryWave(globalScene.currentBattle.waveIndex);
     // 자연재해는 새로운 일반 조우에서만 한 번 추첨합니다.
     // 저장 데이터 로드 및 캘리몬 추격전에서는 재추첨하지 않습니다.
     if (
       !this.loaded
+      && !isGenesisStoryEncounter
       && !(
         kecleonShopManager.isTheftBattleActive()
         && kecleonShopManager.isTheftChaseWave(globalScene.currentBattle.waveIndex)
@@ -3560,7 +3730,9 @@ export class EncounterPhase extends BattlePhase {
     }
 
     // 리셋/로드 후에도 함정 처리
-    globalScene.phaseManager.pushNew("TrapPhase");
+    if (!isGenesisStoryEncounter) {
+      globalScene.phaseManager.pushNew("TrapPhase");
+    }
 
     if (!this.loaded || kecleonShopManager.isTheftBattleActive()) {
       if (!availablePartyMembers[0].isOnField()) {

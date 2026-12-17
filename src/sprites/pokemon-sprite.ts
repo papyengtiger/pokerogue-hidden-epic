@@ -3,8 +3,8 @@ import { globalScene } from "#app/global-scene";
 import { Gender } from "#data/gender";
 import type { Pokemon } from "#field/pokemon";
 import { hasExpSprite } from "#sprites/sprite-utils";
-import type { Variant, VariantSet } from "#sprites/variant";
-import { variantColorCache, variantData } from "#sprites/variant";
+import type { Variant } from "#sprites/variant";
+import { needsVariantPalette, populateVariantColorCache, variantColorCache } from "#sprites/variant";
 
 // Regex patterns
 
@@ -73,20 +73,10 @@ export async function loadPokemonVariantAssets(
   variant: Variant,
   scene: BattleScene = globalScene,
 ): Promise<void> {
-  if (variantColorCache.hasOwnProperty(spriteKey)) {
+  // Custom atlas and native shiny sprites already contain their colors.
+  const actualPath = spriteKey.replace(/^pkmn__/, "").replace(/__/g, "/");
+  if (variantColorCache.hasOwnProperty(spriteKey) || !needsVariantPalette(actualPath, variant)) {
     return;
   }
-  const useExpSprite = scene.experimentalSprites && hasExpSprite(spriteKey);
-  if (useExpSprite) {
-    fileRoot = `exp/${fileRoot}`;
-  }
-  let variantConfig = variantData;
-  fileRoot.split("/").map(p => (variantConfig ? (variantConfig = variantConfig[p]) : null));
-  const variantSet = variantConfig as VariantSet;
-  if (!variantConfig || variantSet[variant] !== 1) {
-    return;
-  }
-  variantColorCache[spriteKey] = await scene
-    .cachedFetch(`./images/pokemon/variant/${fileRoot}.json`)
-    .then(res => res.json());
+  await populateVariantColorCache(spriteKey, scene.experimentalSprites && hasExpSprite(spriteKey), fileRoot, scene);
 }

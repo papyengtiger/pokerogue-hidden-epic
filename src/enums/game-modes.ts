@@ -10,4 +10,5 @@ export enum GameModes {
   TUTORIAL,
   THEOTHER,
   ANOTHER,
+  GENESIS, // Append only: preserve existing numeric save IDs.
 }

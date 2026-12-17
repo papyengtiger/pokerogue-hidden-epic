@@ -1,3 +1,4 @@
+import type { BattleScene } from "#app/battle-scene";
 import { globalScene } from "#app/global-scene";
 import { VariantTier } from "#enums/variant-tier";
 import type { Pokemon } from "#field/pokemon";
@@ -11,6 +12,46 @@ export const variantData: any = {};
 
 /** Caches variant colors that have been generated */
 export const variantColorCache = {};
+
+/** Metadata is about appearance only: 0/missing = no skin, 1 = palette, 2 = custom atlas. */
+export function getVariantSetForPath(path: string): VariantSet | undefined {
+  let config = variantData;
+  for (const part of path.replace(/__/g, "/").split("/")) {
+    config = config?.[part];
+  }
+  return Array.isArray(config) ? (config as VariantSet) : undefined;
+}
+
+/** Fall back to the standard shiny appearance, never change the Pokemon's actual rarity. */
+export function getVisualVariant(set: VariantSet | undefined, variant = 0): Variant {
+  return (variant === 1 || variant === 2) && (set?.[variant] === 1 || set?.[variant] === 2) ? variant : 0;
+}
+
+/** Only palette-backed base atlases need a palette JSON (not shiny/ or custom variant atlases). */
+export function needsVariantPalette(path: string, variant: number): boolean {
+  if (path.startsWith("variant/") || /(?:^|\/)shiny\//.test(path) || /_[1-3]$/.test(path)) {
+    return false;
+  }
+  const set = getVariantSetForPath(path);
+  return set?.[getVisualVariant(set, variant)] === 1;
+}
+
+/** A missing rare/epic skin uses the standard palette on the shared base texture.
+ * Cache aliases let existing shaders continue to use the real (gameplay) variant index.
+ * Never overwrite an installed rare/epic skin or mutate the masterlist.
+ */
+export function withStandardPaletteFallback(colors: any, set: VariantSet | undefined): any {
+  if (!colors || typeof colors !== "object" || set?.[0] !== 1 || !colors[0]) {
+    return colors;
+  }
+  const result = Array.isArray(colors) ? colors.slice() : { ...colors };
+  for (const index of [1, 2]) {
+    if (set[index] !== 1 && set[index] !== 2) {
+      result[index] = colors[0];
+    }
+  }
+  return result;
+}
 
 export function getVariantTint(variant: Variant): number {
   switch (variant) {
@@ -70,76 +111,42 @@ export async function populateVariantColors(
   isBackSprite = false,
   ignoreOverride = true,
 ): Promise<void> {
-  const battleSpritePath = pokemon
-    .getBattleSpriteAtlasPath(isBackSprite, ignoreOverride)
-    .replace("variant/", "")
-    .replace(/_[1-3]$/, "");
-
-  let config = variantData;
-  battleSpritePath.split("/").map(p => (config ? (config = config[p]) : null));
-  const variantSet: VariantSet = config as VariantSet;
-
-  if (!variantSet || variantSet[pokemon.variant] !== 1) {
+  const battleSpritePath = pokemon.getBattleSpriteAtlasPath(isBackSprite, ignoreOverride);
+  if (!needsVariantPalette(battleSpritePath, pokemon.variant)) {
     return;
   }
 
-  const cacheKey = pokemon.getBattleSpriteKey(isBackSprite);
+  const cacheKey = pokemon.getBattleSpriteKey(isBackSprite, ignoreOverride);
   if (!variantColorCache.hasOwnProperty(cacheKey)) {
-    await populateVariantColorCache(cacheKey, false, battleSpritePath);
+    await populateVariantColorCache(
+      cacheKey,
+      globalScene.experimentalSprites && hasExpSprite(cacheKey),
+      battleSpritePath,
+    );
   }
 }
 
-/**
- * Gracefully handle errors loading a variant sprite. Log if it fails and attempt to fall back on
- * non-experimental sprites before giving up.
- *
- * @param cacheKey - The cache key for the variant color sprite
- * @param attemptedSpritePath - The sprite path that failed to load
- * @param useExpSprite - Was the attempted sprite experimental
- * @param battleSpritePath - The filename of the sprite
- * @param optionalParams - Any additional params to log
- */
-async function fallbackVariantColor(
-  cacheKey: string,
-  attemptedSpritePath: string,
-  useExpSprite: boolean,
-  battleSpritePath: string,
-  ...optionalParams: any[]
-): Promise<void> {
-  console.warn(`Could not load ${attemptedSpritePath}!`, ...optionalParams);
-  if (useExpSprite) {
-    await populateVariantColorCache(cacheKey, false, battleSpritePath);
-  }
-}
-
-/**
- * Fetch a variant color sprite from the key and store it in the variant color cache.
- *
- * @param cacheKey - The cache key for the variant color sprite
- * @param useExpSprite - Should the experimental sprite be used
- * @param battleSpritePath - The filename of the sprite
- */
+/** Load a palette without treating a missing experimental file as a fatal asset error. */
 export async function populateVariantColorCache(
   cacheKey: string,
   useExpSprite: boolean,
   battleSpritePath: string,
+  scene: BattleScene = globalScene,
 ): Promise<void> {
   const spritePath = `./images/pokemon/variant/${useExpSprite ? "exp/" : ""}${battleSpritePath}.json`;
-  return globalScene
-    .cachedFetch(spritePath)
-    .then(res => {
-      // Prevent the JSON from processing if it failed to load
-      if (!res.ok) {
-        return fallbackVariantColor(cacheKey, res.url, useExpSprite, battleSpritePath, res.status, res.statusText);
-      }
-      return res.json();
-    })
-    .catch(error => {
-      return fallbackVariantColor(cacheKey, spritePath, useExpSprite, battleSpritePath, error);
-    })
-    .then(c => {
-      if (c != null) {
-        variantColorCache[cacheKey] = c;
-      }
-    });
+  try {
+    const response = await scene.cachedFetch(spritePath);
+    if (!response.ok) {
+      throw new Error(`${response.status} ${response.statusText}`);
+    }
+    const colors = await response.json();
+    if (colors != null) {
+      variantColorCache[cacheKey] = withStandardPaletteFallback(colors, getVariantSetForPath(battleSpritePath));
+    }
+  } catch (error) {
+    console.warn(`Could not load ${spritePath}!`, error);
+    if (useExpSprite) {
+      await populateVariantColorCache(cacheKey, false, battleSpritePath, scene);
+    }
+  }
 }

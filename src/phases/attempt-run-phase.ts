@@ -2,6 +2,7 @@ import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { globalScene } from "#app/global-scene";
 import { RunSuccessModifier } from "#app/modifier/modifier";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
+import { isImportantMysteryMonsterBattle } from "#data/mystery-monster-escape";
 import { mysteryTimeManager } from "#data/mystery-time/mystery-time-manager";
 import { MarkId } from "#enums/mark-id";
 import { Stat } from "#enums/stat";
@@ -44,6 +45,18 @@ export class AttemptRunPhase extends FieldPhase {
       return;
     }
 
+    // Final guard for commands queued before the encounter was protected.
+    // Must precede speed rolls, Smoke Ball, abilities and guaranteed escape effects.
+    if (isImportantMysteryMonsterBattle()) {
+      const playerPokemon = globalScene.getPlayerField(true)[0];
+      if (playerPokemon) {
+        playerPokemon.turnData.failedRunAway = true;
+      }
+      globalScene.phaseManager.queueMessage(i18next.t("battle:noEscapeForce"), null, true, 500);
+      this.end();
+      return;
+    }
+
     // 액티브 플레이어 포켓몬 가져오기
     const playerPokemon = globalScene.getPlayerField(true)[0];
     const escapeChance = new NumberHolder(0);
@@ -60,7 +73,7 @@ export class AttemptRunPhase extends FieldPhase {
         name: ally.name,
         fainted: ally.isFainted(),
         heldItem: ally.heldItem?.modifierType,
-        hasSmokeBall: ally.hasHeldItemOfType(ModifierType.SMOKE_BALL),
+        hasSmokeBall: ally.hasActiveHeldItemOfType(ModifierType.SMOKE_BALL),
         arenaTag: ally.arena?.getTags(),
       });
     });
@@ -70,7 +83,7 @@ export class AttemptRunPhase extends FieldPhase {
     const currentPlayerField = globalScene.getPlayerField();
 
     for (const ally of currentPlayerField) {
-      if (ally.hasHeldItemOfType(ModifierType.SMOKE_BALL)) {
+      if (ally.hasActiveHeldItemOfType(ModifierType.SMOKE_BALL)) {
         console.log("[DEBUG] 연막탄 소지 아군 발견 → 무조건 도망");
 
         escapeChance.value = 256;
@@ -178,7 +191,7 @@ export class AttemptRunPhase extends FieldPhase {
     } else {
       playerPokemon.turnData.failedRunAway = true;
 
-      globalScene.queueMessage(i18next.t("battle:runAwayCannotEscape"), null, true, 500);
+      globalScene.phaseManager.queueMessage(i18next.t("battle:runAwayCannotEscape"), null, true, 500);
     }
 
     this.end();

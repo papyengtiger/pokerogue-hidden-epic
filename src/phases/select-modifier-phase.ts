@@ -1,22 +1,28 @@
 import { globalScene } from "#app/global-scene";
-import { EXTREME_DEBUFF_INFO, getAvailableExtremeCards, getExtremeCardFactor, isExtremeCardWave } from "#data/extreme/extreme-debuffs";
-import { ChangeAbilityPhase, ChangeAbilityType } from "#app/phases/change-ability-phase";
-import { RegisterAbilityPhase, RegisterAbilityType } from "#app/phases/register-ability-phase";
 import Overrides from "#app/overrides";
-import type { BerryType } from "#enums/berry-type";
-import { GameModes } from "#enums/game-modes";
+import { ChangeAbilityPhase } from "#app/phases/change-ability-phase";
+import { RegisterAbilityPhase, RegisterAbilityType } from "#app/phases/register-ability-phase";
+import {
+  EXTREME_DEBUFF_INFO,
+  getAvailableExtremeCards,
+  getExtremeCardFactor,
+  isExtremeCardWave,
+} from "#data/extreme/extreme-debuffs";
 import { Gender } from "#data/gender";
+import { isTrapShopBanned } from "#data/trap/trap-seal-state";
+import type { BerryType } from "#enums/berry-type";
 import { ModifierPoolType } from "#enums/modifier-pool-type";
 import { ModifierTier } from "#enums/modifier-tier";
 import { TrainerCardId } from "#enums/trainer-card-id";
 import { UiMode } from "#enums/ui-mode";
 import type { Modifier } from "#modifiers/modifier";
 import {
+  BaseStatModifier,
   ChangeAbilityModifier,
-  RegisterAbilityModifier,
   ExtraModifierModifier,
   HealShopCostModifier,
   PokemonHeldItemModifier,
+  RegisterAbilityModifier,
   TempExtraModifierModifier,
 } from "#modifiers/modifier";
 import type { CustomModifierSettings, ModifierType, ModifierTypeOption } from "#modifiers/modifier-type";
@@ -63,6 +69,7 @@ export class SelectModifierPhase extends BattlePhase {
   private pendingRewardOption?: ModifierTypeOption;
   private rewardSelectCallback?: ModifierSelectCallback;
   private rewardCompleted = false;
+  private rerollInProgress = false;
 
   constructor(
     rerollCount = 0,
@@ -141,6 +148,9 @@ export class SelectModifierPhase extends BattlePhase {
     }
 
     const modifierSelectCallback = (rowCursor: number, cursor: number) => {
+      if (this.rerollInProgress || this.rewardCompleted || globalScene.phaseManager.getCurrentPhase() !== this) {
+        return false;
+      }
       if (rowCursor < 0 || cursor < 0) {
         globalScene.ui.showText(i18next.t("battle:skipItemQuestion"), null, () => {
           globalScene.ui.setOverlayMode(
@@ -333,12 +343,6 @@ export class SelectModifierPhase extends BattlePhase {
     globalScene.ui.clearText();
     globalScene.ui.setMode(UiMode.MESSAGE);
 
-    if (!this.isCopy && globalScene.gameMode.modeId !== GameModes.TUTORIAL) {
-      console.log("[TRAINER_CARD_PHASE_QUEUED]");
-
-      globalScene.phaseManager.unshiftNew("SelectTrainerCardPhase");
-    }
-
     super.end();
   }
 
@@ -468,6 +472,10 @@ export class SelectModifierPhase extends BattlePhase {
     cursor: number,
     modifierSelectCallback: ModifierSelectCallback,
   ): boolean {
+    if (isTrapShopBanned()) {
+      globalScene.ui.playError();
+      return false;
+    }
     const shopOptions = getPlayerShopModifierTypeOptionsForWave(
       globalScene.currentBattle.waveIndex,
       globalScene.getWaveMoneyAmount(1),
@@ -521,6 +529,12 @@ export class SelectModifierPhase extends BattlePhase {
       globalScene.ui.playError();
       return false;
     }
+    if (this.rerollInProgress || this.rewardCompleted || globalScene.phaseManager.getCurrentPhase() !== this) {
+      return false;
+    }
+    this.rerollInProgress = true;
+    const battle = globalScene.currentBattle;
+    console.debug("[REROLL_START]", { wave: battle.waveIndex, count: this.rerollCount + 1 });
     globalScene.reroll = true;
     globalScene.phaseManager.unshiftNew(
       "SelectModifierPhase",
@@ -528,7 +542,12 @@ export class SelectModifierPhase extends BattlePhase {
       this.typeOptions.map(o => o.type?.tier).filter(t => t !== undefined) as ModifierTier[],
     );
     globalScene.ui.clearText();
-    globalScene.ui.setMode(UiMode.MESSAGE).then(() => super.end());
+    globalScene.ui.setMode(UiMode.MESSAGE).then(() => {
+      if (globalScene.currentBattle === battle && globalScene.phaseManager.getCurrentPhase() === this) {
+        console.debug("[REROLL_END]", { wave: battle.waveIndex });
+        super.end();
+      }
+    });
     if (!Overrides.WAIVE_ROLL_FEE_OVERRIDE) {
       globalScene.money -= rerollCost;
       globalScene.updateMoneyText();
@@ -662,17 +681,28 @@ export class SelectModifierPhase extends BattlePhase {
       const callback = this.rewardSelectCallback;
       modifier.onSelectionComplete = (confirmed: boolean) => {
         if (!confirmed) {
-          if (cost === -1) this.pendingRewardOption = undefined;
-          if (callback) this.returnToModifierSelect(callback);
+          if (cost === -1) {
+            this.pendingRewardOption = undefined;
+          }
+          if (callback) {
+            this.returnToModifierSelect(callback);
+          }
           return;
         }
         const itemId = modifier.type?.id;
         if (cost === -1) {
-          if (itemId) questManager.onItemObtained(itemId, 1);
+          if (itemId) {
+            questManager.onItemObtained(itemId, 1);
+          }
           const gainedRp = this.getModifierTierRoguePoints(modifier.type?.tier);
-          if (gainedRp > 0) globalScene.gameData.addRoguePoints(gainedRp);
-          if (pendingOption && callback) this.completeRewardSelection(pendingOption, callback);
-          else this.finishRewardSelection();
+          if (gainedRp > 0) {
+            globalScene.gameData.addRoguePoints(gainedRp);
+          }
+          if (pendingOption && callback) {
+            this.completeRewardSelection(pendingOption, callback);
+          } else {
+            this.finishRewardSelection();
+          }
         } else {
           if (!Overrides.WAIVE_ROLL_FEE_OVERRIDE) {
             globalScene.money -= cost;
@@ -680,7 +710,9 @@ export class SelectModifierPhase extends BattlePhase {
             globalScene.animateMoneyChanged(false);
           }
           globalScene.playSound("se/buy");
-          if (callback) this.returnToModifierSelect(callback);
+          if (callback) {
+            this.returnToModifierSelect(callback);
+          }
         }
       };
       // 기존 addModifier()는 phaseManager에 예약만 하므로 아이템 메뉴가
@@ -688,13 +720,25 @@ export class SelectModifierPhase extends BattlePhase {
       const partyIndex = globalScene.getPlayerParty().findIndex(p => p.id === modifier.pokemonId);
       if (partyIndex < 0) {
         globalScene.ui.playError();
-        if (callback) this.returnToModifierSelect(callback);
+        if (callback) {
+          this.returnToModifierSelect(callback);
+        }
         return;
       }
       if (modifier instanceof ChangeAbilityModifier) {
-        new ChangeAbilityPhase(partyIndex, modifier.changeAbilityType, cost, modifier.onSelectionComplete).showSelectionDirect();
+        new ChangeAbilityPhase(
+          partyIndex,
+          modifier.changeAbilityType,
+          cost,
+          modifier.onSelectionComplete,
+        ).showSelectionDirect();
       } else {
-        new RegisterAbilityPhase(partyIndex, RegisterAbilityType.ABILITY_PATCH, cost, modifier.onSelectionComplete).showSelectionDirect();
+        new RegisterAbilityPhase(
+          partyIndex,
+          RegisterAbilityType.ABILITY_PATCH,
+          cost,
+          modifier.onSelectionComplete,
+        ).showSelectionDirect();
       }
       return;
     }
@@ -721,7 +765,10 @@ export class SelectModifierPhase extends BattlePhase {
       }
     }
 
-    const shouldTrackRunItem = modifier instanceof PokemonHeldItemModifier && !(modifier as any).isPracticeRental;
+    const shouldTrackRunItem =
+      modifier instanceof PokemonHeldItemModifier
+      && !(modifier instanceof BaseStatModifier)
+      && !(modifier as any).isPracticeRental;
 
     if (result && shouldTrackRunItem) {
       const itemId = modifier.type?.id;
@@ -853,7 +900,16 @@ export class SelectModifierPhase extends BattlePhase {
         : isRememberMoveModifier
           ? PartyUiMode.REMEMBER_MOVE_MODIFIER
           : PartyUiMode.MODIFIER;
-    const tmMoveId = isTmModifier ? (modifierType as TmModifierType).moveId : undefined;
+    // All four move-teaching item families must pass their move ID to PartyUiHandler.
+    // Otherwise TR/Z items show the compatibility for MoveId.NONE instead of their own move.
+    const isTeachMoveModifier =
+      isTmModifier || isTrModifier || isZGenericCrystalMoveModifier || isZExclusiveCrystalMoveModifier;
+    const tmMoveId = isTeachMoveModifier
+      ? (modifierType as PokemonModifierType & { moveId?: number }).moveId
+      : undefined;
+    if (isTeachMoveModifier && tmMoveId == null) {
+      console.warn("[TEACH_MOVE_MISSING_ID]", { typeId: modifierType.id, typeName: modifierType.constructor.name });
+    }
     // 캡슐/패치는 선택을 확정하기 전까지 보상은 유지하지만,
     // 화면 자체는 반드시 닫아야 한다. setModeWithoutClear는 보상 UI를 남긴다.
     const isAbilityItem = modifierType.id === "ABILITY_CAPSULE" || modifierType.id === "ABILITY_PATCH";
@@ -957,6 +1013,9 @@ export class SelectModifierPhase extends BattlePhase {
   }
 
   getRerollCost(lockRarities: boolean): number {
+    if (isTrapShopBanned()) {
+      return -1;
+    }
     let baseValue = 0;
     if (Overrides.WAIVE_ROLL_FEE_OVERRIDE) {
       return baseValue;

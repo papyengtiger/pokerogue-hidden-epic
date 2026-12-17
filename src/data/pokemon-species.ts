@@ -24,8 +24,15 @@ import { SpeciesId } from "#enums/species-id";
 import type { Stat } from "#enums/stat";
 import { loadPokemonVariantAssets } from "#sprites/pokemon-sprite";
 import { hasExpSprite } from "#sprites/sprite-utils";
-import type { Variant, VariantSet } from "#sprites/variant";
-import { populateVariantColorCache, variantColorCache, variantData } from "#sprites/variant";
+import type { Variant } from "#sprites/variant";
+import {
+  getVariantSetForPath,
+  getVisualVariant,
+  needsVariantPalette,
+  populateVariantColorCache,
+  variantColorCache,
+  variantData,
+} from "#sprites/variant";
 import type { Localizable } from "#types/locales";
 import type { LevelMoves } from "#types/pokemon-level-moves";
 import type { StarterMoveset } from "#types/save-data";
@@ -227,9 +234,7 @@ export abstract class PokemonSpeciesForm {
     }
 
     if (fallbackPassive !== undefined) {
-      return Array.isArray(fallbackPassive)
-        ? (fallbackPassive[passiveIndex] ?? fallbackPassive[0])
-        : fallbackPassive;
+      return Array.isArray(fallbackPassive) ? (fallbackPassive[passiveIndex] ?? fallbackPassive[0]) : fallbackPassive;
     }
 
     console.warn("No passive ability found for %s, using run away", this.speciesId);
@@ -335,11 +340,21 @@ export abstract class PokemonSpeciesForm {
   getSpriteId(female: boolean, formIndex?: number, shiny?: boolean, variant = 0, back = false): string {
     const baseSpriteKey = this.getBaseSpriteKey(female, formIndex);
 
-    let config = variantData;
-    `${back ? "back__" : ""}${baseSpriteKey}`.split("__").map(p => (config ? (config = config[p]) : null));
-    const variantSet = config as VariantSet;
-
-    return `${back ? "back__" : ""}${shiny && (!variantSet || (!variant && !variantSet[variant || 0])) ? "shiny__" : ""}${baseSpriteKey}${shiny && variantSet && variantSet[variant] === 2 ? `_${variant + 1}` : ""}`;
+    const spritePath = `${back ? "back__" : ""}${baseSpriteKey}`;
+    if (!shiny) {
+      return spritePath;
+    }
+    const set = getVariantSetForPath(spritePath);
+    const visual = getVisualVariant(set, variant);
+    const appearance = set?.[visual];
+    if (appearance === 2) {
+      return `${spritePath}_${visual + 1}`;
+    }
+    if (appearance === 1) {
+      return spritePath;
+    }
+    // Missing special skin: use the native standard shiny texture, not the normal texture.
+    return `${back ? "back__" : ""}shiny__${baseSpriteKey}`;
   }
 
   getSpriteKey(female: boolean, formIndex?: number, shiny?: boolean, variant?: number, back?: boolean): string {
@@ -367,9 +382,9 @@ export abstract class PokemonSpeciesForm {
   }
 
   getIconAtlasKey(formIndex?: number, shiny?: boolean, variant?: number): string {
-    const variantDataIndex = this.getVariantDataIndex(formIndex);
-    const isVariant =
-      shiny && variantData[variantDataIndex] && variant !== undefined && variantData[variantDataIndex][variant];
+    const set = getVariantSetForPath(String(this.getVariantDataIndex(formIndex ?? this.formIndex)));
+    const appearance = set?.[getVisualVariant(set, variant)];
+    const isVariant = shiny && (appearance === 1 || appearance === 2);
     return `pokemon_icons_${this.generation}${isVariant ? "v" : ""}`;
   }
 
@@ -378,12 +393,12 @@ export abstract class PokemonSpeciesForm {
       formIndex = this.formIndex;
     }
 
-    const variantDataIndex = this.getVariantDataIndex(formIndex);
+    const set = getVariantSetForPath(String(this.getVariantDataIndex(formIndex)));
+    const visual = getVisualVariant(set, variant);
+    const appearance = set?.[visual];
 
     let ret = this.speciesId.toString();
-
-    const isVariant =
-      shiny && variantData[variantDataIndex] && variant !== undefined && variantData[variantDataIndex][variant];
+    const isVariant = shiny && (appearance === 1 || appearance === 2);
 
     if (shiny && !isVariant) {
       ret += "s";
@@ -432,20 +447,17 @@ export abstract class PokemonSpeciesForm {
     }
 
     if (isVariant) {
-      ret += `_${variant + 1}`;
+      ret += `_${visual + 1}`;
     }
 
     return ret;
   }
 
   getCryKey(formIndex?: number): string {
-  // 실버디와 아르세우스는 타입별 폼의 울음소리를 구분하지 않음
-  if (
-    this.speciesId === SpeciesId.SILVALLY ||
-    this.speciesId === SpeciesId.ARCEUS
-  ) {
-    return `cry/${this.speciesId}`;
-  }
+    // 실버디와 아르세우스는 타입별 폼의 울음소리를 구분하지 않음
+    if (this.speciesId === SpeciesId.SILVALLY || this.speciesId === SpeciesId.ARCEUS) {
+      return `cry/${this.speciesId}`;
+    }
     let speciesId = this.speciesId;
     if (this.speciesId > 2000) {
       switch (this.speciesId) {
@@ -559,27 +571,12 @@ export abstract class PokemonSpeciesForm {
     back = false,
     formIndex?: number,
   ): Promise<void> {
-    let baseSpriteKey = this.getBaseSpriteKey(female, formIndex);
-    if (back) {
-      baseSpriteKey = "back__" + baseSpriteKey;
-    }
-
-    if (variantColorCache.hasOwnProperty(baseSpriteKey)) {
-      // Variant colors have already been loaded
+    const path = `${back ? "back/" : ""}${this.getBaseSpriteKey(female, formIndex).replace(/__/g, "/")}`;
+    const actualPath = spriteKey.replace(/^pkmn__/, "").replace(/__/g, "/");
+    if (actualPath !== path || !needsVariantPalette(path, variant) || variantColorCache.hasOwnProperty(spriteKey)) {
       return;
     }
-
-    const variantInfo = variantData[this.getVariantDataIndex(formIndex)];
-    // Do nothing if there is no variant information or the variant does not have color replacements
-    if (!variantInfo || variantInfo[variant] !== 1) {
-      return;
-    }
-
-    await populateVariantColorCache(
-      "pkmn__" + baseSpriteKey,
-      globalScene.experimentalSprites && hasExpSprite(spriteKey),
-      baseSpriteKey.replace("__", "/"),
-    );
+    await populateVariantColorCache(spriteKey, globalScene.experimentalSprites && hasExpSprite(spriteKey), path);
   }
 
   async loadAssets(
@@ -594,7 +591,7 @@ export abstract class PokemonSpeciesForm {
     const spriteKey = this.getSpriteKey(female, formIndex, shiny, variant, back);
     globalScene.loadPokemonAtlas(spriteKey, this.getSpriteAtlasPath(female, formIndex, shiny, variant, back));
     globalScene.load.audio(this.getCryKey(formIndex), `audio/${this.getCryKey(formIndex)}.m4a`);
-    if (variant != null) {
+    if (shiny && variant != null) {
       await this.loadVariantColors(spriteKey, female, variant, back, formIndex);
     }
     return new Promise<void>(resolve => {
@@ -622,8 +619,10 @@ export abstract class PokemonSpeciesForm {
         const spritePath = this.getSpriteAtlasPath(female, formIndex, shiny, variant, back)
           .replace("variant/", "")
           .replace(/_[1-3]$/, "");
-        if (variant != null) {
+        if (shiny && variant != null) {
           loadPokemonVariantAssets(spriteKey, spritePath, variant).then(() => resolve());
+        } else {
+          resolve();
         }
       });
       if (startLoad) {
@@ -1125,7 +1124,15 @@ export class PokemonSpecies extends PokemonSpeciesForm implements Localizable {
     };
   }
 
-  hasVariants() {
+  /** All species can roll rare/epic shinies, including species without dedicated skins.
+   * Kept as the gameplay eligibility API for same-species egg pity and other callers.
+   */
+  hasVariants(): boolean {
+    return true;
+  }
+
+  /** Legacy physical skin metadata check, only for visual/asset callers. */
+  hasVariantSprites(): boolean {
     let variantDataIndex: string | number = this.speciesId;
     if (this.forms.length > 0) {
       const formKey = this.forms[this.formIndex]?.formKey;
@@ -1148,7 +1155,7 @@ export class PokemonSpecies extends PokemonSpeciesForm implements Localizable {
 
   /**
    * Generates a {@linkcode BigInt} corresponding to the maximum unlocks possible for this species,
-   * taking into account if the species has a male/female gender, and which variants are implemented.
+   * taking into account if the species has a male/female gender, and all three obtainable shiny rarity tiers.
    * @returns The maximum unlocks for the species as a `BigInt`; can be compared with {@linkcode DexEntry.caughtAttr}.
    */
   getFullUnlocksData(): bigint {
@@ -1164,10 +1171,8 @@ export class PokemonSpecies extends PokemonSpeciesForm implements Localizable {
       }
     }
     caughtAttr += DexAttr.DEFAULT_VARIANT;
-    if (this.hasVariants()) {
-      caughtAttr += DexAttr.VARIANT_2;
-      caughtAttr += DexAttr.VARIANT_3;
-    }
+    caughtAttr += DexAttr.VARIANT_2;
+    caughtAttr += DexAttr.VARIANT_3;
 
     // Summing successive bigints for each obtainable form
     caughtAttr +=

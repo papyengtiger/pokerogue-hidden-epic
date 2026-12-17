@@ -1,10 +1,13 @@
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
 import { pokemonEvolutions } from "#balance/pokemon-evolutions";
+import { maxmovesSpecies } from "#balance/trs";
+import { zmovesSpecies } from "#balance/zmoves";
 import { getBerryName } from "#data/berry";
 import { allMoves } from "#data/data-lists";
 import { SpeciesFormChangeItemTrigger } from "#data/form-change-triggers";
 import { Gender, getGenderColor, getGenderSymbol } from "#data/gender";
+import { isTrapPokemonSealed } from "#data/trap/trap-seal-state";
 import { Button } from "#enums/buttons";
 import { ChallengeType } from "#enums/challenge-type";
 import { Challenges } from "#enums/challenges";
@@ -12,6 +15,7 @@ import { Command } from "#enums/command";
 import { FormChangeItem } from "#enums/form-change-item";
 import { MoveId } from "#enums/move-id";
 import { MoveResult } from "#enums/move-result";
+import { PokemonType } from "#enums/pokemon-type";
 import { SpeciesId } from "#enums/species-id";
 import { StatusEffect } from "#enums/status-effect";
 import { TextStyle } from "#enums/text-style";
@@ -265,6 +269,9 @@ export class PartyUiHandler extends MessageUiHandler {
    * @returns
    */
   private FilterChallengeLegal = (pokemon: PlayerPokemon) => {
+    if (isTrapPokemonSealed(pokemon)) {
+      return "이 포켓몬은 함정으로 봉인되어 있다!";
+    }
     const challengeAllowed = new BooleanHolder(true);
     applyChallenges(ChallengeType.POKEMON_IN_BATTLE, pokemon, challengeAllowed);
     if (!challengeAllowed.value) {
@@ -2103,6 +2110,37 @@ export class PartyUiHandler extends MessageUiHandler {
     this.updateOptionsWindow();
   }
 
+  /** Display-only metadata: preserve getLearnableLevelMoves() and its option indices. */
+  private getRememberMovePrefixes(pokemon: PlayerPokemon): Map<MoveId, { frame?: string; label: string }> {
+    const sources = new Map<MoveId, { frame?: string; label: string }>();
+    // Match getLearnableLevelMoves(): egg/level moves take precedence over used teaching items.
+    if (pokemon.metBiome === -1 && !globalScene.gameMode.isFreshStartChallenge() && !globalScene.gameMode.isDaily) {
+      for (const moveId of pokemon.getUnlockedEggMoves()) {
+        sources.set(moveId, { frame: "common_egg", label: "알" });
+      }
+    }
+    for (const [level, moveId] of pokemon.getLevelMoves(1, true, false, true)) {
+      if (!sources.has(moveId)) {
+        sources.set(moveId, { label: level > 0 ? String(level) : level === 0 ? "진화" : "기억" });
+      }
+    }
+    const addItemMoves = (moves: MoveId[] | undefined, source: "TM" | "TR" | "Z") => {
+      for (const moveId of moves ?? []) {
+        if (!sources.has(moveId)) {
+          const type = PokemonType[allMoves[moveId]?.type ?? PokemonType.NORMAL]?.toLowerCase() ?? "normal";
+          sources.set(moveId, {
+            frame: source === "Z" ? `${type}_z` : `${source.toLowerCase()}_${type}`,
+            label: source,
+          });
+        }
+      }
+    };
+    addItemMoves(pokemon.usedTMs, "TM");
+    addItemMoves(pokemon.usedTRs, "TR");
+    addItemMoves(pokemon.usedZMoves, "Z");
+    return sources;
+  }
+
   private updateOptionsWindow(): void {
     const pokemon = this.getCurrentParty()[this.cursor];
 
@@ -2121,7 +2159,13 @@ export class PartyUiHandler extends MessageUiHandler {
     this.optionsContainer.add(this.optionsBg);
 
     let widestOptionWidth = 0;
+    let widestPrefixWidth = 0;
     const optionTexts: BBCodeText[] = [];
+    // Local to this rebuild: removeAll(true) also destroys every prefix when scrolling/closing.
+    const optionPrefixes: (Phaser.GameObjects.Sprite | Phaser.GameObjects.Text | null)[] = [];
+    const rememberMode = this.partyUiMode === PartyUiMode.REMEMBER_MOVE_MODIFIER;
+    const rememberMoves = rememberMode ? pokemon.getLearnableLevelMoves() : [];
+    const rememberPrefixes = rememberMode ? this.getRememberMovePrefixes(pokemon) : undefined;
 
     // TODO: Refactor this iteration to not be fucking bizarre
     for (let o = 0; o < this.options.length; o++) {
@@ -2132,6 +2176,7 @@ export class PartyUiHandler extends MessageUiHandler {
 
       let altText = false;
       let optionName: string;
+      let prefixInfo: { frame?: string; label: string } | undefined;
       if (option === PartyOption.SCROLL_UP) {
         optionName = "↑";
       } else if (option === PartyOption.SCROLL_DOWN) {
@@ -2181,9 +2226,9 @@ export class PartyUiHandler extends MessageUiHandler {
           }
         }
       } else if (this.partyUiMode === PartyUiMode.REMEMBER_MOVE_MODIFIER) {
-        const learnableLevelMoves = pokemon.getLearnableLevelMoves();
-        const move = learnableLevelMoves[option];
+        const move = rememberMoves[option];
         optionName = allMoves[move].name;
+        prefixInfo = rememberPrefixes?.get(move);
         altText = !pokemon
           .getSpeciesForm()
           .getLevelMoves()
@@ -2241,14 +2286,34 @@ export class PartyUiHandler extends MessageUiHandler {
 
       optionTexts.push(optionText);
 
+      let prefix: Phaser.GameObjects.Sprite | Phaser.GameObjects.Text | null = null;
+      if (prefixInfo) {
+        const itemsTexture = globalScene.textures.get("items");
+        if (prefixInfo.frame && itemsTexture.has(prefixInfo.frame)) {
+          prefix = globalScene.add.sprite(0, yCoord - 8, "items", prefixInfo.frame).setOrigin(0.5, 0.5);
+          // Keep every icon within the 16px-high menu row, preserving aspect ratio.
+          prefix.setScale(13 / Math.max(1, prefix.width, prefix.height));
+        } else {
+          // Older atlases may not contain every custom item. Never render a missing texture.
+          prefix = addTextObject(0, yCoord - 8, prefixInfo.label, TextStyle.WINDOW).setOrigin(0.5, 0.5);
+        }
+        prefix.setName("remember-move-source");
+        widestPrefixWidth = Math.max(widestPrefixWidth, prefix.displayWidth);
+        this.optionsContainer.add(prefix);
+      }
+      optionPrefixes.push(prefix);
       widestOptionWidth = Math.max(optionText.displayWidth, widestOptionWidth);
-
       this.optionsContainer.add(optionText);
     }
 
-    this.optionsBg.width = Math.max(widestOptionWidth + 24, 94);
-    for (const optionText of optionTexts) {
-      optionText.x = 15 - this.optionsBg.width;
+    const prefixColumn = widestPrefixWidth > 0 ? Math.max(13, widestPrefixWidth) + 5 : 0;
+    this.optionsBg.width = Math.max(widestOptionWidth + prefixColumn + 24, 94);
+    for (let i = 0; i < optionTexts.length; i++) {
+      optionTexts[i].x = 15 + prefixColumn - this.optionsBg.width;
+      const prefix = optionPrefixes[i];
+      if (prefix) {
+        prefix.x = 15 + (prefixColumn - 5) / 2 - this.optionsBg.width;
+      }
     }
   }
 
@@ -2722,10 +2787,21 @@ class PartySlot extends Phaser.GameObjects.Container {
 
       if (this.pokemon.getMoveset().filter(m => m.moveId === tmMoveId).length > 0) {
         slotTmText = i18next.t("partyUiHandler:learned");
-      } else if (this.pokemon.compatibleTms.indexOf(tmMoveId) === -1) {
-        slotTmText = i18next.t("partyUiHandler:notAble");
       } else {
-        slotTmText = i18next.t("partyUiHandler:able");
+        // Z/Max moves use their own compatibility maps, not compatibleTms.
+        const specialSpecies = zmovesSpecies[tmMoveId] ?? maxmovesSpecies[tmMoveId];
+        const speciesId = this.pokemon.species.speciesId;
+        const formKey = this.pokemon.species.forms?.[this.pokemon.formIndex]?.formKey;
+        const compatible = specialSpecies
+          ? specialSpecies.some(entry =>
+              Array.isArray(entry)
+                ? Number(entry[0]) === speciesId
+                  && (entry.length === 1 || entry.slice(1).some(form => String(form) === formKey))
+                : Number(entry) === speciesId,
+            )
+          : this.pokemon.compatibleTms.includes(tmMoveId);
+
+        slotTmText = i18next.t(compatible ? "partyUiHandler:able" : "partyUiHandler:notAble");
       }
 
       this.slotDescriptionLabel.setText(slotTmText);

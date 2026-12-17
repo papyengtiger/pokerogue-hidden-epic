@@ -94,7 +94,11 @@ export function LocaleNamespace(): VitePlugin {
     transform: {
       handler(code, id) {
         if (id.endsWith("i18n.ts")) {
-          return code.replace("const nsEn = [];", `const nsEn = ${JSON.stringify(namespaces)};`);
+          // Support both the TypeScript declaration and its transpiled form.
+          return code.replace(
+            /^(\s*)const\s+nsEn\s*(?::\s*string\s*\[\s*\]\s*)?=\s*\[\s*\]\s*;/m,
+            (_match, indent: string) => `${indent}const nsEn = ${JSON.stringify(namespaces)};`,
+          );
         }
         return code;
       },

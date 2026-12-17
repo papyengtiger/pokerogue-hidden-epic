@@ -2,7 +2,7 @@ import { globalScene } from "#app/global-scene";
 import { Button } from "#enums/buttons";
 import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
-import { addBBCodeTextObject, getTextColor, getTextStyleOptions } from "#ui/text";
+import { addBBCodeTextObject, addTextObject, getTextColor, getTextStyleOptions } from "#ui/text";
 import { UiHandler } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { fixedInt, rgbHexToRgba } from "#utils/common";
@@ -19,12 +19,21 @@ export interface OptionSelectConfig {
   supportHover?: boolean;
   /** Enables a visible scrollbar and mouse-wheel navigation for long option lists. */
   showScrollbar?: boolean;
+  /** Opt-in: keep the window inside the horizontal canvas bounds. */
+  fitToScreen?: boolean;
+  /** Opt-in: show the selected option in a fixed panel left of the list. */
+  fixedDetails?: boolean;
+  /** Optional list width fraction for fixed-detail menus. */
+  fixedDetailsListFraction?: number;
 }
 
 export interface OptionSelectItem {
   label: string;
+  /** Optional HP bar (0..1), drawn only in fit-to-screen menus. */
+  hpRatio?: number;
   handler: () => boolean;
   onHover?: () => void;
+  detail?: { title: string; description: string; lines?: { text: string; color: string }[] };
   skip?: boolean;
   keepOpen?: boolean;
   overrideSound?: boolean;
@@ -46,6 +55,14 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
   protected optionSelectBg: Phaser.GameObjects.NineSlice;
   protected optionSelectText: BBCodeText;
   protected optionSelectIcons: Phaser.GameObjects.Sprite[];
+  private optionHpBars: Phaser.GameObjects.Rectangle[] = [];
+  private fixedDetailPanel: Phaser.GameObjects.Container | null = null;
+  private fixedDetailTitle: Phaser.GameObjects.Text | null = null;
+  private fixedDetailBody: Phaser.GameObjects.Text | null = null;
+  private fixedDetailColoredRows: Phaser.GameObjects.Text[] = [];
+  private fixedDetailWidth = 0;
+  private fixedDetailHeight = 0;
+  private fixedDetailRows: Phaser.GameObjects.Zone[] = [];
 
   protected config: OptionSelectConfig | null;
 
@@ -65,8 +82,12 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
     _deltaX: number,
     deltaY: number,
   ): void => {
-    if (!this.config?.showScrollbar || !this.optionSelectContainer?.visible || this.blockInput) return;
-    if (globalScene.ui.getMode() !== this.mode || deltaY === 0) return;
+    if (!this.config?.showScrollbar || !this.optionSelectContainer?.visible || this.blockInput) {
+      return;
+    }
+    if (globalScene.ui.getMode() !== this.mode || deltaY === 0) {
+      return;
+    }
     const next = this.fullCursor + (deltaY > 0 ? 1 : -1);
     const max = this.unskippedIndices.length - 1;
     if (next >= 0 && next <= max) {
@@ -140,6 +161,7 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
       this.optionSelectIcons.splice(0, this.optionSelectIcons.length);
     }
 
+    this.clearOptionHpBars();
     const optionsWithScroll =
       this.config?.options && this.config?.options.length > this.config?.maxOptions!
         ? this.getOptionsWithScroll()
@@ -153,7 +175,7 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
       0,
       optionsForWidth
         .map(o =>
-          (o.item || o.iconTexture)
+          o.item || o.iconTexture
             ? `[shadow=${getTextColor(o.style ?? this.defaultTextStyle, true)}][color=${this.getOptionTextColor(o)}]    ${o.label}[/color][/shadow]`
             : `[shadow=${getTextColor(o.style ?? this.defaultTextStyle, true)}][color=${this.getOptionTextColor(o)}]${o.label}[/color][/shadow]`,
         )
@@ -168,7 +190,18 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
       globalScene.scaledCanvas.width - 1 - (this.config?.xOffset || 0),
       -48 + (this.config?.yOffset || 0),
     );
-    this.optionSelectBg.width = Math.max(this.optionSelectText.displayWidth + 24, this.getWindowWidth());
+    const hasHpBars = !!this.config?.fitToScreen && options.some(o => o.hpRatio !== undefined);
+    const hpBarSpace = hasHpBars ? 48 : 0;
+    const naturalTextWidth = this.optionSelectText.displayWidth;
+    const naturalTextScaleX = this.optionSelectText.scaleX;
+    const preferredWidth = Math.max(naturalTextWidth + 24 + hpBarSpace, this.getWindowWidth());
+    // Preserve the existing layout for all other menus. The window is right-anchored.
+    const maxWidth = Math.max(1, this.optionSelectContainer.x - 4);
+    this.optionSelectBg.width = this.config?.fixedDetails
+      ? Math.min(maxWidth, Math.floor(globalScene.scaledCanvas.width * (this.config.fixedDetailsListFraction ?? 0.42)))
+      : this.config?.fitToScreen
+        ? Math.min(preferredWidth, maxWidth)
+        : preferredWidth;
     this.optionSelectBg.height = this.getWindowHeight();
     this.updateOptionScrollbar();
     this.optionSelectTextContainer.setPosition(
@@ -179,12 +212,21 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
     // Now that the container and background widths are established, we can set up the proper text restricted to visible options
     this.textContent = optionsWithScroll
       .map(o =>
-        (o.item || o.iconTexture)
+        o.item || o.iconTexture
           ? `[shadow=${getTextColor(o.style ?? this.defaultTextStyle, true)}][color=${this.getOptionTextColor(o)}]    ${o.label}[/color][/shadow]`
           : `[shadow=${getTextColor(o.style ?? this.defaultTextStyle, true)}][color=${this.getOptionTextColor(o)}]${o.label}[/color][/shadow]`,
       )
       .join("\n");
     this.optionSelectText.setText(this.textContent);
+    if (this.config?.fitToScreen || this.config?.fixedDetails) {
+      const textBudget = Math.max(1, this.optionSelectBg.width - 24 - hpBarSpace);
+      // Only compress horizontally if necessary, preserving vertical row/cursor alignment.
+      const fit = Math.min(1, textBudget / Math.max(1, naturalTextWidth));
+      this.optionSelectText.setScale(naturalTextScaleX * fit, this.optionSelectText.scaleY);
+    }
+    if (hasHpBars) {
+      this.drawOptionHpBars(optionsWithScroll);
+    }
 
     // Icons use the visible rows, not the full list indices, so scrolling
     // keeps each badge aligned with its title.
@@ -229,6 +271,163 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
     });
   }
 
+  /** The panel is anchored to the menu, not the mouse. Its bounds never depend on the description. */
+  private createFixedDetailPanel(): void {
+    this.destroyFixedDetailPanel();
+    if (!this.config?.fixedDetails) {
+      return;
+    }
+    const left = 4;
+    const gap = 4;
+    const width = Math.floor(this.optionSelectContainer.x - this.optionSelectBg.width - gap - left);
+    const height = Math.floor(globalScene.scaledCanvas.height + this.optionSelectContainer.y - 4);
+    if (width < 32 || height < 32) {
+      return;
+    }
+    this.fixedDetailWidth = width;
+    this.fixedDetailHeight = height;
+    const panel = globalScene.add.container(left - this.optionSelectContainer.x, -height);
+    panel.setName("option-select-fixed-details");
+    panel.add(addWindow(0, 0, width, height).setOrigin(0, 0));
+    this.fixedDetailTitle = addTextObject(7, 6, "", TextStyle.WINDOW).setOrigin(0, 0).setColor("#ffce80");
+    this.fixedDetailBody = addTextObject(7, 23, "", TextStyle.WINDOW).setOrigin(0, 0);
+    panel.add([this.fixedDetailTitle, this.fixedDetailBody]);
+    this.optionSelectContainer.add(panel);
+    this.fixedDetailPanel = panel;
+    this.updateFixedDetailPanel();
+
+    // Strategy lists have no scrolling. Stable hit zones let the mouse or touch
+    // select a row without moving the panel or confirming a strategy on hover.
+    if (this.config.maxOptions && this.config.options.length > this.config.maxOptions) {
+      return;
+    }
+    const rowHeight = 114 * this.scale - 3;
+    const rowX = -this.optionSelectBg.width + 6;
+    const rowY = -this.optionSelectBg.height + 2 + 42 * this.scale;
+    this.unskippedIndices.forEach((optionIndex, index) => {
+      const zone = globalScene.add
+        .zone(rowX, rowY + optionIndex * rowHeight, this.optionSelectBg.width - 12, rowHeight)
+        .setOrigin(0, 0)
+        .setInteractive();
+      const select = () => {
+        if (
+          !this.config?.fixedDetails
+          || !this.optionSelectContainer.visible
+          || this.blockInput
+          || globalScene.ui.getMode() !== this.mode
+          || this.fullCursor === index
+        ) {
+          return;
+        }
+        this.setCursor(index);
+        globalScene.ui.playSelect();
+      };
+      zone.on("pointerover", select);
+      zone.on("pointerdown", select);
+      this.optionSelectContainer.add(zone);
+      this.fixedDetailRows.push(zone);
+    });
+  }
+
+  /** Wrap at the real text scale; reduce the font only when the full text needs more room. */
+  private updateFixedDetailPanel(): void {
+    const title = this.fixedDetailTitle;
+    const body = this.fixedDetailBody;
+    if (!title || !body || !this.config?.fixedDetails) {
+      return;
+    }
+    const detail = this.config.options[this.unskippedIndices[this.fullCursor]]?.detail;
+    const width = this.fixedDetailWidth - 14;
+    const height = this.fixedDetailHeight - 30;
+    title.setText(detail?.title ?? "").setScale(this.scale);
+    title.setScale(Math.min(this.scale, width / Math.max(1, title.width), 15 / Math.max(1, title.height)));
+    // Keep the translated slot summary and every effect; do not truncate long descriptions.
+    for (const row of this.fixedDetailColoredRows) {
+      row.destroy();
+    }
+    this.fixedDetailColoredRows = [];
+    body.setText(detail?.description ?? "");
+    if (detail?.lines?.length) {
+      const rows = [
+        body,
+        ...detail.lines.map(line => {
+          const row = addTextObject(7, 23, line.text, TextStyle.WINDOW).setOrigin(0, 0).setColor(line.color);
+          this.fixedDetailPanel!.add(row);
+          this.fixedDetailColoredRows.push(row);
+          return row;
+        }),
+      ];
+      let scale = this.scale * 0.68;
+      for (let attempt = 0; attempt < 30; attempt++) {
+        let y = 23;
+        for (const row of rows) {
+          row.setScale(scale).setWordWrapWidth(Math.max(1, Math.floor(width / scale)), true);
+          row.y = y;
+          y += row.displayHeight + 1;
+        }
+        if (y <= this.fixedDetailHeight - 4 && rows.every(row => row.displayWidth <= width)) {
+          break;
+        }
+        scale *= 0.9;
+      }
+      return;
+    }
+    body.y = 23;
+    let scale = this.scale * 0.68;
+    for (let attempt = 0; attempt < 24; attempt++) {
+      body.setScale(scale);
+      body.setWordWrapWidth(Math.max(1, Math.floor(width / scale)), true);
+      if (body.displayHeight <= height && body.displayWidth <= width) {
+        break;
+      }
+      scale *= 0.92;
+    }
+    // Account for unusually long localized strings and rounding at the wrap boundary.
+    body.setScale(Math.min(body.scaleX, width / Math.max(1, body.width), height / Math.max(1, body.height)));
+  }
+
+  private destroyFixedDetailPanel(): void {
+    for (const zone of this.fixedDetailRows) {
+      zone.destroy();
+    }
+    this.fixedDetailRows = [];
+    this.fixedDetailColoredRows = [];
+    this.fixedDetailPanel?.destroy();
+    this.fixedDetailPanel = null;
+    this.fixedDetailTitle = null;
+    this.fixedDetailBody = null;
+  }
+
+  private clearOptionHpBars(): void {
+    for (const bar of this.optionHpBars) {
+      bar.destroy();
+    }
+    this.optionHpBars = [];
+  }
+
+  private drawOptionHpBars(options: OptionSelectItem[]): void {
+    const width = 34;
+    const height = 4;
+    // Right-align all bars with a gap for the optional scrollbar.
+    const x = this.optionSelectBg.width - (12 + 24 * this.scale) - 12 - width;
+    options.forEach((option, row) => {
+      if (option.hpRatio === undefined || !Number.isFinite(option.hpRatio)) {
+        return;
+      }
+      const ratio = Math.max(0, Math.min(1, option.hpRatio));
+      const y = 7 + row * (114 * this.scale - 3);
+      const background = globalScene.add.rectangle(x, y, width, height, 0x17151c).setOrigin(0, 0.5);
+      this.optionSelectTextContainer.add(background);
+      this.optionHpBars.push(background);
+      if (ratio > 0) {
+        const color = ratio > 0.5 ? 0x55cc77 : ratio > 0.2 ? 0xe5bd45 : 0xe55c5c;
+        const fill = globalScene.add.rectangle(x, y, Math.max(1, width * ratio), height, color).setOrigin(0, 0.5);
+        this.optionSelectTextContainer.add(fill);
+        this.optionHpBars.push(fill);
+      }
+    });
+  }
+
   /** Draw only for explicitly opted-in menus; other option windows are unchanged. */
   private updateOptionScrollbar(): void {
     const count = this.config?.options.length ?? 0;
@@ -254,8 +453,11 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
     const maxScroll = Math.max(1, count - pageSize + 1);
     const progress = Math.max(0, Math.min(1, this.scrollCursor / maxScroll));
     this.scrollbarTrack.setPosition(x, y).setSize(3, height).setDisplaySize(3, height).setVisible(true);
-    this.scrollbarThumb.setPosition(x, y + (height - thumbHeight) * progress)
-      .setSize(3, thumbHeight).setDisplaySize(3, thumbHeight).setVisible(true);
+    this.scrollbarThumb
+      .setPosition(x, y + (height - thumbHeight) * progress)
+      .setSize(3, thumbHeight)
+      .setDisplaySize(3, thumbHeight)
+      .setVisible(true);
   }
 
   show(args: any[]): boolean {
@@ -274,6 +476,10 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
     this.scrollCursor = 0;
     this.fullCursor = 0;
     this.setCursor(0);
+    if (this.config.fixedDetails) {
+      globalScene.ui.hideTooltip();
+    }
+    this.createFixedDetailPanel();
     if (this.config.showScrollbar) {
       globalScene.input.off("wheel", this.onOptionWheel);
       globalScene.input.on("wheel", this.onOptionWheel);
@@ -490,11 +696,14 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
       102 * this.scale + this.cursor * (114 * this.scale - 3),
     );
 
+    this.updateFixedDetailPanel();
     return changed;
   }
 
   clear() {
+    this.destroyFixedDetailPanel();
     globalScene.input.off("wheel", this.onOptionWheel);
+    this.clearOptionHpBars();
     super.clear();
     this.config = null;
     this.optionSelectContainer.setVisible(false);

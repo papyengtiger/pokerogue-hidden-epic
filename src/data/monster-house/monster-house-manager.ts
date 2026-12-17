@@ -1,8 +1,9 @@
 import { globalScene } from "#app/global-scene";
-import { isGMaxMove, isMaxMove } from "#balance/trs";
-import { isExclusiveZCrystal, zmovesSpecies } from "#balance/zmoves";
+import { isGenesisStoryWave } from "#data/genesis/genesis-battles";
+import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
 import { getMarkTier } from "#data/mark";
 import { pokemonFormChanges, type SpeciesFormChange } from "#data/pokemon-forms";
+import { isTheOtherLeagueWave } from "#data/theother/theother-league-waves";
 import { BiomeId } from "#enums/biome-id";
 import { GameModes } from "#enums/game-modes";
 import { MarkId } from "#enums/mark-id";
@@ -37,9 +38,15 @@ export interface MonsterHouseSaveData {
   totalEnemies: number;
   defeatedEnemies: number;
   capturedEnemies: number;
+  /** Members that fled after the boss was caught; not captures or defeats. */
+  dispersedEnemies?: number;
+  /** Optional for older sessions. Defeated, captured and dispersed member IDs. */
+  processedEnemyIds?: number[];
 
   bossIndex: number | null;
   bossReleased: boolean;
+  /** True only after an actual successful capture of the leader. */
+  bossCaptured?: boolean;
 
   bossPokemonId: number | null;
 
@@ -60,8 +67,8 @@ export class MonsterHouseManager {
   private active = false;
   private waveIndex: number | null = null;
 
-  private baseSpawnChance = 10;
-  private readonly maxSpawnChance = 25;
+  private baseSpawnChance = 1;
+  private readonly maxSpawnChance = 5;
   private readonly spawnChanceIncrease = 1;
 
   private currentSpawnChance = this.baseSpawnChance;
@@ -70,6 +77,8 @@ export class MonsterHouseManager {
   private totalEnemies = 0;
   private defeatedEnemies = 0;
   private capturedEnemies = 0;
+  private dispersedEnemies = 0;
+  private processedEnemyIds = new Set<number>();
 
   private showcaseLeftIndex: number | null = null;
   private showcaseCenterIndex: number | null = null;
@@ -78,8 +87,10 @@ export class MonsterHouseManager {
   // 우두머리
   private bossIndex: number | null = null;
   private bossReleased = false;
+  private bossCaptured = false;
 
   private spreadAttackResolving = false;
+  private fieldRecoveryAttempted = false;
 
   // 몬스터소굴 생성 당시의 전체 멤버.
   // enemyParty의 순서가 SwitchSummonPhase에서 바뀌어도
@@ -101,6 +112,8 @@ export class MonsterHouseManager {
     this.totalEnemies = 0;
     this.defeatedEnemies = 0;
     this.capturedEnemies = 0;
+    this.dispersedEnemies = 0;
+    this.processedEnemyIds.clear();
 
     this.showcaseLeftIndex = null;
     this.showcaseCenterIndex = null;
@@ -108,15 +121,15 @@ export class MonsterHouseManager {
 
     this.bossIndex = null;
     this.bossReleased = false;
+    this.bossCaptured = false;
 
     this.spreadAttackResolving = false;
+    this.fieldRecoveryAttempted = false;
 
     this.members = [];
     this.bossPokemonId = null;
 
     this.rank = MonsterHouseRank.RANK_1;
-
-    this.heldItemsGranted = false;
 
     this.heldItemsGranted = false;
     this.escaped = false;
@@ -131,9 +144,12 @@ export class MonsterHouseManager {
       totalEnemies: this.totalEnemies,
       defeatedEnemies: this.defeatedEnemies,
       capturedEnemies: this.capturedEnemies,
+      dispersedEnemies: this.dispersedEnemies,
+      processedEnemyIds: [...this.processedEnemyIds],
 
       bossIndex: this.bossIndex,
       bossReleased: this.bossReleased,
+      bossCaptured: this.bossCaptured,
 
       bossPokemonId: this.bossPokemonId,
 
@@ -159,8 +175,7 @@ export class MonsterHouseManager {
 
   public restore(data: MonsterHouseSaveData, members: any[]): void {
     // 이전 버전의 저장 데이터도 클래식 180층 이후 구간에서는 소굴을 복구하지 않는다.
-    if (globalScene.gameMode.isClassic && data.waveIndex !== null
-      && data.waveIndex >= 180) {
+    if (globalScene.gameMode.isClassic && data.waveIndex !== null && data.waveIndex >= 180) {
       console.warn("[MONSTER_HOUSE_RESTORE_BLOCKED_CLASSIC_FINAL_WAVES]", { wave: data.waveIndex });
       this.reset();
       this.syncBattleState();
@@ -169,18 +184,49 @@ export class MonsterHouseManager {
 
     this.active = data.active;
     this.waveIndex = data.waveIndex;
+    if (this.active && this.waveIndex !== null) {
+      kecleonShopManager.recordMonsterHouseSpawn(this.waveIndex);
+    }
 
     this.totalEnemies = data.totalEnemies;
     this.defeatedEnemies = data.defeatedEnemies;
     this.capturedEnemies = data.capturedEnemies;
+    this.dispersedEnemies = data.dispersedEnemies ?? 0;
 
     this.bossIndex = data.bossIndex;
-    this.bossReleased = data.bossReleased;
+    this.bossCaptured = data.bossCaptured ?? false;
+    this.bossReleased = data.bossReleased || this.bossCaptured;
 
     this.spreadAttackResolving = false;
+    this.fieldRecoveryAttempted = false;
 
     this.members = [...members];
-    this.bossPokemonId = data.bossPokemonId;
+    this.bossPokemonId =
+      data.bossPokemonId
+      ?? (data.defeatedEnemies === 0 && data.capturedEnemies === 0 && data.bossIndex !== null
+        ? (members[data.bossIndex]?.id ?? null)
+        : null);
+    // Old saves do not identify individual captures/defeats. Preserve the capture
+    // total, and infer processed IDs from the persisted, fainted roster.
+    const dead = this.members.filter(p => p?.isFainted());
+    this.processedEnemyIds = new Set(data.processedEnemyIds ?? dead.map(p => p.id));
+    if (!this.bossReleased && this.bossPokemonId !== null) {
+      const boss = this.members.find(p => this.isBossPokemon(p));
+      if (boss?.isFainted()) {
+        boss.hp = boss.getMaxHp();
+        boss.status = null;
+        if (this.processedEnemyIds.delete(boss.id) && data.processedEnemyIds) {
+          this.defeatedEnemies = Math.max(0, this.defeatedEnemies - 1);
+        }
+        console.warn("[MONSTER_HOUSE_RESTORE_LOCKED_BOSS]", { id: boss.id });
+      }
+    }
+    if (this.members.length === this.totalEnemies) {
+      const processed = this.processedEnemyIds.size;
+      this.dispersedEnemies = Math.min(this.dispersedEnemies, processed);
+      this.capturedEnemies = Math.min(this.capturedEnemies, processed - this.dispersedEnemies);
+      this.defeatedEnemies = processed - this.capturedEnemies - this.dispersedEnemies;
+    }
 
     this.rank = data.rank ?? MonsterHouseRank.RANK_1;
 
@@ -197,11 +243,16 @@ export class MonsterHouseManager {
 
     this.showcaseRightIndex = data.showcaseRightIndex ?? null;
 
+    if (this.canReleaseBoss()) {
+      this.releaseBoss();
+    }
+
     console.log("[MONSTER_HOUSE_RESTORE]", {
       waveIndex: this.waveIndex,
       totalEnemies: this.totalEnemies,
       defeatedEnemies: this.defeatedEnemies,
       capturedEnemies: this.capturedEnemies,
+      dispersedEnemies: this.dispersedEnemies,
       bossReleased: this.bossReleased,
       bossPokemonId: this.bossPokemonId,
       members: this.members.length,
@@ -524,136 +575,6 @@ export class MonsterHouseManager {
     battle.monsterHouse = this.active ? this.getSaveData() : undefined;
   }
 
-  /**
-   * 몬스터소굴에서 광역기의 가상 공격 대상을 선정한다.
-   *
-   * - 적 전체 공격: 생존한 소굴 적의 50%
-   * - 아군까지 휘말리는 전체 공격: 생존한 소굴 적의 75%
-   * - 현재 실제 필드에 나온 적은 반드시 포함
-   * - 우두머리는 해금 전까지 제외
-   * - 일반 단일기는 null을 반환하여 기존 타깃 시스템을 그대로 사용
-   */
-  private getMonsterHouseSpreadTargets(user: Pokemon): Pokemon[] | null {
-    // 몬스터소굴이 아니거나 적이 사용하는 기술이면 기존 처리
-    if (!monsterHouseManager.isActive() || !user.isPlayer()) {
-      return null;
-    }
-
-    let ratio: number | null = null;
-
-    const moveId = this.move.id;
-
-    // Z기술 여부
-    const isZMove = Object.prototype.hasOwnProperty.call(zmovesSpecies, moveId);
-
-    const isExclusiveZMove = isZMove && isExclusiveZCrystal(moveId);
-
-    // 다이맥스 / 거다이맥스 기술 여부
-    const isAnyMaxMove = isMaxMove(moveId);
-
-    const isExclusiveGMaxMove = isAnyMaxMove && isGMaxMove(moveId);
-
-    /*
-     * 소굴 전용 특수 광역 판정
-     *
-     * 전용 Z / 전용 G-Max : 75%
-     * 일반 Z / 일반 Max   : 50%
-     */
-    if (isExclusiveZMove || isExclusiveGMaxMove) {
-      ratio = 0.75;
-    } else if (isZMove || isAnyMaxMove) {
-      ratio = 0.5;
-    } else {
-      // 일반 기술은 기존 moveTarget 판정 사용
-      switch (this.move.moveTarget) {
-        case MoveTarget.ALL_ENEMIES:
-        case MoveTarget.ALL_NEAR_ENEMIES:
-          ratio = 0.5;
-          break;
-
-        case MoveTarget.ALL_OTHERS:
-        case MoveTarget.ALL_NEAR_OTHERS:
-          ratio = 0.75;
-          break;
-
-        default:
-          return null;
-      }
-    }
-
-    const enemyParty = globalScene.getEnemyParty?.() ?? globalScene.currentBattle.enemyParty ?? [];
-
-    const bossIndex = monsterHouseManager.getBossIndex();
-    const bossReleased = monsterHouseManager.isBossReleased();
-
-    // 현재 공격 대상으로 삼을 수 있는 생존 소굴 개체
-    const eligible = enemyParty.filter((pokemon, index) => {
-      if (!pokemon || pokemon.isFainted()) {
-        return false;
-      }
-
-      // 우두머리는 해금되기 전까지 공격 대상에서 제외
-      if (!bossReleased && monsterHouseManager.isBossPokemon(pokemon)) {
-  return false;
-}
-
-      return true;
-    });
-
-    if (eligible.length === 0) {
-      return [];
-    }
-
-    /*
-     * 실제 필드에 나와 있는 적.
-     * 몬스터소굴은 싱글이므로 원칙적으로 1마리.
-     */
-    const activeEnemy = eligible.find(pokemon => pokemon.isActive(true));
-
-    // 비율에 따라 공격할 수 결정
-    const targetCount = Math.max(1, Math.ceil(eligible.length * ratio));
-
-    /*
-     * 현재 필드의 적은 무조건 포함하고,
-     * 나머지 후보만 seeded RNG로 섞는다.
-     */
-    const reserves = eligible.filter(pokemon => pokemon !== activeEnemy);
-
-    // Fisher-Yates shuffle + 전투 seed RNG
-    for (let i = reserves.length - 1; i > 0; i--) {
-      const j = user.randBattleSeedInt(i + 1);
-
-      [reserves[i], reserves[j]] = [reserves[j], reserves[i]];
-    }
-
-    const selected: Pokemon[] = [];
-
-    if (activeEnemy) {
-      selected.push(activeEnemy);
-    }
-
-    const remainingSlots = targetCount - selected.length;
-
-    if (remainingSlots > 0) {
-      selected.push(...reserves.slice(0, remainingSlots));
-    }
-
-    console.log("[MONSTER_HOUSE_SPREAD_TARGETS]", {
-      move: this.move.id,
-      moveTarget: this.move.moveTarget,
-      ratio,
-      eligible: eligible.length,
-      targetCount,
-      selected: selected.map(pokemon => ({
-        id: pokemon.id,
-        name: pokemon.name,
-        active: pokemon.isActive(true),
-      })),
-    });
-
-    return selected;
-  }
-
   public setShowcaseIndices(left: number, center: number, right: number): void {
     this.showcaseLeftIndex = left;
     this.showcaseCenterIndex = center;
@@ -720,6 +641,16 @@ export class MonsterHouseManager {
   }
 
   public checkSpawn(context: MonsterHouseSpawnContext): boolean {
+    if (
+      (globalScene.gameMode.modeId === GameModes.GENESIS && isGenesisStoryWave(context.waveIndex))
+      || (globalScene.gameMode.modeId === GameModes.THEOTHER && isTheOtherLeagueWave(context.waveIndex))
+    ) {
+      if (this.active) {
+        this.reset();
+        this.syncBattleState();
+      }
+      return false;
+    }
     // 강제 등장 요청이 있더라도 클래식 180층 이후에는 소굴을 배치하지 않는다.
     if (globalScene.gameMode.isClassic && context.waveIndex >= 180) {
       if (this.active) {
@@ -753,6 +684,24 @@ export class MonsterHouseManager {
       });
 
       return true;
+    }
+
+    // Remove stale active state before a new floor's eligibility checks.
+    if (this.active) {
+      this.reset();
+      this.syncBattleState();
+    }
+
+    // All modes: even forced spawns cannot replace a 10th-floor encounter.
+    // An already restored, in-progress legacy house is kept by the branch above.
+    if (context.waveIndex % 10 === 0) {
+      console.log("[MONSTER_HOUSE_BLOCKED_TENTH_WAVE]", { wave: context.waveIndex });
+      return false;
+    }
+
+    if (kecleonShopManager.isMonsterHouseSpawnBlocked(context.waveIndex)) {
+      console.log("[MONSTER_HOUSE_SPACING_SKIP]", { wave: context.waveIndex });
+      return false;
     }
 
     const minimumSpawnWave = this.getMinimumSpawnWave();
@@ -792,11 +741,12 @@ export class MonsterHouseManager {
       return false;
     }
 
-    // 등장에 성공했으므로 다음 판정은 다시 기본 10%
+    // 등장에 성공했으므로 다음 판정은 다시 기본 5%
     this.currentSpawnChance = this.baseSpawnChance;
 
     this.active = true;
     this.waveIndex = context.waveIndex;
+    kecleonShopManager.recordMonsterHouseSpawn(context.waveIndex);
 
     this.syncBattleState();
 
@@ -819,13 +769,12 @@ export class MonsterHouseManager {
 
     this.defeatedEnemies = 0;
     this.capturedEnemies = 0;
+    this.dispersedEnemies = 0;
+    this.processedEnemyIds.clear();
 
     this.bossIndex = this.totalEnemies - 1;
     this.bossReleased = false;
-
-    this.bossIndex = this.totalEnemies - 1;
-
-    this.bossReleased = false;
+    this.bossCaptured = false;
 
     this.heldItemsGranted = false;
     this.escaped = false;
@@ -987,6 +936,7 @@ export class MonsterHouseManager {
       rank: this.rank,
       defeatedEnemies: this.defeatedEnemies,
       capturedEnemies: this.capturedEnemies,
+      dispersedEnemies: this.dispersedEnemies,
     });
 
     return true;
@@ -1002,6 +952,7 @@ export class MonsterHouseManager {
       rank: this.rank,
       defeatedEnemies: this.defeatedEnemies,
       capturedEnemies: this.capturedEnemies,
+      dispersedEnemies: this.dispersedEnemies,
       remainingEnemies: this.getRemainingEnemies(),
     });
 
@@ -1009,6 +960,7 @@ export class MonsterHouseManager {
     this.active = false;
     this.spreadAttackResolving = false;
     this.bossReleased = false;
+    this.bossCaptured = false;
 
     this.syncBattleState();
   }
@@ -1049,52 +1001,131 @@ export class MonsterHouseManager {
   }
 
   public getAliveMembers(): any[] {
-    return this.members.filter(pokemon => pokemon && !pokemon.isFainted());
+    return this.members.filter(pokemon => pokemon && !pokemon.isFainted() && !this.isEnemyProcessed(pokemon.id));
   }
 
   public isBossPokemon(pokemon: any): boolean {
     return this.bossPokemonId !== null && pokemon?.id === this.bossPokemonId;
   }
 
-  public registerEnemyDefeated(): void {
-    if (!this.active) {
-      return;
-    }
-
-    this.defeatedEnemies++;
-
-    this.syncBattleState();
-
-    console.log("[MONSTER_HOUSE_ENEMY_DEFEATED]", {
-      defeated: this.defeatedEnemies,
-      captured: this.capturedEnemies,
-      remaining: this.getRemainingEnemies(),
-    });
+  public isMember(pokemon: any): boolean {
+    return this.active && !!pokemon && this.members.includes(pokemon);
   }
 
-  public registerEnemyCaptured(): void {
-    if (!this.active) {
+  public isEnemyProcessed(pokemonId: number): boolean {
+    return this.processedEnemyIds.has(pokemonId);
+  }
+
+  public isLockedBoss(pokemon: any): boolean {
+    return this.isMember(pokemon) && !this.bossReleased && this.isBossPokemon(pokemon);
+  }
+
+  public restoreLockedBossIfFainted(): void {
+    const boss = this.members.find(pokemon => this.isLockedBoss(pokemon));
+    if (!boss?.isFainted() || this.isEnemyProcessed(boss.id)) {
       return;
     }
+    boss.hp = boss.getMaxHp();
+    boss.status = null;
+    console.warn("[MONSTER_HOUSE_LOCKED_BOSS_RECOVERED]", { id: boss.id });
+  }
 
-    this.capturedEnemies++;
+  public requestFieldRecovery(): boolean {
+    if (this.fieldRecoveryAttempted) {
+      return false;
+    }
+    this.fieldRecoveryAttempted = true;
+    return true;
+  }
 
+  public clearFieldRecovery(): void {
+    this.fieldRecoveryAttempted = false;
+  }
+
+  public getUnprocessedFaintedMembers(): any[] {
+    return this.members.filter(
+      pokemon => pokemon?.isFainted() && !this.isEnemyProcessed(pokemon.id) && !this.isLockedBoss(pokemon),
+    );
+  }
+
+  public registerEnemyDefeated(pokemonId: number): boolean {
+    const pokemon = this.members.find(member => member?.id === pokemonId);
+    if (!this.active || !pokemon?.isFainted() || this.isLockedBoss(pokemon) || this.isEnemyProcessed(pokemonId)) {
+      return false;
+    }
+    this.processedEnemyIds.add(pokemonId);
+    this.defeatedEnemies++;
     this.syncBattleState();
-
-    console.log("[MONSTER_HOUSE_ENEMY_CAPTURED]", {
+    console.log("[MONSTER_HOUSE_ENEMY_DEFEATED]", {
+      pokemonId,
       defeated: this.defeatedEnemies,
       captured: this.capturedEnemies,
       remaining: this.getRemainingEnemies(),
     });
+    return true;
+  }
+
+  /** Capture quota is based on the original roster, not the number still alive. */
+  public getCaptureQuota(): number {
+    return Math.max(1, Math.ceil(this.totalEnemies / 6));
+  }
+
+  /** A real boss capture lets the remaining members flee, without capture/KO credit. */
+  public canDisperseRemainingMembers(): boolean {
+    return this.active && !this.escaped && this.bossCaptured && this.getRemainingEnemies() > 0;
+  }
+
+  public registerEnemyDispersed(pokemonId: number): boolean {
+    const pokemon = this.members.find(member => member?.id === pokemonId);
+    if (
+      !this.canDisperseRemainingMembers()
+      || !pokemon
+      || this.isBossPokemon(pokemon)
+      || pokemon.isFainted()
+      || this.isEnemyProcessed(pokemonId)
+    ) {
+      return false;
+    }
+    this.processedEnemyIds.add(pokemonId);
+    this.dispersedEnemies++;
+    this.syncBattleState();
+    return true;
+  }
+
+  public registerEnemyCaptured(pokemonId: number): boolean {
+    const pokemon = this.members.find(member => member?.id === pokemonId);
+    if (!this.active || this.escaped || !pokemon || this.isEnemyProcessed(pokemonId) || this.isLockedBoss(pokemon)) {
+      return false;
+    }
+    if (this.isBossPokemon(pokemon)) {
+      this.bossCaptured = true;
+    }
+    this.processedEnemyIds.add(pokemonId);
+    this.capturedEnemies++;
+    this.syncBattleState();
+    console.log("[MONSTER_HOUSE_ENEMY_CAPTURED]", {
+      pokemonId,
+      defeated: this.defeatedEnemies,
+      captured: this.capturedEnemies,
+      remaining: this.getRemainingEnemies(),
+    });
+    return true;
   }
 
   public canReleaseBoss(): boolean {
-    if (!this.active || this.bossReleased || this.bossIndex === null) {
+    if (!this.active || this.bossReleased || this.bossPokemonId === null) {
       return false;
     }
-
-    // 우두머리 자신만 남았으면 등장 가능
-    return this.getRemainingEnemies() === 1;
+    const boss = this.members.find(pokemon => this.isBossPokemon(pokemon));
+    return (
+      !!boss
+      && !boss.isFainted()
+      && this.members.length === this.totalEnemies
+      && (this.capturedEnemies >= this.getCaptureQuota()
+        || this.members.every(
+          pokemon => !!pokemon && (this.isBossPokemon(pokemon) || this.isEnemyProcessed(pokemon.id)),
+        ))
+    );
   }
 
   public releaseBoss(): void {
@@ -1152,7 +1183,11 @@ export class MonsterHouseManager {
   }
 
   public getRemainingEnemies(): number {
-    return Math.max(0, this.totalEnemies - this.defeatedEnemies - this.capturedEnemies);
+    return Math.max(0, this.totalEnemies - this.defeatedEnemies - this.capturedEnemies - this.dispersedEnemies);
+  }
+
+  public getDispersedEnemies(): number {
+    return this.dispersedEnemies;
   }
 
   public getDefeatedEnemies(): number {

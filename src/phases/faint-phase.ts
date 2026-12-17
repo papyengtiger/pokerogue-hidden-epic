@@ -5,6 +5,7 @@ import { FRIENDSHIP_LOSS_FROM_FAINT } from "#balance/starters";
 import { getMysteryMonster } from "#data/balance/mystery-monster-species-list";
 import { allMoves } from "#data/data-lists";
 import { battleSpecDialogue } from "#data/dialogue";
+import { EXTREME_LEADER_WAVES, EXTREME_LEADERS, isExtremeLeaderWave } from "#data/extreme/extreme-leaders";
 import { SpeciesFormChangeActiveTrigger } from "#data/form-change-triggers";
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
@@ -15,7 +16,6 @@ import type { BattlerIndex } from "#enums/battler-index";
 import { BattlerTagLapseType } from "#enums/battler-tag-lapse-type";
 import { BattlerTagType } from "#enums/battler-tag-type";
 import { GameModes } from "#enums/game-modes";
-import { EXTREME_LEADERS, EXTREME_LEADER_WAVES, isExtremeLeaderWave } from "#data/extreme/extreme-leaders";
 import { HitResult } from "#enums/hit-result";
 import { MarkId } from "#enums/mark-id";
 import { MysteryMonsterId } from "#enums/mystery-monster-id";
@@ -44,10 +44,22 @@ export class FaintPhase extends PokemonPhase {
 
   private mysteryTimeAwakeningPending = false;
 
-  constructor(battlerIndex: BattlerIndex, preventInstantRevive = false, source?: Pokemon) {
+  constructor(
+    battlerIndex: BattlerIndex,
+    preventInstantRevive = false,
+    source?: Pokemon,
+    private readonly monsterHousePokemonId?: number,
+  ) {
     super(battlerIndex);
     this.preventInstantRevive = preventInstantRevive;
     this.source = source;
+  }
+
+  override getPokemon(): Pokemon {
+    if (this.monsterHousePokemonId !== undefined) {
+      return monsterHouseManager.getMembers().find(p => p?.id === this.monsterHousePokemonId) as Pokemon;
+    }
+    return super.getPokemon();
   }
 
   start() {
@@ -62,6 +74,17 @@ export class FaintPhase extends PokemonPhase {
         spreadResolving: monsterHouseManager.isSpreadAttackResolving(),
       });
 
+      return this.end();
+    }
+
+    if (
+      monsterHouseManager.isMember(faintPokemon)
+      && (monsterHouseManager.isEnemyProcessed(faintPokemon.id) || monsterHouseManager.isLockedBoss(faintPokemon))
+    ) {
+      return this.end();
+    }
+    if (monsterHouseManager.isMember(faintPokemon) && !faintPokemon.isOnField() && faintPokemon.isFainted()) {
+      globalScene.phaseManager.queueMonsterHouseVirtualFaint(faintPokemon.id);
       return this.end();
     }
 
@@ -133,9 +156,7 @@ export class FaintPhase extends PokemonPhase {
       const leader = EXTREME_LEADERS[index];
       const enemy = faintPokemon as EnemyPokemon;
       const party = globalScene.getEnemyParty();
-      const isAce = leader != null
-        && enemy.species.speciesId === leader.ace
-        && party[party.length - 1] === enemy;
+      const isAce = leader != null && enemy.species.speciesId === leader.ace && party[party.length - 1] === enemy;
       if (isAce) {
         const phaseState = enemy.customPokemonData as typeof enemy.customPokemonData & {
           extremeLeaderPhase?: number;
@@ -209,12 +230,20 @@ export class FaintPhase extends PokemonPhase {
       );
       const badge = EXTREME_LEADERS[index]?.badge;
       if (badge) {
-        const run = globalScene.gameMode.extremeRun ??= { choices: {}, badges: [] };
+        const run = (globalScene.gameMode.extremeRun ??= { choices: {}, badges: [] });
         run.badges ??= [];
         if (!run.badges.includes(badge)) {
           run.badges.push(badge);
-          globalScene.phaseManager.queueMessage(`${EXTREME_LEADERS[index].name}에게 승리! ${badge} 배지를 획득했다!`, null, true);
-          console.log("[EXTREME_LEADER_BADGE]", { badge, wave: globalScene.currentBattle.waveIndex, badges: [...run.badges] });
+          globalScene.phaseManager.queueMessage(
+            `${EXTREME_LEADERS[index].name}에게 승리! ${badge} 배지를 획득했다!`,
+            null,
+            true,
+          );
+          console.log("[EXTREME_LEADER_BADGE]", {
+            badge,
+            wave: globalScene.currentBattle.waveIndex,
+            badges: [...run.badges],
+          });
         }
       }
     }
@@ -431,7 +460,7 @@ export class FaintPhase extends PokemonPhase {
          * 마지막 일반 개체가 쓰러지면 우두머리를 해금합니다.
          */
         if (isMonsterHouse) {
-          monsterHouseManager.registerEnemyDefeated();
+          monsterHouseManager.registerEnemyDefeated(pokemon.id);
 
           if (monsterHouseManager.canReleaseBoss()) {
             monsterHouseManager.releaseBoss();
@@ -461,10 +490,22 @@ export class FaintPhase extends PokemonPhase {
          * 경험치 등을 처리하고 전투는 계속합니다.
          */
         if ((isKecleonTheftBattle || isMonsterHouse) && hasReservePartyMember) {
-          globalScene.phaseManager.unshiftNew("VictoryPhase", this.battlerIndex, true);
+          globalScene.phaseManager.unshiftNew(
+            "VictoryPhase",
+            this.battlerIndex,
+            true,
+            false,
+            isMonsterHouse ? pokemon.id : undefined,
+          );
         } else {
           // 마지막 적 또는 일반 전투
-          globalScene.phaseManager.unshiftNew("VictoryPhase", this.battlerIndex);
+          globalScene.phaseManager.unshiftNew(
+            "VictoryPhase",
+            this.battlerIndex,
+            false,
+            false,
+            isMonsterHouse ? pokemon.id : undefined,
+          );
         }
 
         if (isMonsterHouse) {
@@ -514,7 +555,10 @@ export class FaintPhase extends PokemonPhase {
         }
       }
 
-      if (!isCompanionPokemon) {
+      if (
+        !isCompanionPokemon
+        && (!monsterHouseManager.isActive() || !globalScene.getPlayerField().some(p => p?.isActive(true)))
+      ) {
         const legalPlayerPokemon = globalScene.getPokemonAllowedInBattle();
         const legalPlayerPartyPokemon = legalPlayerPokemon.filter(p => !p.isActive(true));
 

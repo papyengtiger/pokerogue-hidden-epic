@@ -2,6 +2,7 @@ import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { blocksNonDirectDamage } from "#abilities/block-non-direct-damage";
 import {
   BoostEnergyTagAttr,
+  blocksHeldItemsByCoercive,
   FieldPreventExplosiveMovesAbAttr,
   FieldPriorityMoveImmunityAbAttr,
   HeldItemBypassAbAttr,
@@ -40,6 +41,7 @@ import { SpeciesFormChangeItemTrigger } from "#data/form-change-triggers";
 import { MAX_PER_TYPE_POKEBALLS } from "#data/pokeball";
 import { getStatusEffectHealText } from "#data/status-effect";
 import { TerrainType } from "#data/terrain";
+import { isTrapItemBanned, isTrapItemSealed } from "#data/trap/trap-seal-state";
 import { getTypeDamageMultiplier } from "#data/type";
 import { AbilityId } from "#enums/ability-id";
 import { ArenaTagType } from "#enums/arena-tag-type";
@@ -98,6 +100,7 @@ import type { ModifierInstanceMap, ModifierString } from "#types/modifier-types"
 import { addTextObject } from "#ui/text";
 import { BooleanHolder, hslToHex, NumberHolder, randSeedFloat, toDmgValue } from "#utils/common";
 import { getModifierType } from "#utils/modifier-utils";
+import { getPokemonSpecies } from "#utils/pokemon-utils";
 import i18next from "i18next";
 
 export type ModifierPredicate = (modifier: Modifier) => boolean;
@@ -387,6 +390,11 @@ export abstract class PersistentModifier extends Modifier {
       }
     }
 
+    // A first insertion must not bypass single-copy held-item limits.
+    // Do not clamp ordinary stackable items or ownerless modifiers here.
+    if (this instanceof PokemonHeldItemModifier && this.getMaxStackCount() === 1) {
+      this.stackCount = Math.min(this.stackCount, 1);
+    }
     if (virtual) {
       this.virtualStackCount += this.stackCount;
       this.stackCount = 0;
@@ -1201,6 +1209,84 @@ export abstract class PokemonHeldItemModifier extends PersistentModifier {
   public isTransferable = true;
   public isPracticeRental = false;
 
+  /** A detached, effect-only copy. Never insert into inventory or save data. */
+  public parasiticSource?: PokemonHeldItemModifier;
+
+  public get isParasiticEffectCopy(): boolean {
+    return this.parasiticSource !== undefined;
+  }
+
+  public canShareThroughParasitic(): boolean {
+    // Permanent ownership/progression effects are not battle item effects.
+    return (
+      !this.isParasiticEffectCopy
+      && this.stackCount > 0
+      && !(
+        this instanceof PokemonFormChangeItemModifier
+        || this instanceof EvoTrackerModifier
+        || this instanceof BaseStatModifier
+        || this instanceof PokemonBaseStatFlatModifier
+        || this instanceof PokemonBaseStatTotalModifier
+        || this instanceof PokemonExpBoosterModifier
+        || this instanceof PokemonFriendshipBoosterModifier
+        || this instanceof PokemonInstantReviveModifier
+      )
+      && !(
+        this instanceof BerryModifier
+        && [
+          BerryType.POMEG,
+          BerryType.KELPSY,
+          BerryType.QUALOT,
+          BerryType.HONDEW,
+          BerryType.GREPA,
+          BerryType.TAMATO,
+        ].includes(this.berryType)
+      )
+    );
+  }
+
+  public createParasiticEffectCopy(target: Pokemon): PokemonHeldItemModifier {
+    const copy = this.clone() as PokemonHeldItemModifier;
+    copy.pokemonId = target.id;
+    copy.stackCount = this.stackCount;
+    copy.virtualStackCount = 0;
+    copy.isTransferable = false;
+    copy.parasiticSource = this;
+    return copy;
+  }
+
+  /** Lightweight eligibility for effect-only lookup paths which do not call shouldApply. */
+  public isParasiticEffectAvailable(): boolean {
+    if (!this.parasiticSource) {
+      return true;
+    }
+    const owner = this.parasiticSource.getPokemon();
+    const target = this.getPokemon();
+    if (
+      this.stackCount <= 0
+      || !owner
+      || !target
+      || !owner.isActive(true)
+      || !target.isActive(true)
+      || owner.switchOutStatus
+      || target.switchOutStatus
+      || !target.hasAbility(AbilityId.PARASITIC)
+      || !owner.getHeldItems().includes(this.parasiticSource)
+      || this.parasiticSource.stackCount <= 0
+      || this.isSuppressedByCoercive(target)
+      || this.isMagicRoomActive()
+    ) {
+      return false;
+    }
+    if (
+      this.type.id !== "MOLD_BREAKER_BELT"
+      && (this.isGlobalKlutzActive() || this.isEmbargoActiveOn(owner) || this.isEmbargoActiveOn(target))
+    ) {
+      return false;
+    }
+    return true;
+  }
+
   private maxBattles?: number;
   private battleCount?: number;
   private isGlobalKlutzActive(): boolean {
@@ -1303,6 +1389,26 @@ export abstract class PokemonHeldItemModifier extends PersistentModifier {
 
   abstract override apply(pokemon: Pokemon, ...args: unknown[]): boolean;
 
+  /**
+   * Coercive only suppresses actual held-item effects; possession and transfers
+   * are deliberately unaffected. BerryModifier is never blocked by Coercive.
+   */
+  public isSuppressedByCoercive(target?: Pokemon): boolean {
+    const owner = this.getPokemon();
+    if (
+      isTrapItemSealed(this)
+      || (owner && isTrapItemBanned(owner.isPlayer()))
+      || (target && isTrapItemBanned(target.isPlayer()))
+      || this.parasiticSource?.isSuppressedByCoercive()
+    ) {
+      return true;
+    }
+    if (this instanceof BerryModifier) {
+      return false;
+    }
+    return blocksHeldItemsByCoercive(owner) || (!!target && target !== owner && blocksHeldItemsByCoercive(target));
+  }
+
   override shouldApply(pokemon?: any, ...args: unknown[]): boolean {
     // ✅ 실제 타겟 포켓몬을 인자들에서 찾아냄
     const target = this.extractTarget(pokemon, args as any[]);
@@ -1316,6 +1422,10 @@ export abstract class PokemonHeldItemModifier extends PersistentModifier {
     }
 
     const isOwnerTarget = this.pokemonId === -1 || target.id === this.pokemonId;
+    // Borrowed effects belong only to the parasite, never to its teammates.
+    if (this.isParasiticEffectCopy && (!isOwnerTarget || !this.isParasiticEffectAvailable())) {
+      return false;
+    }
 
     const isSharedToAlly =
       !isOwnerTarget
@@ -1325,6 +1435,10 @@ export abstract class PokemonHeldItemModifier extends PersistentModifier {
       && this.isGlobalCommensalActive();
 
     if (!isOwnerTarget && !isSharedToAlly) {
+      return false;
+    }
+
+    if (this.isSuppressedByCoercive(target)) {
       return false;
     }
 
@@ -1367,7 +1481,7 @@ export abstract class PokemonHeldItemModifier extends PersistentModifier {
           break;
         }
 
-        const mods = foe.getHeldItems?.() ?? [];
+        const mods = foe.getActiveHeldItems?.() ?? [];
         for (const mod of mods) {
           if (cancelled.value) {
             break;
@@ -1522,15 +1636,43 @@ export abstract class LapsingPokemonHeldItemModifier extends PokemonHeldItemModi
   }
 }
 
+/** Effort point gain per use, shared by current and future training items. */
+export const EV_ITEM_GAIN = {
+  FEATHER: 5,
+  VITAMIN: 10,
+  MOCHI: 20,
+  HERBA_MYSTICA: 50,
+} as const;
+export const FRESH_START_MOCHI_CANDY = 1000;
+
+export function canGrantEffortPoints(pokemon: Pokemon | undefined, stat: PermanentStat): boolean {
+  return (
+    !!pokemon
+    && Array.isArray(pokemon.evs)
+    && PERMANENT_STATS.includes(stat)
+    && (pokemon.evs[stat] ?? 0) < 255
+    && !(globalScene.currentBattle as any)?.isPracticeBattle
+  );
+}
+
+function grantEffortPoints(pokemon: Pokemon, stat: PermanentStat, amount: number): boolean {
+  if (!canGrantEffortPoints(pokemon, stat) || !Number.isFinite(amount) || amount < 1) {
+    return false;
+  }
+  const previousEv = pokemon.evs[stat] ?? 0;
+  pokemon.addEvToStat(stat, amount);
+  return (pokemon.evs[stat] ?? 0) > previousEv;
+}
+
 /**
- * Modifier used for held items, specifically vitamins like Carbos, Hp Up, etc., that
- * increase the value of a given {@linkcode PermanentStat}.
- * @extends PokemonHeldItemModifier
- * @see {@linkcode apply}
+ * Legacy vitamin wrapper used only by old saves and the daily starter generator.
+ * Acquisition consumes it immediately; it is never held.
  */
 export class BaseStatModifier extends PokemonHeldItemModifier {
   protected stat: PermanentStat;
   public isTransferable = false;
+  private consumed = false;
+  public loadedVitaminId?: string;
 
   constructor(type: ModifierType, pokemonId: number, stat: PermanentStat, stackCount?: number) {
     super(type, pokemonId, stackCount);
@@ -1538,10 +1680,7 @@ export class BaseStatModifier extends PokemonHeldItemModifier {
   }
 
   matchType(modifier: Modifier): boolean {
-    if (modifier instanceof BaseStatModifier) {
-      return (modifier as BaseStatModifier).stat === this.stat;
-    }
-    return false;
+    return modifier instanceof BaseStatModifier && modifier.stat === this.stat;
   }
 
   clone(): PersistentModifier {
@@ -1552,33 +1691,41 @@ export class BaseStatModifier extends PokemonHeldItemModifier {
     return super.getArgs().concat(this.stat);
   }
 
-  /**
-   * Checks if {@linkcode BaseStatModifier} should be applied to the specified {@linkcode Pokemon}.
-   * @param _pokemon the {@linkcode Pokemon} to be modified
-   * @param baseStats the base stats of the {@linkcode Pokemon}
-   * @returns `true` if the {@linkcode Pokemon} should be modified
-   */
-  override shouldApply(_pokemon?: Pokemon, baseStats?: number[]): boolean {
-    return super.shouldApply(_pokemon, baseStats) && Array.isArray(baseStats);
+  override add(_modifiers: PersistentModifier[], virtual: boolean): boolean {
+    const pokemon = this.getPokemon();
+    if (
+      this.consumed
+      || this.isPracticeRental
+      || this.isParasiticEffectCopy
+      || !pokemon
+      || !canGrantEffortPoints(pokemon, this.stat)
+    ) {
+      return false;
+    }
+    if (virtual) {
+      return true; // Preview only; never change EVs.
+    }
+    const amount = Math.floor(this.stackCount) * EV_ITEM_GAIN.VITAMIN;
+    const success = grantEffortPoints(pokemon, this.stat, amount);
+    if (success) {
+      this.consumed = true;
+    }
+    return success;
   }
 
-  /**
-   * Applies the {@linkcode BaseStatModifier} to the specified {@linkcode Pokemon}.
-   * @param _pokemon the {@linkcode Pokemon} to be modified
-   * @param baseStats the base stats of the {@linkcode Pokemon}
-   * @returns always `true`
-   */
-  override apply(_pokemon: Pokemon, baseStats: number[]): boolean {
-    baseStats[this.stat] = Math.floor(baseStats[this.stat] * (1 + this.getStackCount() * 0.1));
-    return true;
+  // Old base-stat calculation must never grant EVs or multiply base stats.
+  override shouldApply(..._args: unknown[]): boolean {
+    return false;
   }
 
-  getScoreMultiplier(): number {
-    return 1.1;
+  override apply(..._args: unknown[]): boolean {
+    return false;
   }
 
-  getMaxHeldItemCount(pokemon: Pokemon): number {
-    return pokemon.ivs[this.stat];
+  getMaxHeldItemCount(pokemon?: Pokemon): number {
+    return pokemon && canGrantEffortPoints(pokemon, this.stat)
+      ? Math.ceil((255 - (pokemon.evs[this.stat] ?? 0)) / EV_ITEM_GAIN.VITAMIN)
+      : 0;
   }
 }
 
@@ -2709,7 +2856,7 @@ export class StackingRiskyPowerBoosterModifier extends PokemonHeldItemModifier {
     const SHEER_FORCE = AbilityId.SHEER_FORCE;
 
     const hasSheerForceItem = globalScene
-      .getModifiers(SheerForceItemModifier, attacker.isPlayer())
+      .getActiveModifiers(SheerForceItemModifier, attacker.isPlayer())
       .some(mod => mod.pokemonId === attacker.id);
 
     // ✅ 0) 새벽의비드/매직가드류(간접 피해 무효)면 반동 무시
@@ -3273,7 +3420,9 @@ export class GuaranteedSurviveDamageModifier extends PokemonHeldItemModifier {
 
       if (!preserve.value) {
         // ✅ 소모 확정 → 리사이클 기록
-        recordRecycleSnapshot(playerPokemon, this, { args: [] });
+        if (!this.isParasiticEffectCopy) {
+          recordRecycleSnapshot(playerPokemon, this, { args: [] });
+        }
 
         if (this.stackCount > 1) {
           this.stackCount--;
@@ -3537,7 +3686,9 @@ export class WeaknessTypeModifier extends PokemonHeldItemModifier {
       globalScene.applyModifiers(PreserveItemModifier, pokemon.isPlayer(), pokemon, preserve, "item");
 
       if (!preserve.value) {
-        recordRecycleSnapshot(pokemon, this, { args: [] });
+        if (!this.isParasiticEffectCopy) {
+          recordRecycleSnapshot(pokemon, this, { args: [] });
+        }
 
         if (this.stackCount > 1) {
           this.stackCount--;
@@ -3560,8 +3711,18 @@ export class WeaknessTypeModifier extends PokemonHeldItemModifier {
   }
 }
 
+/** Choice items and Assault Vest: +10% per stack, capped at five stacks. */
+const CHOICE_VEST_MAX_STACK = 5;
+
+function applyChoiceVestStatBoost(statHolder: NumberHolder, stackCount: number): void {
+  // Clamp on application as well: older saves or effect copies can exceed the inventory cap.
+  const stacks = Math.max(0, Math.min(CHOICE_VEST_MAX_STACK, Math.floor(stackCount)));
+  // Integer numerator avoids floating-point errors at exact 10% boundaries.
+  statHolder.value = Math.floor((statHolder.value * (10 + stacks)) / 10);
+}
+
 /**
- * Item that increases the holder's Defense and Special Defense when an opposing Pokemon is knocked out by an attack move.
+ * Assault Vest increases Defense and Special Defense by 10% per stack (maximum 50%).
  */
 export class PokemonDefensiveStatModifier extends PokemonHeldItemModifier {
   public isTransferable = false;
@@ -3594,20 +3755,18 @@ export class PokemonDefensiveStatModifier extends PokemonHeldItemModifier {
   }
 
   /**
-   * Applies the {@linkcode PokemonDefensiveStatModifier} when an opponent's Pokemon is knocked out.
+   * Applies the capped Defense or Special Defense bonus.
    * @param _pokemon The {@linkcode Pokemon} that holds the item
    * @param stat The affected {@linkcode Stat}
    * @param statHolder The {@linkcode NumberHolder} that holds the stat
    * @returns always `true`
    */
   override apply(_pokemon: Pokemon, stat: Stat, statHolder: NumberHolder): boolean {
-    // Modifies the passed in stat number holder by +30% per stack for Defense and Special Defense
     const isDefense = stat === Stat.DEF;
     const isSpecialDefense = stat === Stat.SPDEF;
 
     if (isDefense || isSpecialDefense) {
-      // Apply the stat increase based on the number of stacks
-      statHolder.value += Math.floor(statHolder.value * (0.3 * this.stackCount));
+      applyChoiceVestStatBoost(statHolder, this.stackCount);
     }
 
     return true;
@@ -3627,7 +3786,7 @@ export class PokemonDefensiveStatModifier extends PokemonHeldItemModifier {
    * @returns Maximum stack count
    */
   getMaxHeldItemCount(pokemon?: Pokemon): number {
-    return 5; // Maximum stacks allowed, now limited to 5
+    return CHOICE_VEST_MAX_STACK;
   }
 }
 
@@ -3661,15 +3820,14 @@ export class SpeedStatModifier extends PokemonHeldItemModifier {
   }
 
   /**
-   * 스피드 적용 (스택당 30%씩 증가)
+   * 스피드 적용 (스택당 10%씩 증가, 최대 50%)
    */
   override apply(pokemon: Pokemon, stat: Stat, statHolder: NumberHolder): boolean {
     if (stat !== Stat.SPD) {
       return false;
     }
 
-    const speedMultiplier = 1 + this.stackCount * 0.3; // 스택당 30% 증가
-    statHolder.value = Math.floor(statHolder.value * speedMultiplier);
+    applyChoiceVestStatBoost(statHolder, this.stackCount);
 
     return true;
   }
@@ -3679,7 +3837,7 @@ export class SpeedStatModifier extends PokemonHeldItemModifier {
   }
 
   getMaxHeldItemCount(): number {
-    return 5; // 최대 5스택 (최대 2.5배)
+    return CHOICE_VEST_MAX_STACK; // 최대 5스택 (1.5배)
   }
 }
 
@@ -3713,15 +3871,14 @@ export class SpAtkStatModifier extends PokemonHeldItemModifier {
   }
 
   /**
-   * 특수공격력 적용 (스택당 30%씩 증가)
+   * 특수공격력 적용 (스택당 10%씩 증가, 최대 50%)
    */
   override apply(pokemon: Pokemon, stat: Stat, statHolder: NumberHolder): boolean {
     if (stat !== Stat.SPATK) {
       return false; // SPD 대신 SPATK로 변경
     }
 
-    const specialAttackMultiplier = 1 + this.stackCount * 0.3; // 스택당 30% 증가
-    statHolder.value = Math.floor(statHolder.value * specialAttackMultiplier);
+    applyChoiceVestStatBoost(statHolder, this.stackCount);
 
     return true;
   }
@@ -3731,7 +3888,7 @@ export class SpAtkStatModifier extends PokemonHeldItemModifier {
   }
 
   getMaxHeldItemCount(): number {
-    return 5; // 최대 5스택 (최대 2.5배)
+    return CHOICE_VEST_MAX_STACK; // 최대 5스택 (1.5배)
   }
 }
 
@@ -3765,15 +3922,14 @@ export class AtkStatModifier extends PokemonHeldItemModifier {
   }
 
   /**
-   * 공격력 적용 (스택당 30%씩 증가)
+   * 공격력 적용 (스택당 10%씩 증가, 최대 50%)
    */
   override apply(pokemon: Pokemon, stat: Stat, statHolder: NumberHolder): boolean {
     if (stat !== Stat.ATK) {
       return false; // SPD 대신 ATK로 변경
     }
 
-    const attackMultiplier = 1 + this.stackCount * 0.3; // 스택당 30% 증가
-    statHolder.value = Math.floor(statHolder.value * attackMultiplier);
+    applyChoiceVestStatBoost(statHolder, this.stackCount);
 
     return true;
   }
@@ -3783,7 +3939,7 @@ export class AtkStatModifier extends PokemonHeldItemModifier {
   }
 
   getMaxHeldItemCount(): number {
-    return 5; // 최대 5스택 (최대 2.5배)
+    return CHOICE_VEST_MAX_STACK; // 최대 5스택 (1.5배)
   }
 }
 
@@ -5907,7 +6063,9 @@ export class SoundBasedMoveSpecialAttackBoostModifier extends PokemonHeldItemMod
     // preserve가 false일 경우만 아이템을 소모
     if (!preserve.value) {
       // ✅ 실제 소모 확정 → 리사이클 기록
-      recordRecycleSnapshot(pokemon, this, { args: [] });
+      if (!this.isParasiticEffectCopy) {
+        recordRecycleSnapshot(pokemon, this, { args: [] });
+      }
 
       if (this.stackCount > 1) {
         this.stackCount--;
@@ -6383,7 +6541,9 @@ export class BeastBoostStartStatBoostModifier extends PokemonHeldItemModifier {
 
     if (!preserve.value) {
       // 리사이클 기록
-      recordRecycleSnapshot(pokemon, this, { args: [] });
+      if (!this.isParasiticEffectCopy) {
+        recordRecycleSnapshot(pokemon, this, { args: [] });
+      }
 
       // 메시지 (원하는 키로 바꿔도 됨)
       globalScene.phaseManager.queueMessage(
@@ -6840,7 +7000,9 @@ export class StatStageChangeCopyModifier extends PokemonHeldItemModifier {
 
     if (!preserve.value) {
       // ✅ 보존 실패 → 실제 소모될 때만 리사이클 기록
-      recordRecycleSnapshot(pokemon, this, { args: [] });
+      if (!this.isParasiticEffectCopy) {
+        recordRecycleSnapshot(pokemon, this, { args: [] });
+      }
 
       if (this.stackCount > 1) {
         this.stackCount--;
@@ -6878,7 +7040,9 @@ export class StatStageChangeCopyModifier extends PokemonHeldItemModifier {
     // 아이템 소모 처리
     if (!preserve.value) {
       // ✅ 보존 실패 → 실제 소모될 때만 리사이클 기록
-      recordRecycleSnapshot(pokemon, this, { args: [] });
+      if (!this.isParasiticEffectCopy) {
+        recordRecycleSnapshot(pokemon, this, { args: [] });
+      }
 
       if (this.stackCount > 1) {
         this.stackCount--;
@@ -7049,7 +7213,9 @@ export class TypeImmunityModifier extends PokemonHeldItemModifier {
       if (!preserve.value) {
         // ✅ 풍선이 실제로 터져서 사라질 때만 리사이클 기록
         // heldItem이 Modifier라면:
-        recordRecycleSnapshot(playerPokemon, heldItem, { args: [] });
+        if (!this.isParasiticEffectCopy) {
+          recordRecycleSnapshot(playerPokemon, heldItem, { args: [] });
+        }
 
         this.loseHeldItem(heldItem); // 풍선 제거
         globalScene.updateModifiers(playerPokemon); // 모디파이어 업데이트
@@ -7141,7 +7307,9 @@ export class MentalHerbModifier extends PokemonHeldItemModifier {
 
       if (!preserve.value) {
         // ✅ 실제 소모 확정 → 리사이클 기록
-        recordRecycleSnapshot(pokemon, this, { args: [] });
+        if (!this.isParasiticEffectCopy) {
+          recordRecycleSnapshot(pokemon, this, { args: [] });
+        }
 
         if (this.stackCount > 1) {
           this.stackCount--;
@@ -7192,7 +7360,9 @@ export class InstantChargeItemModifier extends PokemonHeldItemModifier {
 
     if (!preserve.value) {
       // ✅ 실제 소모 확정 → 리사이클 기록
-      recordRecycleSnapshot(pokemon, this, { args: [] });
+      if (!this.isParasiticEffectCopy) {
+        recordRecycleSnapshot(pokemon, this, { args: [] });
+      }
 
       if (this.stackCount > 1) {
         this.stackCount--;
@@ -7805,10 +7975,10 @@ export class StatStageChangeBoostModifier extends PokemonHeldItemModifier {
   /**
    * Applies the StatStageChangeMultiplierAbAttr to the Pokémon, doubling the stat stage changes.
    */
-  applyAbAttrs(type: any, _pokemon: Pokemon, cancelled: Utils.BooleanHolder, ..._args: any[]) {
-    if (type === StatStageChangeMultiplierAbAttr) {
-      cancelled.value = true; // Prevents the default behavior and applies custom multiplier.
-      (args[0] as Utils.NumberHolder).value *= 2; // Multiplies the stat change by 2.
+  applyAbAttrs(type: any, _pokemon: Pokemon, cancelled: BooleanHolder, ...args: any[]) {
+    if (type === StatStageChangeMultiplierAbAttr && args[0] instanceof NumberHolder) {
+      cancelled.value = true;
+      args[0].value *= 2;
     }
   }
 
@@ -9235,7 +9405,9 @@ export class RoomServiceModifier extends PokemonHeldItemModifier {
 
     if (!preserve.value) {
       // ✅ 실제 소모 확정 → 리사이클 기록
-      recordRecycleSnapshot(pokemon, this, { args: [] });
+      if (!this.isParasiticEffectCopy) {
+        recordRecycleSnapshot(pokemon, this, { args: [] });
+      }
 
       if (this.stackCount > 1) {
         this.stackCount--;
@@ -9407,7 +9579,9 @@ export class MissEffectModifier extends PokemonHeldItemModifier {
     globalScene.applyModifiers(PreserveItemModifier, pokemon.isPlayer(), pokemon, preserve, "item");
 
     if (!preserve.value) {
-      recordRecycleSnapshot(pokemon, this, { args: [] });
+      if (!this.isParasiticEffectCopy) {
+        recordRecycleSnapshot(pokemon, this, { args: [] });
+      }
 
       if (this.stackCount > 1) {
         this.stackCount--;
@@ -10252,7 +10426,7 @@ export class BerryModifier extends PokemonHeldItemModifier {
     this.consumed = !preserve.value;
 
     // ✅ 실제로 열매가 "먹혀서 소모"될 때만 리사이클 기록
-    if (this.consumed) {
+    if (this.consumed && !this.isParasiticEffectCopy) {
       recordRecycleSnapshot(pokemon, this, { args: [this.berryType] });
     }
 
@@ -10262,7 +10436,13 @@ export class BerryModifier extends PokemonHeldItemModifier {
 
     // Update berry eaten trackers for Belch, Harvest, Cud Chew, etc.
     // Don't recover it if we proc berry pouch (no item duplication)
-    pokemon.recordEatenBerry(this.berryType, this.consumed);
+    pokemon.recordEatenBerry(this.berryType, this.consumed && !this.isParasiticEffectCopy);
+    if (this.isParasiticEffectCopy && this.consumed) {
+      this.stackCount = Math.max(0, this.stackCount - 1);
+      // The borrowed copy already paid its stack cost. Do not let the
+      // inventory-oriented BerryPhase remove a real berry or consume twice.
+      this.consumed = false;
+    }
 
     return true;
   }
@@ -10401,7 +10581,9 @@ export class ResetNegativeStatStageModifier extends PokemonHeldItemModifier {
 
     if (!preserve.value) {
       // ✅ 보존 실패 → 실제로 소모될 때만 리사이클 기록
-      recordRecycleSnapshot(pokemon, this, { args: [pokemon] });
+      if (!this.isParasiticEffectCopy) {
+        recordRecycleSnapshot(pokemon, this, { args: [pokemon] });
+      }
 
       if (this.stackCount > 1) {
         this.stackCount--;
@@ -10478,6 +10660,66 @@ export abstract class ConsumablePokemonModifier extends ConsumableModifier {
 
   getPokemon() {
     return globalScene.getPlayerParty().find(p => p.id === this.pokemonId);
+  }
+}
+
+/** Shared one-use consumable for feathers, vitamins, mochi and Herba Mystica. */
+export class PokemonEvBoostModifier extends ConsumablePokemonModifier {
+  private consumed = false;
+
+  constructor(
+    type: ModifierType,
+    pokemonId: number,
+    private stat: PermanentStat,
+    private amount: number,
+  ) {
+    super(type, pokemonId);
+  }
+
+  override shouldApply(pokemon?: PlayerPokemon): boolean {
+    return !this.consumed && super.shouldApply(pokemon) && canGrantEffortPoints(pokemon, this.stat);
+  }
+
+  override apply(pokemon: PlayerPokemon): boolean {
+    if (!this.shouldApply(pokemon) || !grantEffortPoints(pokemon, this.stat, this.amount)) {
+      return false;
+    }
+    this.consumed = true;
+    return true;
+  }
+}
+
+export function canUseFreshStartMochi(pokemon?: PlayerPokemon): boolean {
+  if (
+    !pokemon
+    || (globalScene.currentBattle as any)?.isPracticeBattle
+    || !PERMANENT_STATS.some(stat => (pokemon.evs[stat] ?? 0) > 0)
+  ) {
+    return false;
+  }
+  return !!globalScene.gameData.starterData[pokemon.species.getRootSpeciesId(true)];
+}
+
+/** Reset all six EVs, keep IVs, and reward the root species with 1000 candies. */
+export class FreshStartMochiModifier extends ConsumablePokemonModifier {
+  override shouldApply(pokemon?: PlayerPokemon): boolean {
+    return super.shouldApply(pokemon) && canUseFreshStartMochi(pokemon);
+  }
+
+  override apply(pokemon: PlayerPokemon): boolean {
+    if (!this.shouldApply(pokemon)) {
+      return false;
+    }
+    const species = getPokemonSpecies(pokemon.species.getRootSpeciesId(true));
+    if (!species) {
+      return false;
+    }
+    for (const stat of PERMANENT_STATS) {
+      pokemon.evs[stat] = 0;
+    }
+    pokemon.calculateStats();
+    globalScene.gameData.addStarterCandy(species, FRESH_START_MOCHI_CANDY);
+    return true;
   }
 }
 
@@ -12461,6 +12703,38 @@ export class ContactHeldItemTransferChanceModifier extends HeldItemTransferModif
   }
 }
 
+/** Reveals natural trap details without consuming the radar. */
+export class RogueRadarModifier extends PersistentModifier {
+  override match(modifier: Modifier): boolean {
+    return modifier instanceof RogueRadarModifier;
+  }
+  clone(): RogueRadarModifier {
+    return new RogueRadarModifier(this.type, this.stackCount);
+  }
+  override apply(): boolean {
+    return true;
+  }
+  getMaxStackCount(): number {
+    return 1;
+  }
+}
+
+/** Stored as a trainer modifier, consumed only on successful trap destruction. */
+export class SynchroMachineModifier extends PersistentModifier {
+  override match(modifier: Modifier): boolean {
+    return modifier instanceof SynchroMachineModifier;
+  }
+  clone(): SynchroMachineModifier {
+    return new SynchroMachineModifier(this.type, this.stackCount);
+  }
+  override apply(): boolean {
+    return true;
+  }
+  getMaxStackCount(): number {
+    return 10;
+  }
+}
+
 export class IvScannerModifier extends PersistentModifier {
   constructor(type: ModifierType, _stackCount?: number) {
     super(type);
@@ -12956,9 +13230,19 @@ export function overrideHeldItems(pokemon: Pokemon, isPlayer = true): void {
       modifierType = modifierType.generateType([], pregenArgs);
     }
 
-    const heldItemModifier =
-      modifierType && (modifierType.withIdFromFunc(modifierFunc).newModifier(pokemon) as PokemonHeldItemModifier);
-    if (heldItemModifier) {
+    const heldItemModifier = modifierType && modifierType.withIdFromFunc(modifierFunc).newModifier(pokemon);
+    if (heldItemModifier instanceof PokemonEvBoostModifier) {
+      if (isPlayer && modifierType) {
+        for (let i = 0; i < qty; i++) {
+          const consumable = modifierType.newModifier(pokemon);
+          if (!globalScene.addModifier(consumable, true, false, false, true)) {
+            break;
+          }
+        }
+      }
+      continue;
+    }
+    if (heldItemModifier instanceof PokemonHeldItemModifier) {
       heldItemModifier.pokemonId = pokemon.id;
       heldItemModifier.stackCount = qty;
       if (isPlayer) {
@@ -12978,6 +13262,8 @@ export function overrideHeldItems(pokemon: Pokemon, isPlayer = true): void {
  * requiring modifier types to be imported in every file.
  */
 export const ModifierClassMap = Object.freeze({
+  RogueRadarModifier,
+  SynchroMachineModifier,
   PersistentModifier,
   ConsumableModifier,
   AddPokeballModifier,

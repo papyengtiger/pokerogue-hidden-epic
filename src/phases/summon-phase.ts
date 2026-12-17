@@ -4,6 +4,8 @@ import { getPokemonNameWithAffix } from "#app/messages";
 import { TypeImmunityModifier, WishingStarModifier } from "#app/modifier/modifier";
 import { SpeciesFormChangeActiveTrigger } from "#data/form-change-triggers";
 import { getPokeballAtlasKey, getPokeballTintColor } from "#data/pokeball";
+import { trapManager } from "#data/trap/trap-manager";
+import { isTrapPokemonSealed, restoreTrapMoveSeal } from "#data/trap/trap-seal-state";
 import { BattleType } from "#enums/battle-type";
 import { BattlerTagType } from "#enums/battler-tag-type";
 import { FieldPosition } from "#enums/field-position";
@@ -21,6 +23,7 @@ export class SummonPhase extends PartyMemberPokemonPhase {
   // The union type is needed to keep typescript happy as these phases extend from SummonPhase
   public readonly phaseName: "SummonPhase" | "SummonMissingPhase" | "SwitchSummonPhase" | "ReturnPhase" = "SummonPhase";
   private loaded: boolean;
+  private summonEnded = false;
   protected companion: boolean;
 
   constructor(partyMemberIndex: number, player = true, loaded = false, fieldIndex?: number, companion = false) {
@@ -37,7 +40,27 @@ export class SummonPhase extends PartyMemberPokemonPhase {
   start() {
     super.start();
 
-    const pokemon = this.getPokemon();
+    let pokemon = this.getPokemon();
+    if (pokemon && isTrapPokemonSealed(pokemon)) {
+      // Do not swap a live lead into an already queued right-hand summon.
+      const party = this.getParty();
+      const replacementIndex = party.findIndex(
+        p =>
+          p
+          && p !== pokemon
+          && !p.isOnField()
+          && !p.isFainted()
+          && !isTrapPokemonSealed(p)
+          && (!this.player || p.isAllowedInBattle())
+          && !globalScene.getField().some(f => f?.id === p.id),
+      );
+      if (replacementIndex < 0) {
+        super.end();
+        return;
+      }
+      [party[this.partyMemberIndex], party[replacementIndex]] = [party[replacementIndex], party[this.partyMemberIndex]];
+      pokemon = this.getPokemon();
+    }
 
     const isCompanionSummon =
       this.player
@@ -76,7 +99,7 @@ export class SummonPhase extends PartyMemberPokemonPhase {
     // Challenge restrictions apply to the player team. Enemy trainers must not be
     // treated as defeated simply because isAllowedInBattle() rejects their Pokemon.
     const canSummon = (p: Pokemon): boolean =>
-      !p.isFainted() && (!this.player || p.isAllowedInBattle());
+      !p.isFainted() && !isTrapPokemonSealed(p) && (!this.player || p.isAllowedInBattle());
 
     const inParty = !!partyMember && (!this.player || party.some(p => p.id === partyMember.id));
     if (!partyMember || !canSummon(partyMember) || !inParty) {
@@ -466,13 +489,13 @@ export class SummonPhase extends PartyMemberPokemonPhase {
 
     const tier = trainer.config.hardBoostTier ?? 1;
 
-    const candidates: (
-  | Stat.ATK
-  | Stat.DEF
-  | Stat.SPATK
-  | Stat.SPDEF
-  | Stat.SPD
-)[] = [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD];
+    const candidates: (Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD)[] = [
+      Stat.ATK,
+      Stat.DEF,
+      Stat.SPATK,
+      Stat.SPDEF,
+      Stat.SPD,
+    ];
 
     const count = tier === 4 ? 1 : Math.min(tier, 3);
     const stages = tier === 4 ? 2 : 1;
@@ -541,6 +564,9 @@ export class SummonPhase extends PartyMemberPokemonPhase {
     }
 
     pokemon.resetTurnData();
+    // 출전 전 함정이 작동한 경우 및 이후 교체 출전. 같은 포켓몬에는 조우당 한 번만.
+    trapManager.applyActivePokemonTrap(pokemon);
+    restoreTrapMoveSeal(pokemon);
 
     // ✅ [폼체인지 조건 통과 여부 판단]
     if (
@@ -557,7 +583,7 @@ export class SummonPhase extends PartyMemberPokemonPhase {
 
     // ✅ 다이맥스 상태 복원 시도 (거다이맥스 폼 + 소원의별 있을 때)
     if (
-      globalScene.getModifiers(WishingStarModifier)
+      globalScene.getActiveModifiers(WishingStarModifier).length > 0
       && pokemon.getFormKey().includes("gigantamax")
       && !pokemon.isDynamaxed
     ) {
@@ -584,6 +610,11 @@ export class SummonPhase extends PartyMemberPokemonPhase {
   }
 
   end() {
+    // Multiple asynchronous callbacks must not queue another entry sequence.
+    if (this.summonEnded || globalScene.phaseManager.getCurrentPhase() !== this) {
+      return;
+    }
+    this.summonEnded = true;
     this.onEnd();
 
     super.end();

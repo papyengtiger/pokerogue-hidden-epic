@@ -1,6 +1,7 @@
 import { loggedInUser } from "#app/account";
 import { globalScene } from "#app/global-scene";
 import { speciesStarterCosts } from "#balance/starters";
+import { allSpecies } from "#data/data-lists";
 import { Button } from "#enums/buttons";
 import { DexAttr } from "#enums/dex-attr";
 import { PlayerGender } from "#enums/player-gender";
@@ -17,12 +18,37 @@ import Phaser from "phaser";
 
 interface DisplayStat {
   label_key?: string;
+  labelFallback?: () => string;
   sourceFunc?: (gameData: GameData) => string;
   hidden?: boolean;
 }
 
 interface DisplayStats {
   [key: string]: DisplayStat | string;
+}
+
+/** Count obtainable forms separately from species, without changing capture records. */
+function getDexFormProgress(gameData: GameData): string {
+  let total = 0;
+  let caught = 0;
+  for (const species of allSpecies) {
+    const entry = gameData.dexData[species.speciesId];
+    if (!entry || !species.isObtainable() || species.forms.length < 2) {
+      continue;
+    }
+    const forms = species.forms.filter(form => !form.isUnobtainable);
+    if (forms.length < 2) {
+      continue;
+    }
+    const caughtAttr = BigInt(entry.caughtAttr ?? 0n);
+    for (const form of forms) {
+      total++;
+      if ((caughtAttr & gameData.getFormAttr(form.formIndex)) !== 0n) {
+        caught++;
+      }
+    }
+  }
+  return `${caught}/${total} (${total ? Math.floor((caught / total) * 1000) / 10 : 0}%)`;
 }
 
 const displayStats: DisplayStats = {
@@ -68,6 +94,11 @@ const displayStats: DisplayStats = {
       const caughtCount = gameData.getSpeciesCount(d => !!d.caughtAttr);
       return `${caughtCount} (${Math.floor((caughtCount / Object.keys(gameData.dexData).length) * 1000) / 10}%)`;
     },
+  },
+  dexFormsCaught: {
+    label_key: "formsCaught",
+    labelFallback: () => ((i18next.resolvedLanguage ?? "en").startsWith("ko") ? "폼 수집" : "Forms collected"),
+    sourceFunc: getDexFormProgress,
   },
   ribbonsOwned: {
     label_key: "ribbonsOwned",
@@ -453,7 +484,11 @@ export class GameStatsUiHandler extends UiHandler {
       const value = stat.sourceFunc?.(this.gameData) ?? "-";
       const valAsInt = Number.parseInt(value);
       this.statLabels[s].setText(
-        !stat.hidden || Number.isNaN(value) || valAsInt ? i18next.t(`gameStatsUiHandler:${stat.label_key}`) : "???",
+        !stat.hidden || Number.isNaN(value) || valAsInt
+          ? stat.labelFallback
+            ? i18next.t(`gameStatsUiHandler:${stat.label_key}`, { defaultValue: stat.labelFallback() })
+            : i18next.t(`gameStatsUiHandler:${stat.label_key}`)
+          : "???",
       );
       this.statValues[s].setText(value);
     });

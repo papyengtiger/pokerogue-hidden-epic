@@ -1,18 +1,23 @@
-import { AbAttrParamsWithCancel, ConditionalDynamicFieldAllMovePowerBoostAbAttr, PreAttackModifyPowerAbAttrParams } from "#abilities/ability";
-import { blocksInstantChargeByAbsoluteTime, bypassChargeOrRechargeByAbsoluteTime } from "#abilities/ability";
+import {
+  type AbAttrParamsWithCancel,
+  blocksInstantChargeByAbsoluteTime,
+  blocksOffensiveAbility,
+  bypassChargeOrRechargeByAbsoluteTime,
+  ConditionalDynamicFieldAllMovePowerBoostAbAttr,
+  canStalwartBypass,
+  type PreAttackModifyPowerAbAttrParams,
+} from "#abilities/ability";
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { blocksNonDirectDamage } from "#abilities/block-non-direct-damage";
 import { loggedInUser } from "#app/account";
-import { GameMode } from "#app/game-mode";
+import type { GameMode } from "#app/game-mode";
 import { globalScene } from "#app/global-scene";
 import { recordItemOverload } from "#app/item-overload";
 import { getPokemonNameWithAffix } from "#app/messages";
 import { isMaxMove } from "#balance/trs";
-import { EntryHazardTag } from "#data/arena-tag";
-import { WeakenMoveTypeTag } from "#data/arena-tag";
+import { type EntryHazardTag, getNormalMoveConversionType, WeakenMoveTypeTag } from "#data/arena-tag";
 import { MoveChargeAnim } from "#data/battle-anims";
 import {
-  BideTag,
   CommandedTag,
   EncoreTag,
   GulpMissileTag,
@@ -30,8 +35,8 @@ import {
   berryResistTypeMap,
   getBerryEffectFunc,
   getBerryName,
-  TYPE_PRIORITY_BERRIES,
-  TYPE_PRIORITY_TYPE_MAP,
+  getPriorityBerryBoost,
+  type PriorityBerryPlan,
 } from "#data/berry";
 import { allAbilities, allMoves } from "#data/data-lists";
 import { SpeciesFormChangeRevertWeatherFormTrigger } from "#data/form-change-triggers";
@@ -46,7 +51,7 @@ import { ArenaTagType } from "#enums/arena-tag-type";
 import { BattleType } from "#enums/battle-type";
 import { BattlerIndex } from "#enums/battler-index";
 import { BattlerTagType } from "#enums/battler-tag-type";
-import { BerryType } from "#enums/berry-type";
+import type { BerryType } from "#enums/berry-type";
 import { BiomeId } from "#enums/biome-id";
 import { ChallengeType } from "#enums/challenge-type";
 import { Command } from "#enums/command";
@@ -59,6 +64,7 @@ import { MoveEffectTrigger } from "#enums/move-effect-trigger";
 import { MoveFlags } from "#enums/move-flags";
 import { MoveFlags2 } from "#enums/move-flags-2";
 import { MoveId } from "#enums/move-id";
+import { MovePhaseTimingModifier } from "#enums/move-phase-timing-modifier";
 import { MoveResult } from "#enums/move-result";
 import { MoveTarget } from "#enums/move-target";
 import { isVirtual, MoveUseMode } from "#enums/move-use-mode";
@@ -71,9 +77,7 @@ import { StatusEffect } from "#enums/status-effect";
 import { SwitchType } from "#enums/switch-type";
 import { WeatherType } from "#enums/weather-type";
 import { MoveUsedEvent } from "#events/battle-scene";
-import { EnemyPokemon } from "#field/pokemon";
-import { Pokemon } from "#field/pokemon";
-import { PokemonTurnData } from "#data/pokemon-data";
+import { type EnemyPokemon, Pokemon } from "#field/pokemon";
 import {
   AttackTypeBoosterModifier,
   BeakMoveModifier,
@@ -97,10 +101,10 @@ import {
   MoveAbilityBypassModifier,
   MoveEffectChanceMultiplierItemModifier,
   OvercoatModifier,
+  PersistentModifier,
   PinchMoveModifier,
   PokemonFormChangeItemModifier,
   PokemonHeldItemModifier,
-  PersistentModifier,
   PokemonMoveAccuracyBoosterModifier,
   PokemonMultiHitModifier,
   PreserveBerryModifier,
@@ -144,12 +148,11 @@ import { hasModifierSided, moveHeldItemOneStack_Sided } from "#moves/move-held-i
 import { frenzyMissFunc, getCounterAttackTarget, getMoveTargets } from "#moves/move-utils";
 import { NATURAL_GIFT_BERRY_TO_MOVE } from "#moves/natural-gift-utils";
 import { PokemonMove } from "#moves/pokemon-move";
-import { RecycleSnapshot } from "#moves/recycle-snapshot";
-import { MovePhaseTimingModifier } from "#enums/move-phase-timing-modifier";
-import { MovePhase } from "#phases/move-phase";
+import type { RecycleSnapshot } from "#moves/recycle-snapshot";
+import type { MovePhase } from "#phases/move-phase";
 import { PokemonHealPhase } from "#phases/pokemon-heal-phase";
-import { Localizable } from "#types/locales";
-import {
+import type { Localizable } from "#types/locales";
+import type {
   ChargingMove,
   MoveAttrMap,
   MoveAttrString,
@@ -157,7 +160,7 @@ import {
   MoveKindString,
   MoveMessageFunc,
 } from "#types/move-types";
-import { TurnMove } from "#types/turn-move";
+import type { TurnMove } from "#types/turn-move";
 import { coerceArray } from "#utils/array";
 import { applyChallenges } from "#utils/challenge-utils";
 import { BooleanHolder, NumberHolder, randSeedFloat, randSeedInt, randSeedItem, toDmgValue } from "#utils/common";
@@ -268,16 +271,14 @@ export abstract class Move implements Localizable {
    * @returns An array containing all attributes matching `attrType`, or an empty array if none match.
    */
   getAttrs<T extends MoveAttrString>(attrType: T): MoveAttrMap[T][] {
-  const targetAttr = MoveAttrs[attrType];
+    const targetAttr = MoveAttrs[attrType];
 
-  if (!targetAttr) {
-    return [];
+    if (!targetAttr) {
+      return [];
+    }
+
+    return this.attrs.filter(attr => attr instanceof targetAttr) as MoveAttrMap[T][];
   }
-
-  return this.attrs.filter(
-    attr => attr instanceof targetAttr
-  ) as MoveAttrMap[T][];
-}
 
   /**
    * Check if a move has an attribute that matches `attrType`.
@@ -427,7 +428,7 @@ export abstract class Move implements Localizable {
     if (this.hasFlag(MoveFlags.POWDER_MOVE)) {
       // OvercoatModifier(방진고글)가 적용된 상태인지 확인
       // 보유 여부 판정 시 도구의 apply()를 실행하지 않는다.
-      const hasSafetyGoggles = target.getHeldItems().some(mod => mod instanceof OvercoatModifier);
+      const hasSafetyGoggles = target.getActiveHeldItems().some(mod => mod instanceof OvercoatModifier);
 
       if (hasSafetyGoggles) {
         return true; // 방진고글 효과로 인해 가루 기술 면역
@@ -463,9 +464,15 @@ export abstract class Move implements Localizable {
       return false;
     }
 
+    if (canStalwartBypass(user, target, this)) {
+      return false;
+    }
+
     const bypassed = new BooleanHolder(false);
     // TODO: Allow this to be simulated
-    applyAbAttrs("InfiltratorAbAttr", { pokemon: user, bypassed });
+    if (!blocksOffensiveAbility(target, user, this)) {
+      applyAbAttrs("InfiltratorAbAttr", { pokemon: user, bypassed });
+    }
 
     return !bypassed.value && !this.hasFlag(MoveFlags.SOUND_BASED) && !this.hasFlag(MoveFlags.IGNORE_SUBSTITUTE);
   }
@@ -886,203 +893,208 @@ export abstract class Move implements Localizable {
     user,
     target,
     isFollowUp = false,
+    skipAbilityBypass = false,
   }: {
     flag: MoveFlags | MoveFlags2;
+    skipAbilityBypass?: boolean;
     user: Pokemon;
     target?: Pokemon;
     isFollowUp?: boolean;
   }): boolean {
     switch (flag) {
       case MoveFlags.MAKES_CONTACT: {
-        const existingProtectModifier = user.getHeldItems().find(mod => mod instanceof IgnoreContactItemModifier);
+        let itemPreventsContact = false;
+        const existingProtectModifier = user.getActiveHeldItems().find(mod => mod instanceof IgnoreContactItemModifier);
 
         const hasProtectivePads = !!existingProtectModifier;
 
         // 🔹 PunchingGloveModifier (펀치기술용)
-        const existingPunchingGloveModifier = user.getHeldItems().find(mod => mod instanceof PunchingGloveModifier);
+        const existingPunchingGloveModifier = user
+          .getActiveHeldItems()
+          .find(mod => mod instanceof PunchingGloveModifier);
 
         const hasPunchingGlove = existingPunchingGloveModifier;
 
         // 🔹 SlicingMoveModifier (베기기술용)
-        const existingSlicingMoveModifier = user.getHeldItems().find(mod => mod instanceof SlicingMoveModifier);
+        const existingSlicingMoveModifier = user.getActiveHeldItems().find(mod => mod instanceof SlicingMoveModifier);
 
         const hasSlicingCharm = existingSlicingMoveModifier;
 
-        const existingBitingMoveModifier = user.getHeldItems().find(mod => mod instanceof BitingMoveModifier);
+        const existingBitingMoveModifier = user.getActiveHeldItems().find(mod => mod instanceof BitingMoveModifier);
 
         const hasPowerTeeth = existingBitingMoveModifier;
 
-        const existingHeadMoveModifier = user.getHeldItems().find(mod => mod instanceof HeadMoveModifier);
+        const existingHeadMoveModifier = user.getActiveHeldItems().find(mod => mod instanceof HeadMoveModifier);
 
         const hasPowerHelmet = existingHeadMoveModifier;
 
-        const existingHornMoveModifier = user.getHeldItems().find(mod => mod instanceof HornMoveModifier);
+        const existingHornMoveModifier = user.getActiveHeldItems().find(mod => mod instanceof HornMoveModifier);
 
         const hasHornHelmet = existingHornMoveModifier;
 
-        const existingKickMoveModifier = user.getHeldItems().find(mod => mod instanceof KickMoveModifier);
+        const existingKickMoveModifier = user.getActiveHeldItems().find(mod => mod instanceof KickMoveModifier);
 
         const hasPowerProtector = existingKickMoveModifier;
 
-        const existingSpearMoveModifier = user.getHeldItems().find(mod => mod instanceof SpearMoveModifier);
+        const existingSpearMoveModifier = user.getActiveHeldItems().find(mod => mod instanceof SpearMoveModifier);
 
         const hasSpikeSpear = existingSpearMoveModifier;
 
-        const existingWingMoveModifier = user.getHeldItems().find(mod => mod instanceof WingMoveModifier);
+        const existingWingMoveModifier = user.getActiveHeldItems().find(mod => mod instanceof WingMoveModifier);
 
         const hasPowerFeather = existingWingMoveModifier;
 
-        const existingHammerMoveModifier = user.getHeldItems().find(mod => mod instanceof HammerMoveModifier);
+        const existingHammerMoveModifier = user.getActiveHeldItems().find(mod => mod instanceof HammerMoveModifier);
 
         const hasMightyHammer = existingHammerMoveModifier;
 
-        const existingClawMoveModifier = user.getHeldItems().find(mod => mod instanceof ClawMoveModifier);
+        const existingClawMoveModifier = user.getActiveHeldItems().find(mod => mod instanceof ClawMoveModifier);
 
         const hasPowerClaw = existingClawMoveModifier;
 
-        const existingPinchMoveModifier = user.getHeldItems().find(mod => mod instanceof PinchMoveModifier);
+        const existingPinchMoveModifier = user.getActiveHeldItems().find(mod => mod instanceof PinchMoveModifier);
 
         const hasPowerPinch = existingPinchMoveModifier;
 
-        const existingBeakMoveModifier = user.getHeldItems().find(mod => mod instanceof BeakMoveModifier);
+        const existingBeakMoveModifier = user.getActiveHeldItems().find(mod => mod instanceof BeakMoveModifier);
 
         const hasHardenBeak = existingBeakMoveModifier;
 
-        const existingDashMoveModifier = user.getHeldItems().find(mod => mod instanceof DashMoveModifier);
+        const existingDashMoveModifier = user.getActiveHeldItems().find(mod => mod instanceof DashMoveModifier);
 
         const hasFastBoots = existingDashMoveModifier;
 
-        const existingSpinMoveModifier = user.getHeldItems().find(mod => mod instanceof SpinMoveModifier);
+        const existingSpinMoveModifier = user.getActiveHeldItems().find(mod => mod instanceof SpinMoveModifier);
 
         const hasSpinTop = existingSpinMoveModifier;
 
-        const existingDrillMoveModifier = user.getHeldItems().find(mod => mod instanceof DrillMoveModifier);
+        const existingDrillMoveModifier = user.getActiveHeldItems().find(mod => mod instanceof DrillMoveModifier);
 
         const hasPowerDrill = existingDrillMoveModifier;
 
-        const existingWhipMoveModifier = user.getHeldItems().find(mod => mod instanceof WhipMoveModifier);
+        const existingWhipMoveModifier = user.getActiveHeldItems().find(mod => mod instanceof WhipMoveModifier);
 
         const hasPowerRope = existingWhipMoveModifier;
 
-        const existingWheelMoveModifier = user.getHeldItems().find(mod => mod instanceof WheelMoveModifier);
+        const existingWheelMoveModifier = user.getActiveHeldItems().find(mod => mod instanceof WheelMoveModifier);
 
         const hasPowerWheel = existingWheelMoveModifier;
 
-        const existingTailMoveModifier = user.getHeldItems().find(mod => mod instanceof TailMoveModifier);
+        const existingTailMoveModifier = user.getActiveHeldItems().find(mod => mod instanceof TailMoveModifier);
 
         const hasPowerTail = existingTailMoveModifier;
 
         // ✅ PunchingGlove 효과
         if (hasPunchingGlove && this && this.hasFlag(MoveFlags.PUNCHING_MOVE)) {
-          this.setFlag(MoveFlags.MAKES_CONTACT, false);
+          itemPreventsContact = true;
           user.increaseMovePower(1.3);
           console.log(`[PunchingGlove] ${this.name} → 위력 1.3배 & 비접촉`);
         }
 
         // ✅ SlicingMoveModifier 효과
         if (hasSlicingCharm && this && this.hasFlag(MoveFlags.SLICING_MOVE)) {
-          this.setFlag(MoveFlags.MAKES_CONTACT, false);
+          itemPreventsContact = true;
           user.increaseMovePower(1.3);
           console.log(`[SlicingMoveModifier] ${this.name} → 위력 1.3배 & 비접촉`);
         }
 
         if (hasPowerHelmet && this && this.hasFlag(MoveFlags.HEAD_MOVE)) {
-          this.setFlag(MoveFlags.MAKES_CONTACT, false);
+          itemPreventsContact = true;
           user.increaseMovePower(1.3);
           console.log(`[HeadMoveModifier] ${this.name} → 위력 1.3배 & 비접촉`);
         }
 
         if (hasPowerTeeth && this && this.hasFlag(MoveFlags.BITING_MOVE)) {
-          this.setFlag(MoveFlags.MAKES_CONTACT, false);
+          itemPreventsContact = true;
           user.increaseMovePower(1.3);
           console.log(`[BitingMoveModifier] ${this.name} → 위력 1.3배 & 비접촉`);
         }
 
         if (hasHornHelmet && this && this.hasFlag(MoveFlags.HORN_MOVE)) {
-          this.setFlag(MoveFlags.MAKES_CONTACT, false);
+          itemPreventsContact = true;
           user.increaseMovePower(1.3);
           console.log(`[HornMoveModifier] ${this.name} → 위력 1.3배 & 비접촉`);
         }
 
         if (hasPowerProtector && this && this.hasFlag(MoveFlags.KICK_MOVE)) {
-          this.setFlag(MoveFlags.MAKES_CONTACT, false);
+          itemPreventsContact = true;
           user.increaseMovePower(1.3);
           console.log(`[HornMoveModifier] ${this.name} → 위력 1.3배 & 비접촉`);
         }
 
         if (hasSpikeSpear && this && this.hasFlag(MoveFlags.SPEAR_MOVE)) {
-          this.setFlag(MoveFlags.MAKES_CONTACT, false);
+          itemPreventsContact = true;
           user.increaseMovePower(1.3);
           console.log(`[SpearMoveModifier] ${this.name} → 위력 1.3배 & 비접촉`);
         }
 
         if (hasPowerFeather && this && this.hasFlag(MoveFlags.WING_MOVE)) {
-          this.setFlag(MoveFlags.MAKES_CONTACT, false);
+          itemPreventsContact = true;
           user.increaseMovePower(1.3);
           console.log(`[WingMoveModifier] ${this.name} → 위력 1.3배 & 비접촉`);
         }
 
         if (hasMightyHammer && this && this.hasFlag(MoveFlags.HAMMER_MOVE)) {
-          this.setFlag(MoveFlags.MAKES_CONTACT, false);
+          itemPreventsContact = true;
           user.increaseMovePower(1.3);
           console.log(`[HammerMoveModifier] ${this.name} → 위력 1.3배 & 비접촉`);
         }
 
         if (hasPowerClaw && this && this.hasFlag(MoveFlags.CLAW_MOVE)) {
-          this.setFlag(MoveFlags.MAKES_CONTACT, false);
+          itemPreventsContact = true;
           user.increaseMovePower(1.3);
           console.log(`[ClawMoveModifier] ${this.name} → 위력 1.3배 & 비접촉`);
         }
 
         if (hasPowerPinch && this && this.hasFlag(MoveFlags2.PINCH_MOVE)) {
-          this.setFlag(MoveFlags.MAKES_CONTACT, false);
+          itemPreventsContact = true;
           user.increaseMovePower(1.3);
           console.log(`[PinchMoveModifier] ${this.name} → 위력 1.3배 & 비접촉`);
         }
 
         if (hasHardenBeak && this && this.hasFlag(MoveFlags2.BEAK_MOVE)) {
-          this.setFlag(MoveFlags.MAKES_CONTACT, false);
+          itemPreventsContact = true;
           user.increaseMovePower(1.3);
           console.log(`[BeakMoveModifier] ${this.name} → 위력 1.3배 & 비접촉`);
         }
 
         if (hasFastBoots && this && this.hasFlag(MoveFlags2.DASH_MOVE)) {
-          this.setFlag(MoveFlags.MAKES_CONTACT, false);
+          itemPreventsContact = true;
           user.increaseMovePower(1.3);
           console.log(`[DashMoveModifier] ${this.name} → 위력 1.3배 & 비접촉`);
         }
 
         if (hasSpinTop && this && this.hasFlag(MoveFlags2.SPIN_MOVE)) {
-          this.setFlag(MoveFlags.MAKES_CONTACT, false);
+          itemPreventsContact = true;
           user.increaseMovePower(1.3);
           console.log(`[SpinMoveModifier] ${this.name} → 위력 1.3배 & 비접촉`);
         }
 
         if (hasPowerDrill && this && this.hasFlag(MoveFlags2.DRILL_MOVE)) {
-          this.setFlag(MoveFlags.MAKES_CONTACT, false);
+          itemPreventsContact = true;
           user.increaseMovePower(1.3);
           console.log(`[DrillMoveModifier] ${this.name} → 위력 1.3배 & 비접촉`);
         }
 
         if (hasPowerRope && this && this.hasFlag(MoveFlags2.WHIP_MOVE)) {
-          this.setFlag(MoveFlags.MAKES_CONTACT, false);
+          itemPreventsContact = true;
           user.increaseMovePower(1.3);
           console.log(`[WhipMoveModifier] ${this.name} → 위력 1.3배 & 비접촉`);
         }
 
         if (hasPowerWheel && this && this.hasFlag(MoveFlags2.WHEEL_MOVE)) {
-          this.setFlag(MoveFlags.MAKES_CONTACT, false);
+          itemPreventsContact = true;
           user.increaseMovePower(1.3);
           console.log(`[WheelMoveModifier] ${this.name} → 위력 1.3배 & 비접촉`);
         }
 
         if (hasPowerTail && this && this.hasFlag(MoveFlags2.TAIL_MOVE)) {
-          this.setFlag(MoveFlags.MAKES_CONTACT, false);
+          itemPreventsContact = true;
           user.increaseMovePower(1.3);
           console.log(`[TailMoveModifier] ${this.name} → 위력 1.3배 & 비접촉`);
         }
 
-        if (hasProtectivePads) {
+        if (hasProtectivePads || itemPreventsContact) {
           return false;
         }
 
@@ -1102,7 +1114,7 @@ export abstract class Move implements Localizable {
         const holderIsPlayer = user.isPlayer();
 
         // 1) 기존 bypass 아이템
-        const existingBypassMod = user.getHeldItems().find(mod => mod instanceof MoveAbilityBypassModifier);
+        const existingBypassMod = user.getActiveHeldItems().find(mod => mod instanceof MoveAbilityBypassModifier);
 
         const bypassMod = existingBypassMod;
 
@@ -1117,12 +1129,12 @@ export abstract class Move implements Localizable {
 
         // ✅ 1-b) Urshifu Gloves: held item로 직접 체크
         const heldGlove = user
-          .getHeldItems()
+          .getActiveHeldItems()
           .find((i): i is UrshifuGloveAbilityBypassModifier => i instanceof UrshifuGloveAbilityBypassModifier);
 
         console.log(
           "[GLOVE CHECK]",
-          user.getHeldItems().map(i => i.constructor.name),
+          user.getActiveHeldItems().map(i => i.constructor.name),
           "formKey=",
           user.getFormKey(),
           "type=",
@@ -1130,7 +1142,7 @@ export abstract class Move implements Localizable {
         );
 
         const heldMods = globalScene
-          .getModifiers(PokemonHeldItemModifier, holderIsPlayer)
+          .getActiveModifiers(PokemonHeldItemModifier, holderIsPlayer)
           .filter((m: any) => m.pokemonId === user.id);
 
         if (heldGlove && target) {
@@ -1143,7 +1155,11 @@ export abstract class Move implements Localizable {
         }
 
         // 2) 특성 기반
-        if (user.hasAbilityWithAttr("MoveAbilityBypassAbAttr")) {
+        if (
+          !skipAbilityBypass
+          && !(target && target !== user && target.hasActiveImpregnable())
+          && user.hasAbilityWithAttr("MoveAbilityBypassAbAttr")
+        ) {
           const abilityEffectsIgnored = new BooleanHolder(false);
 
           applyAbAttrs("MoveAbilityBypassAbAttr", {
@@ -1163,10 +1179,20 @@ export abstract class Move implements Localizable {
 
       case MoveFlags.IGNORE_PROTECT:
         if (
-          (user.hasAbilityWithAttr("IgnoreProtectOnContactAbAttr")
+          this.category !== MoveCategory.STATUS
+          && !this.hasAttr("FixedDamageAttr")
+          && !this.hasAttr("OneHitKOAttr")
+          && !blocksOffensiveAbility(target, user, this)
+          && user.hasAbilityWithAttr("SiegeAssaultAbAttr")
+        ) {
+          return true;
+        }
+        if (
+          !blocksOffensiveAbility(target, user, this)
+          && ((user.hasAbilityWithAttr("IgnoreProtectOnContactAbAttr")
             && this.doesFlagEffectApply({ flag: MoveFlags.MAKES_CONTACT, user }))
-          || (user.hasAbilityWithAttr("IgnoreProtectOnDrillAbAttr")
-            && this.doesFlagEffectApply({ flag: MoveFlags2.DRILL_MOVE, user }))
+            || (user.hasAbilityWithAttr("IgnoreProtectOnDrillAbAttr")
+              && this.doesFlagEffectApply({ flag: MoveFlags2.DRILL_MOVE, user })))
         ) {
           return true;
         }
@@ -1200,10 +1226,23 @@ export abstract class Move implements Localizable {
    * @returns boolean: false if any of the apply()'s return false, else true
    */
   applyConditions(user: Pokemon, target: Pokemon, move: Move): boolean {
-    return this.conditions.every(cond => cond.apply(user, target, move));
+    return !this.isBlockedByBattleAddict(user) && this.conditions.every(cond => cond.apply(user, target, move));
+  }
+
+  /** Battle Addict prohibits status moves while the ability is active. */
+  public isBlockedByBattleAddict(user: Pokemon): boolean {
+    return this.category === MoveCategory.STATUS && user.hasAbility(AbilityId.BATTLE_ADDICT);
+  }
+
+  private getBattleAddictRestrictionText(user: Pokemon): string {
+    return `${getPokemonNameWithAffix(user)}은(는) 배틀광 특성으로 변화 기술을 사용할 수 없다!`;
   }
 
   public checkRestrictions(user: Pokemon): [isUsable: boolean, restrictionMessage: string] {
+    if (this.isBlockedByBattleAddict(user)) {
+      return [false, this.getBattleAddictRestrictionText(user)];
+    }
+
     for (const restriction of this.restrictions) {
       if (restriction.apply(user, this)) {
         return [false, restriction.getSelectionDeniedText(user, this)];
@@ -1221,6 +1260,9 @@ export abstract class Move implements Localizable {
    * @returns string of the custom failure text, or `null` if it uses the default text ("But it failed!")
    */
   getFailedText(user: Pokemon, target: Pokemon, move: Move): string | undefined {
+    if (this.isBlockedByBattleAddict(user)) {
+      return this.getBattleAddictRestrictionText(user);
+    }
     for (const attr of this.attrs) {
       const failedText = attr.getFailedText(user, target, move);
       if (failedText) {
@@ -1305,7 +1347,7 @@ export abstract class Move implements Localizable {
 
     if (globalScene.arena.weather?.weatherType === WeatherType.FOG) {
       const ignoreWeather = globalScene
-        .getModifiers(IgnoreWeatherEffectsItemModifier)
+        .getActiveModifiers(IgnoreWeatherEffectsItemModifier)
         .some(mod => mod instanceof IgnoreWeatherEffectsItemModifier && mod.pokemonId === user.id);
 
       if (!ignoreWeather) {
@@ -1324,7 +1366,7 @@ export abstract class Move implements Localizable {
 
     // 5. EvasiveItemModifier 효과: target이 가진 경우, 명중률 감소
     const evasiveMods = globalScene
-      .getModifiers(EvasiveItemModifier)
+      .getActiveModifiers(EvasiveItemModifier)
       .filter((mod): mod is EvasiveItemModifier => mod instanceof EvasiveItemModifier && mod.pokemonId === target.id);
 
     if (evasiveMods.length > 0) {
@@ -1333,9 +1375,7 @@ export abstract class Move implements Localizable {
       moveAccuracy.value = Math.floor(moveAccuracy.value * (1 - debuffPercent / 100));
     }
 
-    const defenderHeldMods = globalScene.findModifiers(
-      m => m instanceof PokemonHeldItemModifier && m.pokemonId === target.id,
-    );
+    const defenderHeldMods = target.getActiveHeldItems();
 
     const boosterMods = defenderHeldMods.filter(
       m => m instanceof SpeciesStatBoosterModifier,
@@ -1378,7 +1418,8 @@ export abstract class Move implements Localizable {
    * @param target {@linkcode Pokemon} The Pokémon being targeted by the move.
    * @returns The calculated power of the move.
    */
-  calculateBattlePower(source: Pokemon, target: Pokemon, simulated = false): number {
+  calculateBattlePower(source: Pokemon, target: Pokemon, simulated = false, ignoreSourceAbility = false): number {
+    ignoreSourceAbility ||= blocksOffensiveAbility(target, source, this);
     const fmtPracticeValue = (n: number) => Math.floor(n);
 
     if (this.category === MoveCategory.STATUS) {
@@ -1469,7 +1510,8 @@ export abstract class Move implements Localizable {
 
       if (
         firstAttack
-        && (firstAttack.result === HitResult.SUPER_EFFECTIVE || Number(firstAttack.result) === Number(HitResult.EXTREMELY_EFFECTIVE))
+        && (firstAttack.result === HitResult.SUPER_EFFECTIVE
+          || Number(firstAttack.result) === Number(HitResult.EXTREMELY_EFFECTIVE))
       ) {
         // ✅ NATURAL GIFT 등으로 대체된 기술이면 그 기술 타입 기준
         const moveType = effectiveMove.type;
@@ -1522,7 +1564,7 @@ export abstract class Move implements Localizable {
     applyMoveAttrs("VariablePowerAttr", source, target, effectiveMove, power);
 
     // ✅ 이판사판벨트: 반동 계열 기술 위력 1.3배
-    const recoilBelt = source.getHeldItems().find(m => m instanceof RecoilBoosterModifier);
+    const recoilBelt = source.getActiveHeldItems().find(m => m instanceof RecoilBoosterModifier);
 
     const hasRecoilMove =
       this.hasFlag(MoveFlags.RECKLESS_MOVE)
@@ -1567,18 +1609,20 @@ export abstract class Move implements Localizable {
     const typeChangeHolder = new NumberHolder(this.type);
 
     // ✅ 최종 타입 계산 (기존 스타일 1번만!)
-    applyAbAttrs("MoveTypeChangeAbAttr", {
-      pokemon: source,
-      opponent: target,
-      move: this,
-      simulated: true,
-      moveType: typeChangeHolder,
-      power: typeChangeMovePowerMultiplier,
-    });
+    if (!ignoreSourceAbility) {
+      applyAbAttrs("MoveTypeChangeAbAttr", {
+        pokemon: source,
+        opponent: target,
+        move: this,
+        simulated: true,
+        moveType: typeChangeHolder,
+        power: typeChangeMovePowerMultiplier,
+      });
+    }
 
     // ✅ FormChangeItem(드라이브 포함) 위력 1.5배 (최종 타입 = typeChangeHolder.value 기준)
     const formItems = source
-      .getHeldItems()
+      .getActiveHeldItems()
       .filter(i => i instanceof PokemonFormChangeItemModifier) as unknown as PokemonFormChangeItemModifier[];
     for (const m of formItems) {
       const before = power.value;
@@ -1594,9 +1638,11 @@ export abstract class Move implements Localizable {
       move: this,
     };
 
-    applyAbAttrs("VariableMovePowerAbAttr", abAttrParams);
+    if (!ignoreSourceAbility) {
+      applyAbAttrs("VariableMovePowerAbAttr", abAttrParams);
+    }
     const ally = source.getAlly();
-    if (ally != null && target != null) {
+    if (!ignoreSourceAbility && ally != null && target != null) {
       applyAbAttrs("AllyMoveCategoryPowerBoostAbAttr", {
         pokemon: ally, // ✅ 능력 소유자(아군)
         opponent: target, // ✅ 상대
@@ -1606,7 +1652,7 @@ export abstract class Move implements Localizable {
       });
     }
 
-    const protectivePads = source.getHeldItems().find(item => item instanceof IgnoreContactItemModifier) as
+    const protectivePads = source.getActiveHeldItems().find(item => item instanceof IgnoreContactItemModifier) as
       | IgnoreContactItemModifier
       | undefined;
 
@@ -1626,7 +1672,10 @@ export abstract class Move implements Localizable {
       && power.value < 60
       && this.priority <= 0
       && !this.hasAttr("MultiHitAttr")
-      && !globalScene.findModifier(m => m instanceof PokemonMultiHitModifier && m.pokemonId === source.id)
+      && !globalScene.findActiveModifier(
+        m => m instanceof PokemonMultiHitModifier && m.pokemonId === source.id,
+        source.isPlayer(),
+      )
     ) {
       power.value = 60;
     }
@@ -1640,6 +1689,9 @@ export abstract class Move implements Localizable {
     ]);
 
     const fieldAuras = auraEntries.filter(({ owner, aura }) => {
+      if (ignoreSourceAbility && owner.isPlayer() === source.isPlayer()) {
+        return false;
+      }
       const cond = (aura as any).getCondition?.();
       return !cond || cond(owner, target, this);
     });
@@ -1650,25 +1702,21 @@ export abstract class Move implements Localizable {
       aura.apply({ pokemon: auraPokemon, opponent: target, move: this, simulated, power });
     }
 
-    const alliedField: Pokemon[] = source.isPlayer()
-  ? globalScene.getPlayerField()
-  : globalScene.getEnemyField();
+    const alliedField: Pokemon[] = source.isPlayer() ? globalScene.getPlayerField() : globalScene.getEnemyField();
 
-for (const ally of alliedField) {
-  const auras = ally.getAbilityAttrs(
-    "UserFieldMoveTypePowerBoostAbAttr",
-  );
+    for (const ally of ignoreSourceAbility ? [] : alliedField) {
+      const auras = ally.getAbilityAttrs("UserFieldMoveTypePowerBoostAbAttr");
 
-  for (const aura of auras) {
-    aura.apply({
-      pokemon: source,
-      opponent: target,
-      move: effectiveMove,
-      simulated,
-      power,
-    });
-  }
-}
+      for (const aura of auras) {
+        aura.apply({
+          pokemon: source,
+          opponent: target,
+          move: effectiveMove,
+          simulated,
+          power,
+        });
+      }
+    }
 
     power.value *= typeChangeMovePowerMultiplier.value;
 
@@ -1698,7 +1746,7 @@ for (const ally of alliedField) {
 
     {
       const sbMods = globalScene
-        .getModifiers(SpeciesStatBoosterModifier, source.isPlayer())
+        .getActiveModifiers(SpeciesStatBoosterModifier, source.isPlayer())
         .filter((m: any) => m?.pokemonId === source.id) as any[];
 
       for (const sb of sbMods) {
@@ -1722,7 +1770,7 @@ for (const ally of alliedField) {
             });
             console.log(
               "[SBOO][DBG] heldItemMods=",
-              source.getHeldItems().map(x => x?.constructor?.name),
+              source.getActiveHeldItems().map(x => x?.constructor?.name),
             );
           }
         } else if (!simulated) {
@@ -1785,7 +1833,7 @@ for (const ally of alliedField) {
     return power.value;
   }
 
-  getPriority(user: Pokemon, simulated = true) {
+  getPriority(user: Pokemon, simulated = true, berryPlan?: PriorityBerryPlan | null) {
     const priority = new NumberHolder(this.priority);
 
     applyMoveAttrs("IncrementMovePriorityAttr", user, null, this, priority);
@@ -1817,78 +1865,9 @@ for (const ally of alliedField) {
         });
       }
     }
-    // ───────────────────────────────────────────────
-    // ✅ 타입 선공 열매
-    // ───────────────────────────────────────────────
-    const moveData = allMoves?.[this.id];
-    const baseType: PokemonType = moveData?.type ?? this.type;
-
-    const typeHolder = new NumberHolder(baseType);
-    const powerHolder = new NumberHolder(this.power ?? moveData?.power ?? 1);
-
-    applyAbAttrs("MoveTypeChangeAbAttr", {
-      pokemon: user,
-      // 이 특성의 타입 변경 계산에서는 상대를 사용하지 않지만 인터페이스상 필수입니다.
-      opponent: user,
-      simulated,
-      move: this,
-      moveType: typeHolder,
-      power: powerHolder,
-    });
-
-    const actualType = typeHolder.value;
-
-    const berries = user.getHeldBerryTypes?.() ?? [];
-    const priorityBerry = berries.find(b => TYPE_PRIORITY_BERRIES.has(b) && TYPE_PRIORITY_TYPE_MAP[b] === actualType);
-
-    if (priorityBerry != null) {
-      priority.value += 1;
-
-      if (!simulated) {
-        const td: any = (user.turnData ??= new PokemonTurnData()); // ✅ {} 금지
-        if (td.priorityBerryReserved == null) {
-          td.priorityBerryReserved = priorityBerry;
-          td.priorityBerryReservedMoveId = this.id;
-        }
-      }
-    }
-
-    // ───────────────────────────────────────────────
-    // ✅ 커스타프(애슈): primed(battleData) && stillLow(이번 턴도 저체력)
-    // ───────────────────────────────────────────────
-    const hasCustap = berries.includes(BerryType.CUSTAP);
-    if (hasCustap) {
-      const hpRatioReq = new NumberHolder(0.25);
-      applyAbAttrs("ReduceBerryUseThresholdAbAttr", { pokemon: user, hpRatioReq });
-
-      const bd: any = (user as any).battleData;
-      const primed = !!bd?.custapPrimed;
-
-      const stillLow = user.hp > 0 && user.getHpRatio() <= hpRatioReq.value;
-
-      if (primed && stillLow) {
-        priority.value += 1;
-
-        if (!simulated) {
-          const td: any = (user.turnData ??= new PokemonTurnData()); // ✅ 통일
-          if (td.priorityBerryReserved == null) {
-            td.priorityBerryReserved = BerryType.CUSTAP;
-            td.priorityBerryReservedMoveId = this.id;
-          }
-        }
-      }
-
-      if (!simulated) {
-        console.log("[CUSTAP DBG]", user.name, {
-          hp: user.hp,
-          ratio: user.getHpRatio?.(),
-          primed,
-          stillLow,
-          hpRatioReq: hpRatioReq.value,
-          hasCustap,
-        });
-      }
-    }
+    // A type-priority berry adds one priority level, never a separate speed bypass.
+    // An explicit order snapshot also prevents re-evaluating items inside the sort comparator.
+    priority.value += berryPlan === undefined ? getPriorityBerryBoost(user, this) : (berryPlan?.priorityBoost ?? 0);
 
     return priority.value;
   }
@@ -1915,16 +1894,25 @@ for (const ally of alliedField) {
         // 기본 타격 횟수 계산
         let hitCount = multiHitAttr.calculateExpectedHitCount(this);
         const multiHitType = multiHitAttr.getMultiHitType();
-        const maxHits = multiHitType === MultiHitType._2_TO_5 ? 5
-          : multiHitType === MultiHitType._2 ? 2
-          : multiHitType === MultiHitType._3 ? 3
-          : multiHitType === MultiHitType._10 ? 10
-          : hitCount;
+        const maxHits =
+          multiHitType === MultiHitType._2_TO_5
+            ? 5
+            : multiHitType === MultiHitType._2
+              ? 2
+              : multiHitType === MultiHitType._3
+                ? 3
+                : multiHitType === MultiHitType._10
+                  ? 10
+                  : hitCount;
 
         // 🔹 속임수주사위 적용 조건
         if (user) {
           const pokemonId = user.id;
-          const modifiers = globalScene.getModifiers(MaxMultiHitModifier).filter((mod): mod is MaxMultiHitModifier => mod instanceof MaxMultiHitModifier && mod.pokemonId === pokemonId);
+          const modifiers = globalScene
+            .getActiveModifiers(MaxMultiHitModifier)
+            .filter(
+              (mod): mod is MaxMultiHitModifier => mod instanceof MaxMultiHitModifier && mod.pokemonId === pokemonId,
+            );
 
           if (modifiers.length > 0 && multiHitType === MultiHitType._2_TO_5) {
             hitCount = maxHits;
@@ -2439,7 +2427,7 @@ export class MoveEffectAttr extends MoveAttr {
 
     // 1) SheerForce 판정 (공격기면 부가효과 제거) - ✅ 예외기술 제외
     const sheerForce = globalScene
-      .getModifiers(SheerForceItemModifier, user.isPlayer())
+      .getActiveModifiers(SheerForceItemModifier, user.isPlayer())
       .find(mod => mod instanceof SheerForceItemModifier && mod.pokemonId === user.id);
 
     const isDamagingMove = move.category !== MoveCategory.STATUS; // 네 규칙 유지
@@ -2452,25 +2440,30 @@ export class MoveEffectAttr extends MoveAttr {
     }
 
     // 2) 일반 확률 배율 (특성/도구)
-    applyAbAttrs("MoveEffectChanceMultiplierAbAttr", {
-      pokemon: user,
-      simulated: !showAbility,
-      chance: moveChance,
-      move,
-    });
+    if (!blocksOffensiveAbility(target, user, move)) {
+      applyAbAttrs("MoveEffectChanceMultiplierAbAttr", {
+        pokemon: user,
+        simulated: !showAbility,
+        chance: moveChance,
+        move,
+      });
+    }
 
     const holderIsPlayer = user.isPlayer();
 
     const sereneGraceItem =
       globalScene
-        .getModifiers(MoveEffectChanceMultiplierItemModifier, holderIsPlayer)
+        .getActiveModifiers(MoveEffectChanceMultiplierItemModifier, holderIsPlayer)
         .find(mod => mod instanceof MoveEffectChanceMultiplierItemModifier && mod.pokemonId === user.id) ?? null;
 
     // ✅ SpeciesStatBooster에서도 부가효과 2배 찾기
     const speciesChanceBoost =
       globalScene
-        .getModifiers(SpeciesStatBoosterModifier, user.isPlayer())
-        .find((mod): mod is SpeciesStatBoosterModifier => mod instanceof SpeciesStatBoosterModifier && mod.pokemonId === user.id && !!mod.getEffectChanceMult()) ?? null;
+        .getActiveModifiers(SpeciesStatBoosterModifier, user.isPlayer())
+        .find(
+          (mod): mod is SpeciesStatBoosterModifier =>
+            mod instanceof SpeciesStatBoosterModifier && mod.pokemonId === user.id && !!mod.getEffectChanceMult(),
+        ) ?? null;
 
     if ((sereneGraceItem || speciesChanceBoost) && moveChance.value > 0) {
       const mult = speciesChanceBoost?.getEffectChanceMult?.() ?? 2;
@@ -2498,7 +2491,7 @@ export class MoveEffectAttr extends MoveAttr {
       const holderIsPlayer = target.isPlayer();
 
       const hasCovertCloak = globalScene
-        .getModifiers(IgnoreMoveEffectsItemModifier, holderIsPlayer)
+        .getActiveModifiers(IgnoreMoveEffectsItemModifier, holderIsPlayer)
         .some(mod => mod instanceof IgnoreMoveEffectsItemModifier && mod.pokemonId === target.id);
 
       if (hasCovertCloak) {
@@ -2578,7 +2571,7 @@ export class FlingPrepareAttr extends MoveEffectAttr {
     let item = td.flingItem as PokemonHeldItemModifier | undefined;
 
     if (!item) {
-      const candidates = (user.getHeldItems?.() ?? []).filter(
+      const candidates = (user.getActiveHeldItems?.() ?? []).filter(
         (i: any) => i instanceof PokemonHeldItemModifier,
       ) as PokemonHeldItemModifier[];
 
@@ -2745,6 +2738,9 @@ export class HighCritAttr extends MoveAttr {
   }
 }
 
+/** Marks a fixed multi-hit move whose strikes are distributed among opposing battlers. */
+export class SplitMultiHitAttr extends MoveAttr {}
+
 export class CritOnlyAttr extends MoveAttr {
   apply(user: Pokemon, target: Pokemon, move: Move, args: any[]): boolean {
     (args[0] as BooleanHolder).value = true;
@@ -2803,7 +2799,7 @@ export class TargetHalfHpDamageAttr extends FixedDamageAttr {
     // first, determine if the hit is coming from multi lens or not
     const lensCount =
       user
-        .getHeldItems()
+        .getActiveHeldItems()
         .find(i => i instanceof PokemonMultiHitModifier)
         ?.getStackCount() ?? 0;
     if (lensCount <= 0) {
@@ -2845,7 +2841,7 @@ export class TargetFractionHpDamageAttr extends FixedDamageAttr {
   apply(user: Pokemon, target: Pokemon, move: Move, args: any[]): boolean {
     const lensCount =
       user
-        .getHeldItems()
+        .getActiveHeldItems()
         .find(i => i instanceof PokemonMultiHitModifier)
         ?.getStackCount() ?? 0;
 
@@ -3117,7 +3113,7 @@ export class RecoilAttr extends MoveEffectAttr {
 
     // ▶ 아이템으로 recoil 차단: applyItemAttrs 사용하지 않고 직접 검사
     if (!cancelled.value) {
-      const itemModifiers = globalScene.getModifiers(RecoilBoosterModifier);
+      const itemModifiers = globalScene.getActiveModifiers(RecoilBoosterModifier);
       for (const mod of itemModifiers) {
         if (mod instanceof RecoilBoosterModifier && mod.pokemonId === user.id) {
           mod.applyBlockRecoil(cancelled); // 👈 확실하게 직접 호출
@@ -3784,13 +3780,24 @@ export class BoostHealAttr extends HealAttr {
  * @see {@linkcode apply}
  */
 export class HealOnAllyAttr extends HealAttr {
+  constructor(
+    healRatio: number,
+    showAnim = false,
+    selfTarget = true,
+    private readonly allAllies = false,
+  ) {
+    super(healRatio, showAnim, selfTarget);
+  }
+
   override canApply(user: Pokemon, target: Pokemon, _move: Move, _args?: any[]): boolean {
-    // Don't trigger if not targeting an ally
-    return target === user.getAlly() && super.canApply(user, target, _move, _args);
+    // Spread healing can affect each allied target, including in triple battles.
+    const isAlly =
+      target != null && target !== user && (this.allAllies ? !user.isOpponent(target) : target === user.getAlly());
+    return isAlly && super.canApply(user, target, _move, _args);
   }
 
   override apply(user: Pokemon, target: Pokemon, _move: Move, _args: any[]): boolean {
-    if (user.isOpponent(target)) {
+    if (target == null || user.isOpponent(target) || (this.allAllies && target === user)) {
       return false;
     }
     return super.apply(user, target, _move, _args);
@@ -4359,7 +4366,7 @@ export class RecycleAttr extends MoveEffectAttr {
   apply(user: Pokemon): boolean {
     const snap = user.tempSummonData?.lastConsumedHeldItem as RecycleSnapshot | undefined;
 
-    const held = user.getHeldItems?.() ?? [];
+    const held = user.getActiveHeldItems?.() ?? [];
     console.log("[RECYCLE ENTER]", {
       snap,
       held: held.map(m => ({ id: m.type?.id, stack: (m as any).stackCount })),
@@ -5004,7 +5011,7 @@ export class InstantChargeAttr extends MoveAttr {
     if (conditionResult) {
       instantCharge.value = true;
 
-      const items = user.getHeldItems();
+      const items = user.getActiveHeldItems();
 
       const powerHerb = items.find(item => item instanceof InstantChargeItemModifier);
       if (powerHerb) {
@@ -5020,6 +5027,27 @@ export class InstantChargeAttr extends MoveAttr {
   }
 }
 
+/** Allows a species to skip charging while Terastallized, without spending a Power Herb. */
+export class TeraInstantChargeAttr extends InstantChargeAttr {
+  constructor(private readonly species: SpeciesId) {
+    super(user => user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier));
+  }
+
+  override apply(user: Pokemon, target: Pokemon | null, move: Move, args: any[]): boolean {
+    if (!user.hasSpecies(this.species) || !user.isTerastallized) {
+      return super.apply(user, target, move, args);
+    }
+
+    const instantCharge = args[0];
+    if (!(instantCharge instanceof BooleanHolder) || blocksInstantChargeByAbsoluteTime(user)) {
+      return false;
+    }
+
+    instantCharge.value = true;
+    return true;
+  }
+}
+
 /**
  * Attribute that allows charge moves to resolve in 1 turn while specific {@linkcode WeatherType | Weather}
  * is active. Should only be used for {@linkcode ChargingMove | ChargingMoves} as a `chargeAttr`.
@@ -5031,7 +5059,7 @@ export class WeatherInstantChargeAttr extends InstantChargeAttr {
       const currentWeather = globalScene.arena.weather;
 
       const ignoreWeather = globalScene
-        .getModifiers(IgnoreWeatherEffectsItemModifier)
+        .getActiveModifiers(IgnoreWeatherEffectsItemModifier)
         .some(mod => mod.shouldApply(user, currentWeather));
 
       if (ignoreWeather && !hasMegaSol(user)) {
@@ -5876,6 +5904,46 @@ export class PostVictoryStatStageChangeAttr extends MoveAttr {
   }
 }
 
+/**
+ * Activates a persistent, per-Pokemon automatic stat increase until fainting.
+ * The actual increase is performed exclusively by TurnEndPhase.
+ */
+export class AutoMagicianAttr extends MoveEffectAttr {
+  constructor() {
+    super(true, { firstHitOnly: true, firstTargetOnly: true });
+  }
+
+  override getCondition(): MoveConditionFunc {
+    return user => !user.isFainted() && !user.autoMagicianActive;
+  }
+
+  override apply(user: Pokemon, target: Pokemon, move: Move, args: any[]): boolean {
+    if (user.autoMagicianActive || user.isFainted() || !super.apply(user, target, move, args)) {
+      return false;
+    }
+
+    user.autoMagicianActive = true;
+    const name = getPokemonNameWithAffix(user);
+    const korean = (i18next.resolvedLanguage ?? i18next.language ?? "ko").startsWith("ko");
+    globalScene.phaseManager.queueMessage(
+      korean ? `${name}의 오토매직이 가동되었다!` : `${name}'s Auto Magic activated!`,
+    );
+    return true;
+  }
+
+  override getFailedText(user: Pokemon, _target: Pokemon, _move: Move): string | undefined {
+    if (user.autoMagicianActive) {
+      const korean = (i18next.resolvedLanguage ?? i18next.language ?? "ko").startsWith("ko");
+      return korean ? "이미 오토매직이 가동 중이다!" : "Auto Magic is already active!";
+    }
+    return undefined;
+  }
+
+  override getUserBenefitScore(user: Pokemon, _target: Pokemon, _move: Move): number {
+    return user.autoMagicianActive ? -20 : 8;
+  }
+}
+
 export class AcupressureStatStageChangeAttr extends MoveEffectAttr {
   constructor() {
     super();
@@ -5898,6 +5966,24 @@ export class AcupressureStatStageChangeAttr extends MoveEffectAttr {
   }
 }
 
+/** Adds a conditional bonus to a stat-stage change in the same phase. */
+export class ConditionalStatStageChangeAttr extends StatStageChangeAttr {
+  constructor(
+    stats: BattleStat[],
+    stages: number,
+    private readonly bonusStages: number,
+    private readonly bonusCondition: (user: Pokemon) => boolean,
+    selfTarget = true,
+    options?: StatStageChangeAttrOptions,
+  ) {
+    super(stats, stages, selfTarget, options);
+  }
+
+  override getLevels(user: Pokemon): number {
+    return this.stages + (this.bonusCondition(user) ? this.bonusStages : 0);
+  }
+}
+
 export class GrowthStatStageChangeAttr extends StatStageChangeAttr {
   constructor() {
     super([Stat.ATK, Stat.SPATK], 1, true);
@@ -5905,6 +5991,30 @@ export class GrowthStatStageChangeAttr extends StatStageChangeAttr {
 
   getLevels(user: Pokemon): number {
     return isSunnyForMove(user) ? this.stages + 1 : this.stages;
+  }
+}
+
+export class RoarOfMountainStatStageChangeAttr extends StatStageChangeAttr {
+  constructor() {
+    super([Stat.ATK, Stat.DEF], 1, true);
+  }
+
+  getLevels(_user: Pokemon): number {
+    const weather = globalScene.arena.weather;
+    return weather?.weatherType === WeatherType.SANDSTORM && !weather.isEffectSuppressed()
+      ? this.stages + 1
+      : this.stages;
+  }
+}
+
+export class WyvernStreamStatStageChangeAttr extends StatStageChangeAttr {
+  constructor() {
+    super([Stat.ATK, Stat.SPATK, Stat.SPD], 1, true);
+  }
+
+  override getLevels(user: Pokemon): number {
+    const side = user.isPlayer() ? ArenaTagSide.PLAYER : ArenaTagSide.ENEMY;
+    return globalScene.arena.getTagOnSide(ArenaTagType.TAILWIND, side) ? this.stages + 1 : this.stages;
   }
 }
 
@@ -6111,7 +6221,9 @@ export class ZResetStatsAttr extends MoveEffectAttr {
       globalScene.phaseManager.queueMessage(i18next.t("moveTriggers:statEliminated"));
     } else {
       this.resetStats(target);
-      globalScene.phaseManager.queueMessage(i18next.t("moveTriggers:resetStats", { pokemonName: getPokemonNameWithAffix(target) }));
+      globalScene.phaseManager.queueMessage(
+        i18next.t("moveTriggers:resetStats", { pokemonName: getPokemonNameWithAffix(target) }),
+      );
     }
 
     return true;
@@ -6842,8 +6954,8 @@ export class CorrosiveGasAttr extends MoveEffectAttr {
       return false;
     }
 
-    const items = target.getHeldItems?.() ?? [];
-    console.log("[CORROSIVE_GAS][canApply] target.getHeldItems() =", items);
+    const items = target.getActiveHeldItems?.() ?? [];
+    console.log("[CORROSIVE_GAS][canApply] target.getActiveHeldItems() =", items);
 
     if (items.length === 0) {
       console.log("[CORROSIVE_GAS][canApply] no held items → fail");
@@ -6944,7 +7056,7 @@ export class CorrosiveGasAttr extends MoveEffectAttr {
       })),
     );
 
-    console.log("[CORROSIVE_GAS][apply] after removal: target.getHeldItems()=", target.getHeldItems?.() ?? null);
+    console.log("[CORROSIVE_GAS][apply] after removal: target.getActiveHeldItems()=", target.getHeldItems?.() ?? null);
 
     console.log("[CORROSIVE_GAS][apply] DONE");
     return true;
@@ -7130,7 +7242,7 @@ export class WaterShurikenPowerAttr extends VariablePowerAttr {
       && user.hasAbility(AbilityId.BATTLE_BOND)
       && user.formIndex === 2
     ) {
-      (args[0] as NumberHolder).value = 20;
+      (args[0] as NumberHolder).value = 40;
       return true;
     }
     return false;
@@ -7149,7 +7261,7 @@ export class SpitUpPowerAttr extends VariablePowerAttr {
   }
 
   apply(user: Pokemon, target: Pokemon, move: Move, args: any[]): boolean {
-    const stockpilingTag = (user.getTag(StockpilingTag) as StockpilingTag | undefined);
+    const stockpilingTag = user.getTag(StockpilingTag) as StockpilingTag | undefined;
 
     if (stockpilingTag && stockpilingTag.stockpiledCount > 0) {
       const power = args[0] as NumberHolder;
@@ -7171,7 +7283,7 @@ export class SwallowHealAttr extends HealAttr {
   }
 
   apply(user: Pokemon, target: Pokemon, move: Move, args: any[]): boolean {
-    const stockpilingTag = (user.getTag(StockpilingTag) as StockpilingTag | undefined);
+    const stockpilingTag = user.getTag(StockpilingTag) as StockpilingTag | undefined;
 
     if (stockpilingTag && stockpilingTag.stockpiledCount > 0) {
       const stockpiled = stockpilingTag.stockpiledCount;
@@ -7197,7 +7309,7 @@ export class SwallowHealAttr extends HealAttr {
 }
 
 const hasStockpileStacksCondition: MoveConditionFunc = user => {
-  const hasStockpilingTag = (user.getTag(StockpilingTag) as StockpilingTag | undefined);
+  const hasStockpilingTag = user.getTag(StockpilingTag) as StockpilingTag | undefined;
   return !!hasStockpilingTag && hasStockpilingTag.stockpiledCount > 0;
 };
 
@@ -7594,6 +7706,22 @@ export class StormAccuracyAttr extends VariableAccuracyAttr {
   }
 }
 
+/** Makes a move never miss while the specified species is Terastallized. */
+export class TeraAlwaysHitAccuracyAttr extends VariableAccuracyAttr {
+  constructor(private readonly species: SpeciesId) {
+    super();
+  }
+
+  override apply(user: Pokemon, target: Pokemon, move: Move, args: any[]): boolean {
+    if (!user.hasSpecies(this.species) || !user.isTerastallized) {
+      return false;
+    }
+
+    (args[0] as NumberHolder).value = -1;
+    return true;
+  }
+}
+
 export class ColdLightningAccuracyAttr extends VariableAccuracyAttr {
   apply(user: Pokemon, target: Pokemon, move: Move, args: any[]): boolean {
     if (isSunnyForMove(user)) {
@@ -7809,6 +7937,10 @@ export class TeraBlastPowerAttr extends VariablePowerAttr {
  * @see {@linkcode apply}
  */
 export class StatusCategoryOnAllyAttr extends VariableMoveCategoryAttr {
+  constructor(private readonly allAllies = false) {
+    super();
+  }
+
   /**
    * @param user {@linkcode Pokemon} using the move
    * @param target {@linkcode Pokemon} target of the move
@@ -7819,7 +7951,7 @@ export class StatusCategoryOnAllyAttr extends VariableMoveCategoryAttr {
   apply(user: Pokemon, target: Pokemon, move: Move, args: any[]): boolean {
     const category = args[0] as NumberHolder;
 
-    if (user.getAlly() === target) {
+    if (target != null && target !== user && (this.allAllies ? !user.isOpponent(target) : user.getAlly() === target)) {
       category.value = MoveCategory.STATUS;
       return true;
     }
@@ -8557,7 +8689,9 @@ export class FrenzyAttr extends MoveEffectAttr {
     // If frenzy is not active, add a tag and push 1-2 extra turns of attacks to the user's move queue.
     // Otherwise, tick down the existing tag.
     if (!user.getTag(BattlerTagType.FRENZY) && user.getMoveQueue().length === 0) {
-      const turnCount = user.randBattleSeedIntRange(1, 2); // excludes initial use
+      const turnCount = user.hasAbility(AbilityId.RAMPAGE)
+        ? 2 // initial attack + two queued attacks = three turns
+        : user.randBattleSeedIntRange(1, 2); // excludes initial use
       for (let i = 0; i < turnCount; i++) {
         user.pushMoveQueue({ move: move.id, targets: [target.getBattlerIndex()], useMode: MoveUseMode.IGNORE_PP });
       }
@@ -8682,10 +8816,7 @@ export class RolloutProgressAttr extends MoveEffectAttr {
     // ✅ hitResult가 enum(number)일 때만 실패 판정
     const isHitEnum = typeof hitResult === "number";
     const failed =
-      isHitEnum
-      && (hitResult === HitResult.MISS
-        || hitResult === HitResult.FAIL
-        || hitResult === HitResult.IMMUNE);
+      isHitEnum && (hitResult === HitResult.MISS || hitResult === HitResult.FAIL || hitResult === HitResult.IMMUNE);
 
     if (failed) {
       console.log("[ROLLOUT] failed -> removeTag + clearQueue");
@@ -8952,6 +9083,7 @@ export class AddBattlerTagAttr extends MoveEffectAttr {
       case BattlerTagType.MAGIC_COAT:
         return 3;
       case BattlerTagType.PROTECTED:
+      case BattlerTagType.WAVE_GUARD:
       case BattlerTagType.FLYING:
       case BattlerTagType.CRIT_BOOST:
       case BattlerTagType.ALWAYS_CRIT:
@@ -9410,14 +9542,10 @@ export class MaxGuardProtectAttr extends AddBattlerTagAttr {
     console.log("user:", user);
 
     // 필드에 나와있는 포켓몬 리스트 (globalScene 필드 리스트를 참조한다고 가정)
-    const fieldPokemons = globalScene.field.list.filter(
-      (p): p is Pokemon => p instanceof Pokemon,
-    );
+    const fieldPokemons = globalScene.field.list.filter((p): p is Pokemon => p instanceof Pokemon);
 
     // user와 같은 편(side)이면서 PlayerPokemon (아군 출전 포켓몬)만 필터링
-    const onFieldAllies = fieldPokemons.filter(
-      pkmn => pkmn !== user && pkmn.isPlayer() === user.isPlayer(),
-    );
+    const onFieldAllies = fieldPokemons.filter(pkmn => pkmn !== user && pkmn.isPlayer() === user.isPlayer());
 
     if (user.isDynamaxed) {
       console.log(
@@ -9557,6 +9685,17 @@ export class AddArenaTagAttr extends MoveEffectAttr {
       return false;
     }
 
+    // All Normal-type conversion moves share the same field-wide tag.
+    // If a different conversion is used during the same turn, the latest one takes effect.
+    if (this.tagType === ArenaTagType.ION_DELUGE) {
+      const existingTag = globalScene.arena.getTag(ArenaTagType.ION_DELUGE);
+      if (existingTag && getNormalMoveConversionType(existingTag.sourceMove) !== getNormalMoveConversionType(move.id)) {
+        existingTag.sourceMove = move.id;
+        existingTag.onAdd();
+        return true;
+      }
+    }
+
     // Mat Block 같은 일반 장판은 owner 기준으로 side 결정
     const owner = this.selfSideTarget ? user : target;
     const side = owner.isPlayer() ? ArenaTagSide.PLAYER : ArenaTagSide.ENEMY;
@@ -9573,7 +9712,7 @@ export class AddArenaTagAttr extends MoveEffectAttr {
       || this.tagType === ArenaTagType.FLORA_VEIL
     ) {
       const modifiers = globalScene
-        .getModifiers(WeakenMoveScreenModifier)
+        .getActiveModifiers(WeakenMoveScreenModifier)
         .filter((mod: any) => mod.pokemonId === user.id);
 
       for (const mod of modifiers) {
@@ -11937,7 +12076,7 @@ const failIfDampCondition: MoveConditionFunc = (user, target, move) => {
 
   // PreventExplosionItemModifier가 target에게 적용되었는지 확인
   const existingExplosionModifier = globalScene
-    .getModifiers(PreventExplosionItemModifier)
+    .getActiveModifiers(PreventExplosionItemModifier)
     .find(mod => mod instanceof PreventExplosionItemModifier && mod.pokemonId === target.id); // 대상 포켓몬에게 해당 아이템 효과가 적용되었는지 확인
 
   // 대상이 아이템을 보유하고 있거나, 아이템을 새로 적용할 수 있다면
@@ -12212,6 +12351,7 @@ const MoveAttrs = Object.freeze({
   IgnoreOpponentStatStagesAttr,
   HighCritAttr,
   CritOnlyAttr,
+  SplitMultiHitAttr,
   FixedDamageAttr,
   UserHpDamageAttr,
   TargetHalfHpDamageAttr,
@@ -12260,6 +12400,7 @@ const MoveAttrs = Object.freeze({
   ClearTerrainAttr,
   OneHitKOAttr,
   InstantChargeAttr,
+  TeraInstantChargeAttr,
   WeatherInstantChargeAttr,
   TerrainInstantChargeAttr,
   OverrideMoveEffectAttr,
@@ -12270,8 +12411,12 @@ const MoveAttrs = Object.freeze({
   SecretPowerAttr,
   NaturalGiftAttr,
   PostVictoryStatStageChangeAttr,
+  AutoMagicianAttr,
   AcupressureStatStageChangeAttr,
   GrowthStatStageChangeAttr,
+  ConditionalStatStageChangeAttr,
+  RoarOfMountainStatStageChangeAttr,
+  WyvernStreamStatStageChangeAttr,
   CutHpStatStageBoostAttr,
   OrderUpStatBoostAttr,
   CopyStatsAttr,
@@ -12325,6 +12470,7 @@ const MoveAttrs = Object.freeze({
   VariableAccuracyAttr,
   ThunderAccuracyAttr,
   StormAccuracyAttr,
+  TeraAlwaysHitAccuracyAttr,
   ColdLightningAccuracyAttr,
   AlwaysHitMinimizeAttr,
   ToxicAccuracyAttr,
@@ -12489,7 +12635,7 @@ export function initMoves() {
       .chargeText(i18next.t("moveTriggers:whippedUpAWhirlwind", { pokemonName: "{USER}" }))
       .chargeAttr(StatStageChangeAttr, [Stat.SPATK], 2, true)
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .windMove()
       .target(MoveTarget.ALL_NEAR_ENEMIES),
@@ -12513,7 +12659,7 @@ export function initMoves() {
       .chargeAttr(SemiInvulnerableAttr, BattlerTagType.FLYING)
       .chargeAttr(StatStageChangeAttr, [Stat.SPD], 1, true)
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .condition(failOnGravityCondition),
     new AttackMove(MoveId.BIND, PokemonType.NORMAL, MoveCategory.PHYSICAL, 15, 85, 20, -1, 0, 1).attr(
@@ -12714,10 +12860,10 @@ export function initMoves() {
       LevelDamageAttr,
     ),
     new AttackMove(MoveId.STRENGTH, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 80, 100, 15, -1, 0, 1),
-    new AttackMove(MoveId.ABSORB, PokemonType.GRASS, MoveCategory.SPECIAL, 20, 100, 25, -1, 0, 1)
+    new AttackMove(MoveId.ABSORB, PokemonType.GRASS, MoveCategory.SPECIAL, 40, 100, 25, -1, 0, 1)
       .attr(HitHealAttr)
       .triageMove(),
-    new AttackMove(MoveId.MEGA_DRAIN, PokemonType.GRASS, MoveCategory.SPECIAL, 40, 100, 15, -1, 0, 1)
+    new AttackMove(MoveId.MEGA_DRAIN, PokemonType.GRASS, MoveCategory.SPECIAL, 60, 100, 15, -1, 0, 1)
       .attr(HitHealAttr)
       .triageMove(),
     new StatusMove(MoveId.LEECH_SEED, PokemonType.GRASS, 90, 10, -1, 0, 1)
@@ -12728,7 +12874,7 @@ export function initMoves() {
       .attr(SplashZBoostAccuracyAttr)
       .reflectable(),
     new SelfStatusMove(MoveId.GROWTH, PokemonType.GRASS, -1, 20, -1, 0, 1)
-      .attr(ZStatStageChangeAttr, [Stat.SPATK], 1, true)
+      .attr(ZStatStageChangeAttr, [Stat.ATK, Stat.SPATK, Stat.SPD], 2, true)
       .target(MoveTarget.USER)
       .attr(GrowthStatStageChangeAttr),
     new AttackMove(MoveId.RAZOR_LEAF, PokemonType.GRASS, MoveCategory.PHYSICAL, 75, 100, 25, -1, 0, 1)
@@ -12743,7 +12889,7 @@ export function initMoves() {
       .chargeAttr(WeatherInstantChargeAttr, [WeatherType.SUNNY, WeatherType.HARSH_SUN])
       .chargeAttr(StatStageChangeAttr, [Stat.SPATK], 1, true)
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .attr(AntiSunlightPowerDecreaseAttr),
     new StatusMove(MoveId.POISON_POWDER, PokemonType.POISON, 75, 35, -1, 0, 1)
@@ -12792,8 +12938,7 @@ export function initMoves() {
       StatusEffectAttr,
       StatusEffect.PARALYSIS,
     ),
-    new AttackMove(MoveId.THUNDERBOLT, PokemonType.ELECTRIC, MoveCategory.SPECIAL, 95, 100, 15, 10, 0, 1)
-    .attr(
+    new AttackMove(MoveId.THUNDERBOLT, PokemonType.ELECTRIC, MoveCategory.SPECIAL, 95, 100, 15, 10, 0, 1).attr(
       StatusEffectAttr,
       StatusEffect.PARALYSIS,
     ),
@@ -12827,7 +12972,7 @@ export function initMoves() {
       .chargeText(i18next.t("moveTriggers:dugAHole", { pokemonName: "{USER}" }))
       .chargeAttr(StatStageChangeAttr, [Stat.EVA], 1, true)
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .chargeAttr(SemiInvulnerableAttr, BattlerTagType.UNDERGROUND),
     new StatusMove(MoveId.TOXIC, PokemonType.POISON, 90, 10, -1, 0, 1)
@@ -12988,7 +13133,7 @@ export function initMoves() {
       .chargeText(i18next.t("moveTriggers:loweredItsHead", { pokemonName: "{USER}" }))
       .headMove()
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .chargeAttr(StatStageChangeAttr, [Stat.DEF, Stat.SPDEF, Stat.SPD], 1, true),
     new AttackMove(MoveId.SPIKE_CANNON, PokemonType.NORMAL, MoveCategory.PHYSICAL, 25, 100, 15, -1, 0, 1)
@@ -13055,7 +13200,7 @@ export function initMoves() {
       .chargeAttr(HealAttr, 0.5)
       .chargeText(i18next.t("moveTriggers:isGlowing", { pokemonName: "{USER}" }))
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .makesContact(false),
     new StatusMove(MoveId.TRANSFORM, PokemonType.NORMAL, -1, 10, -1, 0, 1)
@@ -13190,7 +13335,7 @@ export function initMoves() {
       .attr(ZStatStageChangeAttr, [Stat.SPATK], 1, false)
       .target(MoveTarget.NEAR_OTHER)
       .condition(targetSleptOrComatoseCondition),
-    new AttackMove(MoveId.FLAME_WHEEL, PokemonType.FIRE, MoveCategory.PHYSICAL, 60, 100, 25, 10, 0, 2)
+    new AttackMove(MoveId.FLAME_WHEEL, PokemonType.FIRE, MoveCategory.PHYSICAL, 65, 100, 25, 10, 0, 2)
       .attr(HealStatusEffectAttr, true, StatusEffect.FREEZE)
       .wheelMove()
       .attr(StatusEffectAttr, StatusEffect.BURN),
@@ -13348,7 +13493,7 @@ export function initMoves() {
       .attr(WeatherChangeAttr, WeatherType.SANDSTORM)
       .attr(ZStatStageChangeAttr, [Stat.SPD], 1, true)
       .target(MoveTarget.BOTH_SIDES),
-    new AttackMove(MoveId.GIGA_DRAIN, PokemonType.GRASS, MoveCategory.SPECIAL, 75, 100, 10, -1, 0, 2)
+    new AttackMove(MoveId.GIGA_DRAIN, PokemonType.GRASS, MoveCategory.SPECIAL, 80, 100, 10, -1, 0, 2)
       .attr(HitHealAttr)
       .triageMove(),
     new SelfStatusMove(MoveId.ENDURE, PokemonType.NORMAL, -1, 10, -1, 4, 2)
@@ -13635,18 +13780,16 @@ export function initMoves() {
       .attr(StatStageChangeAttr, [Stat.ATK, Stat.SPATK], -2),
     new AttackMove(MoveId.FACADE, PokemonType.NORMAL, MoveCategory.PHYSICAL, 70, 100, 20, -1, 0, 3)
       .attr(MovePowerMultiplierAttr, (user, target, move) =>
-    (
-      user.hasAbility(AbilityId.COMATOSE)
-      || (user.status
-        && (user.status.effect === StatusEffect.BURN
-          || user.status.effect === StatusEffect.POISON
-          || user.status.effect === StatusEffect.TOXIC
-          || user.status.effect === StatusEffect.PARALYSIS
-          || user.status.effect === StatusEffect.SLEEP))
-    )
-      ? 2
-      : 1,
-  )
+        user.hasAbility(AbilityId.COMATOSE)
+        || (user.status
+          && (user.status.effect === StatusEffect.BURN
+            || user.status.effect === StatusEffect.POISON
+            || user.status.effect === StatusEffect.TOXIC
+            || user.status.effect === StatusEffect.PARALYSIS
+            || user.status.effect === StatusEffect.SLEEP))
+          ? 2
+          : 1,
+      )
       .attr(BypassBurnDamageReductionAttr),
     new AttackMove(MoveId.FOCUS_PUNCH, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 150, 100, 20, -1, -3, 3)
       .attr(MessageHeaderAttr, user =>
@@ -13796,7 +13939,7 @@ export function initMoves() {
       .chargeText(i18next.t("moveTriggers:hidUnderwater", { pokemonName: "{USER}" }))
       .chargeAttr(StatStageChangeAttr, [Stat.EVA], 1, true)
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .chargeAttr(SemiInvulnerableAttr, BattlerTagType.UNDERWATER)
       .chargeAttr(GulpMissileTagAttr),
@@ -13849,7 +13992,7 @@ export function initMoves() {
       .attr(RolloutPowerAttr)
       .wheelMove()
       .ballBombMove(),
-    new AttackMove(MoveId.NEEDLE_ARM, PokemonType.GRASS, MoveCategory.PHYSICAL, 60, 100, 15, 30, 0, 3).attr(FlinchAttr),
+    new AttackMove(MoveId.NEEDLE_ARM, PokemonType.GRASS, MoveCategory.PHYSICAL, 65, 100, 15, 30, 0, 3).attr(FlinchAttr),
     new SelfStatusMove(MoveId.SLACK_OFF, PokemonType.NORMAL, -1, 5, -1, 0, 3)
       .attr(HealAttr, 0.5)
       .attr(ZHealBeforeMoveAttr, 1)
@@ -14016,7 +14159,7 @@ export function initMoves() {
     new ChargingAttackMove(MoveId.BOUNCE, PokemonType.FLYING, MoveCategory.PHYSICAL, 85, 85, 5, 100, 0, 3)
       .chargeText(i18next.t("moveTriggers:sprangUp", { pokemonName: "{USER}" }))
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .chargeAttr(SemiInvulnerableAttr, BattlerTagType.FLYING)
       .chargeAttr(StatStageChangeAttr, [Stat.SPD], 1, true)
@@ -14175,7 +14318,9 @@ export function initMoves() {
       .attr(SplashZBoostAccuracyAttr)
       .attr(ZStatStageChangeAttr, [Stat.SPATK], 1, true)
       .target(MoveTarget.NEAR_OTHER)
-      .condition((user, target) => !target.getTag(BattlerTagType.SUBSTITUTE))
+      .condition(
+        (user, target, move) => !target.getTag(BattlerTagType.SUBSTITUTE) || canStalwartBypass(user, target, move),
+      )
       .attr(EmbargoAttr),
     new AttackMove(MoveId.FLING, PokemonType.DARK, MoveCategory.PHYSICAL, -1, 100, 10, 100, 0, 4)
       .makesContact(false)
@@ -14309,7 +14454,7 @@ export function initMoves() {
     new AttackMove(MoveId.DARK_PULSE, PokemonType.DARK, MoveCategory.SPECIAL, 95, 100, 15, 20, 0, 4)
       .attr(FlinchAttr)
       .pulseMove(),
-    new AttackMove(MoveId.NIGHT_SLASH, PokemonType.DARK, MoveCategory.PHYSICAL, 70, 100, 15, -1, 0, 4)
+    new AttackMove(MoveId.NIGHT_SLASH, PokemonType.DARK, MoveCategory.PHYSICAL, 90, 100, 15, -1, 0, 4)
       .attr(HighCritAttr)
       .slicingMove(),
     new AttackMove(MoveId.AQUA_TAIL, PokemonType.WATER, MoveCategory.PHYSICAL, 100, 90, 10, -1, 0, 4).tailMove(),
@@ -14332,7 +14477,7 @@ export function initMoves() {
       .attr(HitsTagForDoubleDamageAttr, BattlerTagType.MINIMIZED)
       .attr(FlinchAttr),
     new AttackMove(MoveId.POWER_GEM, PokemonType.ROCK, MoveCategory.SPECIAL, 95, 100, 20, -1, 0, 4),
-    new AttackMove(MoveId.DRAIN_PUNCH, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 75, 100, 10, -1, 0, 4)
+    new AttackMove(MoveId.DRAIN_PUNCH, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 80, 100, 10, -1, 0, 4)
       .attr(HitHealAttr)
       .punchingMove()
       .triageMove(),
@@ -14479,7 +14624,7 @@ export function initMoves() {
       .soundBased(),
     new AttackMove(MoveId.JUDGMENT, PokemonType.NORMAL, MoveCategory.SPECIAL, 140, 100, 10, -1, 0, 4)
       .target(MoveTarget.ALL_NEAR_ENEMIES)
-      .attr(PhotonGeyserCategoryAttr)
+      .ignoresAbilities()
       .attr(FormChangeItemTypeAttr),
     new AttackMove(MoveId.BUG_BITE, PokemonType.BUG, MoveCategory.PHYSICAL, 60, 100, 20, -1, 0, 4).attr(
       StealEatBerryAttr,
@@ -14528,7 +14673,7 @@ export function initMoves() {
       .condition(failIfLastInPartyCondition),
     new AttackMove(MoveId.CRUSH_GRIP, PokemonType.NORMAL, MoveCategory.PHYSICAL, -1, 100, 5, -1, 0, 4)
       .attr(RemoveScreensAttr)
-      .attr(OpponentHighHpPowerAttr, 150),
+      .attr(OpponentHighHpPowerAttr, 180),
     new AttackMove(MoveId.MAGMA_STORM, PokemonType.FIRE, MoveCategory.SPECIAL, 100, 85, 5, -1, 0, 4).attr(
       TrapAttr,
       BattlerTagType.MAGMA_STORM,
@@ -14549,7 +14694,7 @@ export function initMoves() {
     new ChargingAttackMove(MoveId.SHADOW_FORCE, PokemonType.GHOST, MoveCategory.PHYSICAL, 120, 100, 5, -1, 0, 4)
       .chargeText(i18next.t("moveTriggers:vanishedInstantly", { pokemonName: "{USER}" }))
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .chargeAttr(StatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true)
       .chargeAttr(SemiInvulnerableAttr, BattlerTagType.HIDDEN)
@@ -14756,13 +14901,15 @@ export function initMoves() {
     new ChargingAttackMove(MoveId.SKY_DROP, PokemonType.FLYING, MoveCategory.PHYSICAL, 60, 100, 10, -1, 0, 5)
       .chargeText(i18next.t("moveTriggers:tookTargetIntoSky", { pokemonName: "{USER}", targetName: "{TARGET}" }))
       .condition(failOnGravityCondition)
-      .condition((user, target, move) => !target.getTag(BattlerTagType.SUBSTITUTE))
+      .condition(
+        (user, target, move) => !target.getTag(BattlerTagType.SUBSTITUTE) || canStalwartBypass(user, target, move),
+      )
       .condition((user, target) => target.getWeight() < 200)
       .condition((user, target, move) => !target.isOfType(PokemonType.FLYING))
       .chargeAttr(SkyDropLiftTargetAttr)
       .chargeAttr(SemiInvulnerableAttr, BattlerTagType.FLYING)
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .hidesTarget(),
     new SelfStatusMove(MoveId.SHIFT_GEAR, PokemonType.STEEL, -1, 10, -1, 0, 5)
@@ -14899,7 +15046,7 @@ export function initMoves() {
     new AttackMove(MoveId.HEART_STAMP, PokemonType.PSYCHIC, MoveCategory.PHYSICAL, 60, 100, 25, 30, 0, 5).attr(
       FlinchAttr,
     ),
-    new AttackMove(MoveId.HORN_LEECH, PokemonType.GRASS, MoveCategory.PHYSICAL, 75, 100, 10, -1, 0, 5)
+    new AttackMove(MoveId.HORN_LEECH, PokemonType.GRASS, MoveCategory.PHYSICAL, 80, 100, 10, -1, 0, 5)
       .attr(HitHealAttr)
       .hornMove()
       .triageMove(),
@@ -14954,8 +15101,9 @@ export function initMoves() {
       .attr(StatusEffectAttr, StatusEffect.BURN)
       .ballBombMove()
       .target(MoveTarget.ALL_NEAR_ENEMIES),
-    new AttackMove(MoveId.TECHNO_BLAST, PokemonType.NORMAL, MoveCategory.SPECIAL, 120, 100, 5, -1, 0, 5)
-      .attr(TechnoBlastTypeAttr),
+    new AttackMove(MoveId.TECHNO_BLAST, PokemonType.NORMAL, MoveCategory.SPECIAL, 120, 100, 5, -1, 0, 5).attr(
+      TechnoBlastTypeAttr,
+    ),
     new AttackMove(MoveId.RELIC_SONG, PokemonType.NORMAL, MoveCategory.SPECIAL, 85, 100, 10, 30, 0, 5)
       .attr(StatusEffectAttr, StatusEffect.SLEEP)
       .attr(PhotonGeyserCategoryAttr)
@@ -14974,20 +15122,20 @@ export function initMoves() {
       .target(MoveTarget.ALL_NEAR_ENEMIES)
       .attr(StatusEffectAttr, StatusEffect.BURN),
     new AttackMove(MoveId.FIERY_DANCE, PokemonType.FIRE, MoveCategory.SPECIAL, 100, 100, 10, 50, 0, 5)
-      .attr(StatStageChangeAttr, [Stat.SPATK], 1, true)
+      .attr(StatStageChangeAttr, [Stat.SPATK], 2, true)
       .danceMove(),
     new ChargingAttackMove(MoveId.FREEZE_SHOCK, PokemonType.ICE, MoveCategory.PHYSICAL, 140, 90, 5, -1, 0, 5)
       .chargeText(i18next.t("moveTriggers:becameCloakedInFreezingLight", { pokemonName: "{USER}" }))
       .chargeAttr(StatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPD], 1, true)
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .target(MoveTarget.ALL_NEAR_ENEMIES)
       .makesContact(false),
     new ChargingAttackMove(MoveId.ICE_BURN, PokemonType.ICE, MoveCategory.SPECIAL, 140, 90, 5, -1, 0, 5)
       .chargeText(i18next.t("moveTriggers:becameCloakedInFreezingAir", { pokemonName: "{USER}" }))
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .chargeAttr(StatStageChangeAttr, [Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true)
       .target(MoveTarget.ALL_NEAR_ENEMIES),
@@ -15052,7 +15200,7 @@ export function initMoves() {
       .chargeAttr(SemiInvulnerableAttr, BattlerTagType.HIDDEN)
       .chargeAttr(StatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true)
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .ignoresProtect(),
     new StatusMove(MoveId.TRICK_OR_TREAT, PokemonType.GHOST, 100, 20, -1, 0, 6)
@@ -15186,6 +15334,7 @@ export function initMoves() {
       .ignoresSubstitute(),
     new AttackMove(MoveId.WATER_SHURIKEN, PokemonType.WATER, MoveCategory.SPECIAL, 25, 100, 20, -1, 1, 6)
       .attr(MultiHitAttr)
+      .attr(PhotonGeyserCategoryAttr)
       .attr(WaterShurikenPowerAttr)
       .attr(WaterShurikenMultiHitTypeAttr),
     new AttackMove(MoveId.MYSTICAL_FIRE, PokemonType.FIRE, MoveCategory.SPECIAL, 75, 100, 10, 100, 0, 6).attr(
@@ -15239,7 +15388,7 @@ export function initMoves() {
         StatusEffect.BURN,
       ])
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .attr(StatStageChangeAttr, [Stat.SPATK, Stat.SPDEF, Stat.SPD], 2, true),
     new StatusMove(MoveId.MAGNETIC_FLUX, PokemonType.ELECTRIC, -1, 20, -1, 0, 6)
@@ -15301,6 +15450,7 @@ export function initMoves() {
     new AttackMove(MoveId.OBLIVION_WING, PokemonType.FLYING, MoveCategory.SPECIAL, 80, 100, 10, -1, 0, 6)
       .attr(HitHealAttr, 0.75)
       .wingMove()
+      .attr(PhotonGeyserCategoryAttr)
       .triageMove(),
     new AttackMove(MoveId.THOUSAND_ARROWS, PokemonType.GROUND, MoveCategory.PHYSICAL, 95, 100, 10, -1, 0, 6)
       .attr(NeutralDamageAgainstFlyingTypeMultiplierAttr)
@@ -15311,13 +15461,16 @@ export function initMoves() {
       .attr(AddBattlerTagAttr, BattlerTagType.INTERRUPTED)
       .attr(RemoveBattlerTagAttr, [BattlerTagType.FLYING, BattlerTagType.FLOATING, BattlerTagType.TELEKINESIS])
       .makesContact(false)
+      .attr(PhotonGeyserCategoryAttr)
       .target(MoveTarget.ALL_NEAR_ENEMIES),
-    new AttackMove(MoveId.THOUSAND_WAVES, PokemonType.GROUND, MoveCategory.SPECIAL, 110, 100, 10, 100, 0, 6)
+    new AttackMove(MoveId.THOUSAND_WAVES, PokemonType.GROUND, MoveCategory.PHYSICAL, 95, 100, 10, 100, 0, 6)
       .attr(AddBattlerTagAttr, BattlerTagType.TRAPPED, false, false, 1, 1, true)
       .makesContact(false)
+      .attr(PhotonGeyserCategoryAttr)
       .target(MoveTarget.ALL_NEAR_ENEMIES),
     new AttackMove(MoveId.LANDS_WRATH, PokemonType.GROUND, MoveCategory.PHYSICAL, 110, 100, 10, -1, 0, 6)
       .makesContact(false)
+      .attr(PhotonGeyserCategoryAttr)
       .target(MoveTarget.ALL_NEAR_ENEMIES),
     new AttackMove(MoveId.LIGHT_OF_RUIN, PokemonType.FAIRY, MoveCategory.SPECIAL, 140, 90, 5, -1, 0, 6)
       .attr(RecoilAttr, false, 0.5)
@@ -15467,7 +15620,7 @@ export function initMoves() {
       .attr(AntiSunlightPowerDecreaseAttr)
       .chargeAttr(StatStageChangeAttr, [Stat.ATK], 1, true)
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .slicingMove(),
     new AttackMove(MoveId.LEAFAGE, PokemonType.GRASS, MoveCategory.PHYSICAL, 40, 100, 40, -1, 0, 7).makesContact(false),
@@ -15574,6 +15727,7 @@ export function initMoves() {
       .attr(MatchUserTypeAttr),
     new AttackMove(MoveId.CORE_ENFORCER, PokemonType.DRAGON, MoveCategory.SPECIAL, 110, 100, 10, -1, 0, 7)
       .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .attr(PhotonGeyserCategoryAttr)
       .attr(SuppressAbilitiesIfActedAttr),
     new AttackMove(MoveId.TROP_KICK, PokemonType.GRASS, MoveCategory.PHYSICAL, 85, 100, 15, 100, 0, 7)
       .kickMove()
@@ -15900,7 +16054,9 @@ export function initMoves() {
       .reflectable(),
     new AttackMove(MoveId.DRAGON_DARTS, PokemonType.DRAGON, MoveCategory.PHYSICAL, 60, 100, 10, -1, 0, 8)
       .attr(MultiHitAttr, MultiHitType._2)
+      .attr(SplitMultiHitAttr)
       .arrowMove()
+      .attr(PhotonGeyserCategoryAttr)
       .makesContact(false),
     new StatusMove(MoveId.TEATIME, PokemonType.NORMAL, -1, 10, -1, 0, 8)
       .attr(EatBerryAttr, false)
@@ -16086,20 +16242,42 @@ export function initMoves() {
       .attr(StatusEffectAttr, StatusEffect.BURN)
       .ballBombMove()
       .makesContact(false),
-    new AttackMove(
-      MoveId.BEHEMOTH_BLADE,
-      PokemonType.STEEL,
-      MoveCategory.PHYSICAL,
-      100,
-      100,
-      5,
-      -1,
-      0,
-      8,
-    ).slicingMove(),
-    new AttackMove(MoveId.BEHEMOTH_BASH, PokemonType.STEEL, MoveCategory.PHYSICAL, 100, 100, 5, -1, 0, 8).attr(
-      DefAtkAttr,
-    ),
+    new AttackMove(MoveId.BEHEMOTH_BLADE, PokemonType.STEEL, MoveCategory.PHYSICAL, 100, 100, 5, -1, 0, 8)
+      .slicingMove()
+      .attr(MovePowerMultiplierAttr, (user, target, move) => {
+        // Move is only stronger against overleveled foes.
+        if (target.level > globalScene.getMaxExpLevel()) {
+          const dynamaxCannonPercentMarginBeforeFullDamage = 0.05; // How much % above MaxExpLevel of wave will the target need to be to take full damage.
+          // The move's power scales as the margin is approached, reaching double power when it does or goes over it.
+          return (
+            1
+            + Math.min(
+              1,
+              (target.level - globalScene.getMaxExpLevel())
+                / (globalScene.getMaxExpLevel() * dynamaxCannonPercentMarginBeforeFullDamage),
+            )
+          );
+        }
+        return 1;
+      }),
+    new AttackMove(MoveId.BEHEMOTH_BASH, PokemonType.STEEL, MoveCategory.PHYSICAL, 100, 100, 5, -1, 0, 8)
+      .attr(DefAtkAttr)
+      .attr(MovePowerMultiplierAttr, (user, target, move) => {
+        // Move is only stronger against overleveled foes.
+        if (target.level > globalScene.getMaxExpLevel()) {
+          const dynamaxCannonPercentMarginBeforeFullDamage = 0.05; // How much % above MaxExpLevel of wave will the target need to be to take full damage.
+          // The move's power scales as the margin is approached, reaching double power when it does or goes over it.
+          return (
+            1
+            + Math.min(
+              1,
+              (target.level - globalScene.getMaxExpLevel())
+                / (globalScene.getMaxExpLevel() * dynamaxCannonPercentMarginBeforeFullDamage),
+            )
+          );
+        }
+        return 1;
+      }),
     new AttackMove(MoveId.AURA_WHEEL, PokemonType.ELECTRIC, MoveCategory.PHYSICAL, 110, 100, 10, 100, 0, 8)
       .attr(StatStageChangeAttr, [Stat.SPD], 1, true)
       .makesContact(false)
@@ -16182,7 +16360,7 @@ export function initMoves() {
       .lightMove()
       .beamMove()
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .chargeAttr(StatStageChangeAttr, [Stat.SPATK], 2, true),
     new AttackMove(MoveId.SHELL_SIDE_ARM, PokemonType.POISON, MoveCategory.SPECIAL, 100, 100, 10, 20, 0, 8)
@@ -16941,7 +17119,7 @@ export function initMoves() {
       .lightMove()
       .chargeText(i18next.t("moveTriggers:absorbedElectricity", { pokemonName: "{USER}" }))
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .chargeAttr(StatStageChangeAttr, [Stat.SPATK], 1, true)
       .chargeAttr(WeatherInstantChargeAttr, [WeatherType.RAIN, WeatherType.HEAVY_RAIN]),
@@ -17063,7 +17241,7 @@ export function initMoves() {
       .attr(RecoilAttr, false, 0.33)
       .attr(FlinchAttr)
       .recklessMove(),
-    new AttackMove(MoveId.GEO_BRAKE, PokemonType.GROUND, MoveCategory.PHYSICAL, 120, 100, 15, -1, 0, 224)
+    new AttackMove(MoveId.GEO_BREAK, PokemonType.GROUND, MoveCategory.PHYSICAL, 120, 100, 15, -1, 0, 224)
       .attr(RecoilAttr, false, 0.33)
       .recklessMove(),
     new AttackMove(MoveId.BRAVE_BEETLE, PokemonType.BUG, MoveCategory.PHYSICAL, 120, 100, 15, -1, 0, 224)
@@ -17075,7 +17253,7 @@ export function initMoves() {
     new AttackMove(MoveId.PSYCHIC_TACKLE, PokemonType.PSYCHIC, MoveCategory.PHYSICAL, 120, 100, 15, -1, 0, 224)
       .attr(RecoilAttr, false, 0.33)
       .recklessMove(),
-    new AttackMove(MoveId.ROCK_BRAKE, PokemonType.ROCK, MoveCategory.PHYSICAL, 120, 100, 15, 10, 0, 224)
+    new AttackMove(MoveId.ROCK_BREAK, PokemonType.ROCK, MoveCategory.PHYSICAL, 120, 100, 15, 10, 0, 224)
       .attr(RecoilAttr, false, 0.33)
       .attr(StatStageChangeAttr, [Stat.DEF], -1)
       .recklessMove(),
@@ -17185,8 +17363,18 @@ export function initMoves() {
     new AttackMove(MoveId.MACH_DRIVE, PokemonType.FLYING, MoveCategory.SPECIAL, 80, 100, 5, -1, 2, 224).dashMove(),
     new AttackMove(MoveId.MACH_BEETLE, PokemonType.BUG, MoveCategory.PHYSICAL, 80, 100, 5, -1, 2, 224).dashMove(),
     new AttackMove(MoveId.SILVER_GALE, PokemonType.BUG, MoveCategory.SPECIAL, 80, 100, 5, -1, 2, 224),
-    new AttackMove(MoveId.POISON_BULLET, PokemonType.ICE, MoveCategory.PHYSICAL, 80, 100, 5, -1, 2, 224).ballBombMove(),
-    new AttackMove(MoveId.VENOM_BLAST, PokemonType.ICE, MoveCategory.SPECIAL, 80, 100, 5, -1, 2, 224),
+    new AttackMove(
+      MoveId.POISON_BULLET,
+      PokemonType.POISON,
+      MoveCategory.PHYSICAL,
+      80,
+      100,
+      5,
+      -1,
+      2,
+      224,
+    ).ballBombMove(),
+    new AttackMove(MoveId.VENOM_BLAST, PokemonType.POISON, MoveCategory.SPECIAL, 80, 100, 5, -1, 2, 224),
     new AttackMove(MoveId.DRAKE_ACCEL, PokemonType.DRAGON, MoveCategory.PHYSICAL, 80, 100, 5, -1, 2, 224).dashMove(),
     new AttackMove(MoveId.MACH_DRAKE, PokemonType.DRAGON, MoveCategory.SPECIAL, 80, 100, 5, -1, 2, 224),
     new AttackMove(MoveId.TELEPORT_TACKLE, PokemonType.PSYCHIC, MoveCategory.PHYSICAL, 80, 100, 5, -1, 2, 224),
@@ -17375,11 +17563,12 @@ export function initMoves() {
       TrapAttr,
       BattlerTagType.DRAGON_RISING,
     ),
-    new AttackMove(MoveId.FLIGHT_ATTACK, PokemonType.FLYING, MoveCategory.PHYSICAL, 100, 100, 15, -1, 0, 224).attr(
-      IgnoreOpponentStatStagesAttr,
-    ),
+    new AttackMove(MoveId.FLIGHT_ATTACK, PokemonType.FLYING, MoveCategory.PHYSICAL, 100, 100, 15, -1, 0, 224)
+      .attr(IgnoreOpponentStatStagesAttr)
+      .attr(PhotonGeyserCategoryAttr),
     new AttackMove(MoveId.DRAGON_DRILL, PokemonType.DRAGON, MoveCategory.PHYSICAL, 100, 100, 5, -1, 0, 224)
       .drillMove()
+      .attr(PhotonGeyserCategoryAttr)
       .ignoresProtect(),
     new AttackMove(MoveId.DRAIN_WING, PokemonType.FLYING, MoveCategory.PHYSICAL, 75, 100, 10, -1, 0, 224)
       .attr(HitHealAttr)
@@ -17393,7 +17582,7 @@ export function initMoves() {
     new AttackMove(MoveId.GREEN_CRASH, PokemonType.GRASS, MoveCategory.SPECIAL, 100, 100, 15, -1, 0, 224).attr(
       IgnoreOpponentStatStagesAttr,
     ),
-    new AttackMove(MoveId.VENOM_DRAIN, PokemonType.POISON, MoveCategory.SPECIAL, 75, 100, 10, -1, 0, 224)
+    new AttackMove(MoveId.VENOM_DRAIN, PokemonType.POISON, MoveCategory.SPECIAL, 85, 100, 10, -1, 0, 224)
       .attr(HitHealAttr)
       .triageMove(),
     new StatusMove(MoveId.WEIRD_POWDER, PokemonType.GRASS, 80, 10, -1, 0, 224) //Accuracy from Generations 4-6
@@ -17412,7 +17601,7 @@ export function initMoves() {
     new AttackMove(MoveId.RED_BLAST, PokemonType.FIRE, MoveCategory.SPECIAL, 100, 100, 15, -1, 0, 224)
       .attr(PhotonGeyserCategoryAttr)
       .attr(IgnoreOpponentStatStagesAttr),
-    new AttackMove(MoveId.BLAST_WING, PokemonType.FLYING, MoveCategory.SPECIAL, 75, 100, 10, -1, 0, 224)
+    new AttackMove(MoveId.BLAST_WING, PokemonType.FLYING, MoveCategory.SPECIAL, 95, 100, 10, -1, 0, 224)
       .attr(PhotonGeyserCategoryAttr)
       .attr(DragonTypeMultiplierAttr)
       .wingMove()
@@ -17424,9 +17613,10 @@ export function initMoves() {
     new AttackMove(MoveId.HYDRO_BOMB, PokemonType.WATER, MoveCategory.SPECIAL, 100, 100, 15, -1, 0, 224)
       .attr(PhotonGeyserCategoryAttr)
       .attr(IgnoreOpponentStatStagesAttr),
-    new AttackMove(MoveId.HYDRO_DRAIN, PokemonType.WATER, MoveCategory.SPECIAL, 75, 100, 10, -1, 0, 224)
+    new AttackMove(MoveId.HYDRO_DRAIN, PokemonType.WATER, MoveCategory.SPECIAL, 85, 100, 10, -1, 0, 224)
       .attr(HitHealAttr)
       .triageMove(),
+    // Normal DEF/SPDEF boost is awarded on a successful block by WaveGuardProtectedTag.
     new SelfStatusMove(MoveId.WAVE_GUARD, PokemonType.WATER, -1, 10, -1, 4, 224)
       .attr(ProtectAttr, BattlerTagType.WAVE_GUARD)
       .attr(ZStatStageChangeAttr, [Stat.DEF, Stat.SPDEF], 1, true)
@@ -17754,7 +17944,7 @@ export function initMoves() {
     new AttackMove(MoveId.MADNESS_CLAW, PokemonType.DARK, MoveCategory.PHYSICAL, 85, 100, 15, -1, 0, 224)
       .attr(RemoveScreensAttr)
       .clawMove(),
-    new AttackMove(MoveId.WOOD_CLAW, PokemonType.GRASS, MoveCategory.PHYSICAL, 60, 100, 15, -1, 0, 224)
+    new AttackMove(MoveId.WOOD_CLAW, PokemonType.GRASS, MoveCategory.PHYSICAL, 80, 100, 15, -1, 0, 224)
       .attr(MovePowerMultiplierAttr, (user, target, move) =>
         globalScene.arena.getTerrainType() === TerrainType.GRASSY && target.isGrounded() ? 2 : 1,
       )
@@ -18238,7 +18428,7 @@ export function initMoves() {
     new AttackMove(MoveId.OCEAN_SPEAR, PokemonType.WATER, MoveCategory.PHYSICAL, 130, 100, 5, -1, 0, 224)
       .target(MoveTarget.ALL_NEAR_ENEMIES)
       .spearMove(),
-    new AttackMove(MoveId.ZEN_JAB, PokemonType.PSYCHIC, MoveCategory.PHYSICAL, 85, 90, 15, -1, 0, 224)
+    new AttackMove(MoveId.ZEN_JAB, PokemonType.PSYCHIC, MoveCategory.PHYSICAL, 80, 100, 15, -1, 0, 224)
       .beakMove()
       .spearMove(),
     new AttackMove(
@@ -18273,7 +18463,9 @@ export function initMoves() {
     new AttackMove(MoveId.IRON_LANCE, PokemonType.STEEL, MoveCategory.PHYSICAL, 130, 100, 5, -1, 0, 224)
       .target(MoveTarget.ALL_NEAR_ENEMIES)
       .spearMove(),
-    new AttackMove(MoveId.DRAGON_WING, PokemonType.DRAGON, MoveCategory.PHYSICAL, 80, 100, 15, -1, 0, 224).wingMove(),
+    new AttackMove(MoveId.DRAGON_WING, PokemonType.DRAGON, MoveCategory.PHYSICAL, 90, 100, 15, 30, 0, 224)
+      .attr(RemoveScreensAttr)
+      .wingMove(),
     new AttackMove(MoveId.MEGA_WING, PokemonType.NORMAL, MoveCategory.PHYSICAL, 85, 100, 15, -1, 0, 224).wingMove(),
     new AttackMove(MoveId.SILVER_WING, PokemonType.BUG, MoveCategory.PHYSICAL, 85, 100, 15, -1, 0, 224).wingMove(),
     new AttackMove(MoveId.TROPICAL_WING, PokemonType.GRASS, MoveCategory.PHYSICAL, 85, 100, 15, -1, 0, 224).wingMove(),
@@ -18281,7 +18473,10 @@ export function initMoves() {
     new AttackMove(MoveId.DARK_WING, PokemonType.DARK, MoveCategory.PHYSICAL, 85, 100, 15, -1, 0, 224).wingMove(),
     new AttackMove(MoveId.SHADOW_WING, PokemonType.GHOST, MoveCategory.PHYSICAL, 85, 100, 15, -1, 0, 224).wingMove(),
     new AttackMove(MoveId.BRAVE_WING, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 85, 100, 15, -1, 0, 224).wingMove(),
-    new AttackMove(MoveId.GROUND_WING, PokemonType.GROUND, MoveCategory.PHYSICAL, 85, 100, 15, -1, 0, 224).wingMove(),
+    new AttackMove(MoveId.GROUND_WING, PokemonType.GROUND, MoveCategory.PHYSICAL, 100, 100, 15, -1, 0, 224)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .attr(MovePowerMultiplierAttr, sunMovePowerMultiplier)
+      .wingMove(),
     new AttackMove(MoveId.POISON_WING, PokemonType.POISON, MoveCategory.PHYSICAL, 85, 100, 15, -1, 0, 224)
       .attr(HitHealAttr)
       .triageMove()
@@ -18551,7 +18746,9 @@ export function initMoves() {
     new AttackMove(MoveId.MEGA_SWIP, PokemonType.NORMAL, MoveCategory.PHYSICAL, 80, 100, 15, -1, 0, 224).whipMove(),
     new AttackMove(MoveId.WAVE_WHIP, PokemonType.WATER, MoveCategory.PHYSICAL, 80, 100, 15, -1, 0, 224).whipMove(),
     new AttackMove(MoveId.VENOM_WHIP, PokemonType.POISON, MoveCategory.PHYSICAL, 80, 100, 15, -1, 0, 224).whipMove(),
-    new AttackMove(MoveId.WICKED_WHIP, PokemonType.DARK, MoveCategory.PHYSICAL, 80, 100, 15, -1, 0, 224).whipMove(),
+    new AttackMove(MoveId.WICKED_WHIP, PokemonType.DARK, MoveCategory.PHYSICAL, 80, 100, 15, -1, 0, 224)
+      .attr(MovePowerMultiplierAttr, sunMovePowerMultiplier)
+      .whipMove(),
     new AttackMove(MoveId.MIGHTY_SWIP, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 80, 100, 15, -1, 0, 224).whipMove(),
     new AttackMove(MoveId.FROST_WHIP, PokemonType.ICE, MoveCategory.PHYSICAL, 80, 100, 15, -1, 0, 224)
       .attr(HitHealAttr)
@@ -18672,8 +18869,7 @@ export function initMoves() {
       .attr(FlinchAttr)
       .throwMove()
       .makesContact(false),
-    new AttackMove(MoveId.FLASH_ATTACK, PokemonType.NORMAL, MoveCategory.SPECIAL, 50, 100, 35, -1, 0, 224)
-      .lightMove(),
+    new AttackMove(MoveId.FLASH_ATTACK, PokemonType.NORMAL, MoveCategory.SPECIAL, 50, 100, 35, -1, 0, 224).lightMove(),
     new AttackMove(
       MoveId.LIGHTNING_SPLITE,
       PokemonType.ELECTRIC,
@@ -18776,10 +18972,7 @@ export function initMoves() {
       .target(MoveTarget.ALL_NEAR_ENEMIES),
     new StatusMove(MoveId.FLORA_VEIL, PokemonType.GRASS, -1, 20, -1, 3, 224)
       .attr(ZStatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, false)
-      .condition(
-        () =>
-          globalScene.arena.getTerrainType() === TerrainType.GRASSY,
-      )
+      .condition(() => globalScene.arena.getTerrainType() === TerrainType.GRASSY)
       .attr(AddArenaTagAttr, ArenaTagType.FLORA_VEIL, 5, true)
       .target(MoveTarget.USER_SIDE),
     new AttackMove(MoveId.OVER_DRAIN, PokemonType.GRASS, MoveCategory.SPECIAL, 100, 100, 10, -1, 0, 224)
@@ -18856,7 +19049,7 @@ export function initMoves() {
         StatusEffect.FROSTBITE,
       ])
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .attr(StatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true),
     new AttackMove(MoveId.PYRO_STICK, PokemonType.FIRE, MoveCategory.PHYSICAL, 130, 100, 10, -1, 0, 224)
@@ -18934,9 +19127,15 @@ export function initMoves() {
           ? MoveTarget.ALL_NEAR_ENEMIES
           : MoveTarget.NEAR_OTHER,
       ),
-    new AttackMove(MoveId.LUNAR_SLASH, PokemonType.DARK, MoveCategory.PHYSICAL, 90, 100, 15, -1, 0, 224)
+    new AttackMove(MoveId.LUNAR_SLASH, PokemonType.DARK, MoveCategory.PHYSICAL, 100, 100, 15, -1, 0, 224)
       .attr(PhotonGeyserCategoryAttr)
       .attr(IgnoreOpponentStatStagesAttr)
+      .slicingMove(),
+    new AttackMove(MoveId.GLACIAL_CHAIN, PokemonType.ICE, MoveCategory.PHYSICAL, 60, 100, 10, 30, 0, 224)
+      .attr(MultiStatusEffectAttr, [StatusEffect.FROSTBITE])
+      .attr(MultiHitAttr, MultiHitType._2)
+      .attr(PhotonGeyserCategoryAttr)
+      .whipMove()
       .slicingMove(),
     new AttackMove(MoveId.FEATHER_ARROWS, PokemonType.FLYING, MoveCategory.PHYSICAL, 25, 100, 20, -1, 1, 224)
       .arrowMove()
@@ -18952,7 +19151,7 @@ export function initMoves() {
       .attr(MultiStatusEffectAttr, [StatusEffect.BURN])
       .target(MoveTarget.ALL_NEAR_ENEMIES)
       .recklessMove(),
-    new AttackMove(MoveId.LUNAR_LULLABY, PokemonType.FAIRY, MoveCategory.SPECIAL, 75, 85, 10, 30, 0, 224)
+    new AttackMove(MoveId.LUNAR_LULLABY, PokemonType.FAIRY, MoveCategory.SPECIAL, 85, 85, 10, 40, 0, 224)
       .attr(MultiStatusEffectAttr, [StatusEffect.SLEEP])
       .target(MoveTarget.ALL_NEAR_ENEMIES)
       .soundBased(),
@@ -19711,7 +19910,7 @@ export function initMoves() {
         StatusEffect.BURN,
       ])
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .attr(StatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPD], 2, true),
     new AttackMove(MoveId.GLACIAL_RUSH, PokemonType.ICE, MoveCategory.PHYSICAL, 80, 100, 15, 100, 0, 224)
@@ -19732,7 +19931,7 @@ export function initMoves() {
         StatusEffect.BURN,
       ])
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .soundBased()
       .attr(StatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true),
@@ -19787,7 +19986,7 @@ export function initMoves() {
       .attr(ZStatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true)
       .attr(HighestStatStageChangeAttr, 2, true)
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       }),
     new ChargingAttackMove(MoveId.ANCIENT_WRATH, PokemonType.DRAGON, MoveCategory.PHYSICAL, 100, 100, 10, -1, 0, 224)
       .attr(PhotonGeyserCategoryAttr)
@@ -19795,7 +19994,7 @@ export function initMoves() {
       .chargeAttr(WeatherInstantChargeAttr, [WeatherType.SUNNY, WeatherType.HARSH_SUN])
       .chargeAttr(HighestStatStageChangeAttr, 1, true)
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       }),
     new AttackMove(MoveId.GREAT_POWER, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 100, 100, 15, -1, 0, 224).attr(
       MovePowerMultiplierAttr,
@@ -19922,7 +20121,7 @@ export function initMoves() {
       .attr(ZStatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true)
       .attr(HighestStatStageChangeAttr, 2, true)
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       }),
     new ChargingAttackMove(MoveId.QUARK_SHOT, PokemonType.DRAGON, MoveCategory.PHYSICAL, 100, 100, 10, -1, 0, 224)
       .attr(PhotonGeyserCategoryAttr)
@@ -19930,7 +20129,7 @@ export function initMoves() {
       .chargeAttr(TerrainInstantChargeAttr, [TerrainType.ELECTRIC])
       .chargeAttr(HighestStatStageChangeAttr, 1, true)
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       }),
     new AttackMove(MoveId.MECHANIC_DRIFT, PokemonType.STEEL, MoveCategory.PHYSICAL, 100, 100, 15, -1, 0, 224)
       .attr(MovePowerMultiplierAttr, (user, target, move) =>
@@ -20323,7 +20522,7 @@ export function initMoves() {
         StatusEffect.BURN,
       ])
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .attr(StatStageChangeAttr, [Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 2, true),
     new AttackMove(MoveId.SILVER_STORM, PokemonType.FLYING, MoveCategory.SPECIAL, 100, 100, 15, -1, 0, 224)
@@ -20360,7 +20559,7 @@ export function initMoves() {
         StatusEffect.BURN,
       ])
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .attr(StatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPDEF, Stat.SPD], 2, true),
     new AttackMove(MoveId.GOLD_IMPACT, PokemonType.FLYING, MoveCategory.PHYSICAL, 100, 100, 15, -1, 0, 224)
@@ -20401,7 +20600,7 @@ export function initMoves() {
         StatusEffect.BURN,
       ])
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .attr(StatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPDEF, Stat.SPD], 2, true),
     new AttackMove(MoveId.GLACIAL_WAVE, PokemonType.ICE, MoveCategory.SPECIAL, 120, 70, 10, 20, 0, 224)
@@ -20466,7 +20665,7 @@ export function initMoves() {
         StatusEffect.BURN,
       ])
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .attr(StatStageChangeAttr, [Stat.SPATK, Stat.SPDEF, Stat.SPD], 2, true),
     new AttackMove(MoveId.SEISMIC_WAVE, PokemonType.GROUND, MoveCategory.SPECIAL, 120, 85, 10, 30, 0, 224)
@@ -20485,7 +20684,7 @@ export function initMoves() {
       .attr(MultiStatusEffectAttr, [StatusEffect.BURN])
       .attr(MovePowerMultiplierAttr, sunMovePowerMultiplier)
       .target(MoveTarget.ALL_NEAR_ENEMIES),
-    new AttackMove(MoveId.SOLAR_BREAK, PokemonType.GRASS, MoveCategory.PHYSICAL, 120, 85, -1, -1, 0, 224)
+    new AttackMove(MoveId.SOLAR_BREAK, PokemonType.GRASS, MoveCategory.PHYSICAL, 120, 85, 10, -1, 0, 224)
       .ignoresProtect()
       .attr(MovePowerMultiplierAttr, sunMovePowerMultiplier)
       .target(MoveTarget.ALL_NEAR_ENEMIES),
@@ -20514,7 +20713,7 @@ export function initMoves() {
         StatusEffect.BURN,
       ])
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .attr(StatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPD], 2, true),
     new AttackMove(MoveId.DRAGON_STREAM, PokemonType.DRAGON, MoveCategory.SPECIAL, 130, 85, 10, -1, 0, 224)
@@ -20543,7 +20742,7 @@ export function initMoves() {
         StatusEffect.BURN,
       ])
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .attr(StatStageChangeAttr, [Stat.ATK, Stat.SPATK, Stat.SPD], 2, true),
     new AttackMove(MoveId.HYPER_STREAM, PokemonType.FLYING, MoveCategory.SPECIAL, 120, 85, 10, 30, 0, 224)
@@ -20653,7 +20852,7 @@ export function initMoves() {
       .chargeAttr(StatStageChangeAttr, [Stat.DEF, Stat.SPDEF], 3, true)
       .attr(ZStatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 2, true)
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .attr(HealAttr, 1.0)
       .attr(HealStatusEffectAttr, true, [
@@ -20702,7 +20901,7 @@ export function initMoves() {
         StatusEffect.BURN,
       ])
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .attr(StatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 2, true),
     new AttackMove(MoveId.GENESIS_ZONE, PokemonType.DRAGON, MoveCategory.SPECIAL, 130, 100, 5, -1, 0, 224)
@@ -20794,13 +20993,13 @@ export function initMoves() {
       .triageMove(),
     new AttackMove(MoveId.VICTORIOUS_SHOUTING, PokemonType.PSYCHIC, MoveCategory.SPECIAL, 180, 85, 5, -1, 0, 224)
       .attr(StatStageChangeAttr, [Stat.ATK, Stat.SPATK], -2, true)
-      .attr(PhotonGeyserCategoryAttr), 
+      .attr(PhotonGeyserCategoryAttr),
     new AttackMove(MoveId.V_BREAK, PokemonType.PSYCHIC, MoveCategory.SPECIAL, 180, 85, 5, -1, 0, 224)
       .attr(StatStageChangeAttr, [Stat.SPD], -4, true)
-      .attr(PhotonGeyserCategoryAttr), 
+      .attr(PhotonGeyserCategoryAttr),
     new AttackMove(MoveId.VICTORY_CHARGE, PokemonType.ELECTRIC, MoveCategory.SPECIAL, 180, 85, 5, 30, 0, 224)
       .attr(MultiStatusEffectAttr, [StatusEffect.PARALYSIS, StatusEffect.BURN])
-      .attr(PhotonGeyserCategoryAttr),  
+      .attr(PhotonGeyserCategoryAttr),
     new AttackMove(MoveId.RISING_VICTORY, PokemonType.FIGHTING, MoveCategory.SPECIAL, 180, 85, 5, -1, 0, 224)
       .ignoresProtect()
       .attr(PhotonGeyserCategoryAttr),
@@ -20810,38 +21009,50 @@ export function initMoves() {
     new AttackMove(MoveId.WRATH_OF_TRUTH, PokemonType.DRAGON, MoveCategory.SPECIAL, 130, 85, 10, 30, 0, 224)
       .target(MoveTarget.ALL_NEAR_ENEMIES)
       .attr(FlinchAttr)
-      .attr(RemoveScreensAttr), 
+      .attr(RemoveScreensAttr),
     new AttackMove(MoveId.WHITE_LAYSER, PokemonType.PSYCHIC, MoveCategory.SPECIAL, 100, 100, 10, 50, 0, 224)
       .beamMove()
-      .attr(StatStageChangeAttr, [Stat.SPATK, Stat.SPDEF], 1, true), 
-    new AttackMove(MoveId.JET_BLAST, PokemonType.FLYING, MoveCategory.SPECIAL, 100, 100, 10, 50, 0, 224)
-      .attr(StatStageChangeAttr, [Stat.SPD], 2, true), 
+      .attr(StatStageChangeAttr, [Stat.SPATK, Stat.SPDEF], 1, true),
+    new AttackMove(MoveId.JET_BLAST, PokemonType.FLYING, MoveCategory.SPECIAL, 100, 100, 10, 50, 0, 224).attr(
+      StatStageChangeAttr,
+      [Stat.SPD],
+      2,
+      true,
+    ),
     new AttackMove(MoveId.CHLORO_BURST, PokemonType.GRASS, MoveCategory.SPECIAL, 100, 100, 10, -1, 0, 224)
       .attr(LastMoveDoublePowerAttr, MoveId.HYDRO_BOLT)
-      .ignoresProtect(),     
+      .ignoresProtect(),
     new AttackMove(MoveId.ROAR_OF_DEEP_BLACK, PokemonType.DRAGON, MoveCategory.PHYSICAL, 100, 100, 10, -1, 0, 224)
       .attr(LastMoveDoublePowerAttr, MoveId.ROAR_OF_VAST_WHITE)
       .attr(RemoveScreensAttr),
     new AttackMove(MoveId.WRATH_OF_IDEAL, PokemonType.DRAGON, MoveCategory.PHYSICAL, 130, 85, 10, 30, 0, 224)
       .target(MoveTarget.ALL_NEAR_ENEMIES)
       .attr(ConfuseAttr)
-      .attr(RemoveScreensAttr), 
-    new AttackMove(MoveId.BLACK_CRASH, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 100, 100, 10, 50, 0, 224)
-      .attr(StatStageChangeAttr, [Stat.ATK, Stat.DEF], 1, true),  
-    new AttackMove(MoveId.MACH_FLIGHT, PokemonType.FLYING, MoveCategory.PHYSICAL, 100, 100, 10, 30, 0, 224)
-      .attr(StatStageChangeAttr, [Stat.SPD], 2, true),   
+      .attr(RemoveScreensAttr),
+    new AttackMove(MoveId.BLACK_CRASH, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 100, 100, 10, 50, 0, 224).attr(
+      StatStageChangeAttr,
+      [Stat.ATK, Stat.DEF],
+      1,
+      true,
+    ),
+    new AttackMove(MoveId.MACH_FLIGHT, PokemonType.FLYING, MoveCategory.PHYSICAL, 100, 100, 10, 30, 0, 224).attr(
+      StatStageChangeAttr,
+      [Stat.SPD],
+      2,
+      true,
+    ),
     new AttackMove(MoveId.HYDRO_BOLT, PokemonType.WATER, MoveCategory.PHYSICAL, 100, 100, 10, -1, 0, 224)
       .attr(LastMoveDoublePowerAttr, MoveId.CHLORO_BURST)
-      .ignoresProtect(), 
+      .ignoresProtect(),
     new AttackMove(MoveId.DRAGON_EDGE, PokemonType.DRAGON, MoveCategory.PHYSICAL, 100, 85, 10, 50, 0, 224)
       .attr(StatStageChangeAttr, [Stat.SPD, Stat.SPDEF], -1)
       .target(MoveTarget.ALL_NEAR_ENEMIES)
-      .attr(PhotonGeyserCategoryAttr),  
+      .attr(PhotonGeyserCategoryAttr),
     new ChargingAttackMove(MoveId.DRAKE_BLAST, PokemonType.DRAGON, MoveCategory.SPECIAL, 140, 90, 5, -1, 0, 224)
       .chargeText(i18next.t("moveTriggers:becameCloakedInFreezingLight", { pokemonName: "{USER}" }))
       .chargeAttr(HealAttr, 0.5)
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .target(MoveTarget.ALL_NEAR_ENEMIES)
       .chargeAttr(HealStatusEffectAttr, true, [
@@ -20853,7 +21064,7 @@ export function initMoves() {
     new ChargingAttackMove(MoveId.DRAKE_FURY, PokemonType.DRAGON, MoveCategory.PHYSICAL, 140, 90, 5, -1, 0, 224)
       .chargeText(i18next.t("moveTriggers:becameCloakedInFreezingAir", { pokemonName: "{USER}" }))
       .chargeAttr(InstantChargeAttr, (user, move) => {
-        return user.getHeldItems().some(item => item instanceof InstantChargeItemModifier);
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
       })
       .chargeAttr(HealAttr, 0.5)
       .chargeAttr(HealStatusEffectAttr, true, [
@@ -20863,42 +21074,42 @@ export function initMoves() {
         StatusEffect.BURN,
       ])
       .target(MoveTarget.ALL_NEAR_ENEMIES)
-      .makesContact(false), 
+      .makesContact(false),
     new AttackMove(MoveId.GEO_BLAST, PokemonType.GROUND, MoveCategory.PHYSICAL, 100, 100, 10, -1, 0, 224)
       .target(MoveTarget.ALL_NEAR_ENEMIES)
       .ignoresProtect()
-      .attr(PhotonGeyserCategoryAttr),  
+      .attr(PhotonGeyserCategoryAttr),
     new AttackMove(MoveId.STREAM_BLADE, PokemonType.WATER, MoveCategory.SPECIAL, 95, 100, 10, -1, 0, 224)
       .attr(DefDefAttr)
-      .slicingMove(),  
+      .slicingMove(),
     new AttackMove(MoveId.RIVER_SLASH, PokemonType.WATER, MoveCategory.SPECIAL, 75, 100, 10, -1, 2, 224)
       .attr(CritOnlyAttr)
-      .slicingMove(),   
+      .slicingMove(),
     new AttackMove(MoveId.COLD_RESOLUTION, PokemonType.ICE, MoveCategory.SPECIAL, 100, 100, 10, -1, 0, 224)
       .attr(RemoveScreensAttr)
       .target(MoveTarget.ALL_NEAR_ENEMIES)
-      .slicingMove(),   
+      .slicingMove(),
     new AttackMove(MoveId.BLADE_OF_SHADE, PokemonType.GHOST, MoveCategory.SPECIAL, 100, 100, 10, -1, 0, 224)
       .ignoresProtect()
       .ignoresAbilities()
       .target(MoveTarget.ALL_NEAR_ENEMIES)
-      .slicingMove(),  
+      .slicingMove(),
     new AttackMove(MoveId.ANTIQUITY_LYRICS, PokemonType.PSYCHIC, MoveCategory.SPECIAL, 80, 100, 10, 50, 0, 224)
       .attr(StatStageChangeAttr, [Stat.ATK, Stat.SPATK], 2, true)
       .target(MoveTarget.ALL_NEAR_ENEMIES)
       .soundBased()
-      .attr(PhotonGeyserCategoryAttr),  
+      .attr(PhotonGeyserCategoryAttr),
     new AttackMove(MoveId.ANCIENT_DANCE, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 80, 100, 10, 50, 0, 224)
       .attr(StatStageChangeAttr, [Stat.SPD], 3, true)
       .target(MoveTarget.ALL_NEAR_ENEMIES)
       .attr(PhotonGeyserCategoryAttr)
       .danceMove()
-      .makesContact(false), 
+      .makesContact(false),
     new AttackMove(MoveId.RELIC_LULLABY, PokemonType.GHOST, MoveCategory.SPECIAL, 80, 100, 10, 40, 0, 224)
       .attr(FlinchAttr)
       .target(MoveTarget.ALL_NEAR_ENEMIES)
       .soundBased()
-      .attr(PhotonGeyserCategoryAttr), 
+      .attr(PhotonGeyserCategoryAttr),
     new AttackMove(MoveId.GEOMELODY, PokemonType.GROUND, MoveCategory.SPECIAL, 80, 100, 10, 40, 0, 224)
       .attr(ConfuseAttr)
       .target(MoveTarget.ALL_NEAR_ENEMIES)
@@ -20908,20 +21119,713 @@ export function initMoves() {
       .attr(HitHealAttr, 0.75)
       .target(MoveTarget.ALL_NEAR_OTHERS)
       .soundBased()
-      .attr(PhotonGeyserCategoryAttr),  
+      .attr(PhotonGeyserCategoryAttr),
     new AttackMove(MoveId.ANCIENT_CANNON, PokemonType.BUG, MoveCategory.SPECIAL, 150, 100, 10, -1, 0, 224)
       .ignoresProtect()
       .ignoresAbilities()
-      .target(MoveTarget.ALL_NEAR_ENEMIES),   
-    new AttackMove(MoveId.ANCIENT_DRIFT, PokemonType.STEEL, MoveCategory.SPECIAL, 75, 100, 10, -1, 2, 224)
-      .attr(CritOnlyAttr),   
+      .target(MoveTarget.ALL_NEAR_ENEMIES),
+    new AttackMove(MoveId.ANCIENT_DRIFT, PokemonType.STEEL, MoveCategory.SPECIAL, 75, 100, 10, -1, 2, 224).attr(
+      CritOnlyAttr,
+    ),
     new AttackMove(MoveId.GRAND_BLAST, PokemonType.GROUND, MoveCategory.SPECIAL, 100, 100, 10, -1, 0, 224)
       .attr(RemoveScreensAttr)
-      .target(MoveTarget.ALL_NEAR_ENEMIES),  
-    new AttackMove(MoveId.GYRO_DRIFT, PokemonType.STEEL, MoveCategory.SPECIAL, 95, 100, 10, -1, 2, 224)
-      .attr(IgnoreOpponentStatStagesAttr),  
+      .target(MoveTarget.ALL_NEAR_ENEMIES),
+    new AttackMove(MoveId.GYRO_DRIFT, PokemonType.STEEL, MoveCategory.SPECIAL, 95, 100, 10, -1, 2, 224).attr(
+      IgnoreOpponentStatStagesAttr,
+    ),
     new AttackMove(MoveId.MEGALO_CANNON, PokemonType.NORMAL, MoveCategory.SPECIAL, 140, 100, 5, -1, 0, 224)
       .attr(TechnoBlastTypeAttr)
-      .target(MoveTarget.ALL_NEAR_OTHERS),  
+      .target(MoveTarget.ALL_NEAR_OTHERS),
+    new AttackMove(MoveId.X_BLAST, PokemonType.FAIRY, MoveCategory.SPECIAL, 140, 100, 15, -1, 0, 224)
+      .attr(PhotonGeyserCategoryAttr)
+      // Apply the ally category override last so healing cannot become an attack.
+      .attr(StatusCategoryOnAllyAttr, true)
+      .attr(HealOnAllyAttr, 0.5, true, false, true)
+      .target(MoveTarget.ALL_NEAR_OTHERS),
+    new AttackMove(MoveId.ECHOBLAST, PokemonType.FAIRY, MoveCategory.SPECIAL, 180, 90, 5, -1, 0, 224)
+      .attr(PhotonGeyserCategoryAttr)
+      .attr(RechargeAttr),
+    new AttackMove(MoveId.BIOKINESIS, PokemonType.PSYCHIC, MoveCategory.SPECIAL, 80, 100, 10, -1, 0, 224)
+      .attr(PhotonGeyserCategoryAttr)
+      .attr(HitHealAttr, 0.75),
+    new AttackMove(MoveId.MIRACLE_OF_LIFE, PokemonType.GRASS, MoveCategory.SPECIAL, 80, 100, 10, -1, 0, 224)
+      .attr(PhotonGeyserCategoryAttr)
+      .attr(CritOnlyAttr),
+    new AttackMove(MoveId.HYDRO_BOOST, PokemonType.WATER, MoveCategory.SPECIAL, 80, 100, 10, 100, 0, 224)
+      .attr(PhotonGeyserCategoryAttr)
+      .attr(StatStageChangeAttr, [Stat.ATK], 2, true)
+      .ignoresProtect(),
+    new AttackMove(MoveId.BIO_FREEZE, PokemonType.ICE, MoveCategory.SPECIAL, 80, 100, 10, 100, 0, 224)
+      .attr(PhotonGeyserCategoryAttr)
+      .attr(StatStageChangeAttr, [Stat.DEF], 2, true)
+      .attr(RemoveScreensAttr),
+    new AttackMove(MoveId.Y_CYCLONE, PokemonType.DARK, MoveCategory.SPECIAL, 140, 100, 15, 40, 0, 224)
+      .attr(FlinchAttr)
+      .attr(PhotonGeyserCategoryAttr)
+      .target(MoveTarget.ALL_NEAR_OTHERS),
+    new AttackMove(MoveId.BRUTAL_BLAZE, PokemonType.FIRE, MoveCategory.SPECIAL, 80, 100, 15, 100, 0, 224)
+      .attr(PhotonGeyserCategoryAttr)
+      .attr(StatStageChangeAttr, [Stat.SPATK], 2, true)
+      .attr(CritOnlyAttr),
+    new AttackMove(MoveId.POLLUTED_SHOCK, PokemonType.POISON, MoveCategory.SPECIAL, 100, 100, 10, 100, 0, 224)
+      .attr(PhotonGeyserCategoryAttr)
+      .attr(StatStageChangeAttr, [Stat.SPDEF], 2, true)
+      .attr(DefDefAttr),
+    new ChargingSelfStatusMove(MoveId.RUINMANCY, PokemonType.DARK, -1, 10, -1, 0, 224)
+      .chargeText(i18next.t("moveTriggers:isChargingPower", { pokemonName: "{USER}" }))
+      .chargeAttr(HealAttr, 0.5)
+      .attr(ZStatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true)
+      .target(MoveTarget.USER)
+      .chargeAttr(HealStatusEffectAttr, true, [
+        StatusEffect.PARALYSIS,
+        StatusEffect.POISON,
+        StatusEffect.TOXIC,
+        StatusEffect.BURN,
+      ])
+      .chargeAttr(InstantChargeAttr, (user, move) => {
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
+      })
+      .attr(StatStageChangeAttr, [Stat.ATK, Stat.SPATK, Stat.SPD], 2, true),
+    new AttackMove(MoveId.NIHIL_ZERO, PokemonType.DRAGON, MoveCategory.SPECIAL, 100, 100, 10, -1, 0, 224)
+      .attr(HitHealAttr, 0.75)
+      .attr(PhotonGeyserCategoryAttr),
+    new ChargingSelfStatusMove(MoveId.GAIAMANCY, PokemonType.GROUND, -1, 10, -1, 0, 224)
+      .chargeText(i18next.t("moveTriggers:isChargingPower", { pokemonName: "{USER}" }))
+      .chargeAttr(HealAttr, 0.5)
+      .attr(ZStatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true)
+      .target(MoveTarget.USER)
+      .chargeAttr(HealStatusEffectAttr, true, [
+        StatusEffect.PARALYSIS,
+        StatusEffect.POISON,
+        StatusEffect.TOXIC,
+        StatusEffect.BURN,
+      ])
+      .chargeAttr(InstantChargeAttr, (user, move) => {
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
+      })
+      .attr(StatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true),
+    new AttackMove(MoveId.MALICE_DESTROY, PokemonType.DARK, MoveCategory.PHYSICAL, 150, 90, 10, -1, 0, 224).attr(
+      RechargeAttr,
+    ),
+    new SelfStatusMove(MoveId.ROAR_OF_MOUNTAIN, PokemonType.ROCK, -1, 10, -1, 0, 224)
+      .target(MoveTarget.USER)
+      .attr(RoarOfMountainStatStageChangeAttr)
+      .soundBased(),
+    new AttackMove(MoveId.GALE_WRATH, PokemonType.FLYING, MoveCategory.PHYSICAL, 120, 100, 10, -1, 0, 2)
+      .attr(FrenzyAttr)
+      .attr(MissEffectAttr, frenzyMissFunc)
+      .attr(NoEffectAttr, frenzyMissFunc)
+      .target(MoveTarget.RANDOM_NEAR_ENEMY),
+    new SelfStatusMove(MoveId.WYVERN_STREAM, PokemonType.DRAGON, -1, 10, -1, 0, 224)
+      .target(MoveTarget.USER)
+      .attr(WyvernStreamStatStageChangeAttr)
+      .windMove(),
+    new AttackMove(MoveId.STEEL_BREAK, PokemonType.STEEL, MoveCategory.PHYSICAL, 85, 100, 20, -1, 0, 224).attr(
+      RemoveScreensAttr,
+    ),
+    new AttackMove(MoveId.MAGNUM_BREAK, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 100, 100, 10, 50, 0, 224).attr(
+      StatStageChangeAttr,
+      [Stat.SPD],
+      2,
+      true,
+    ),
+    new AttackMove(MoveId.DRAGON_BLAZE, PokemonType.DRAGON, MoveCategory.SPECIAL, 120, 85, 10, 10, 0, 224)
+      .attr(FlinchAttr)
+      .attr(MultiStatusEffectAttr, [StatusEffect.BURN]),
+    new AttackMove(MoveId.DUSK_CHARGE, PokemonType.DARK, MoveCategory.SPECIAL, 80, 100, 15, 100, 0, 224)
+      .attr(StatStageChangeAttr, [Stat.SPD], 2, true)
+      .attr(CritOnlyAttr),
+    new AttackMove(MoveId.DRAGON_PRESS, PokemonType.DRAGON, MoveCategory.SPECIAL, 100, 100, 10, -1, 0, 224).attr(
+      SpdefSpatkAttr,
+    ),
+    new AttackMove(MoveId.DRAGON_COUNTER, PokemonType.DRAGON, MoveCategory.SPECIAL, -1, 100, 10, -1, -5, 224)
+      .attr(CounterDamageAttr, 2)
+      .attr(CounterRedirectAttr)
+      .condition((user, target, move) => counterAttackConditionBoth.apply(user, target, move))
+      .makesContact(false)
+      .target(MoveTarget.ATTACKER),
+    new AttackMove(MoveId.HAKA_TOA, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 110, 100, 15, 30, 0, 224)
+      .attr(StatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true)
+      .soundBased()
+      .danceMove(),
+    new AttackMove(MoveId.SHADOW_ARROW, PokemonType.GHOST, MoveCategory.SPECIAL, 60, 100, 10, -1, 0, 224)
+      .attr(MultiHitAttr, MultiHitType._2)
+      .attr(SplitMultiHitAttr)
+      .arrowMove()
+      .attr(PhotonGeyserCategoryAttr)
+      .makesContact(false),
+    new AttackMove(MoveId.SONIC_BLAST, PokemonType.DRAGON, MoveCategory.SPECIAL, -1, 100, 10, -1, 0, 224)
+      .attr(ElectroBallPowerAttr)
+      .attr(PhotonGeyserCategoryAttr),
+    new AttackMove(MoveId.TUNDRA_SLASH, PokemonType.GROUND, MoveCategory.PHYSICAL, 95, 100, 10, 10, 0, 224)
+      .attr(MultiStatusEffectAttr, [StatusEffect.FROSTBITE])
+      .slicingMove(),
+    new AttackMove(MoveId.DRAGON_CANNON, PokemonType.DRAGON, MoveCategory.SPECIAL, 120, 85, 10, 20, 0, 224)
+      .attr(StatStageChangeAttr, [Stat.SPATK], -2)
+      .target(MoveTarget.ALL_NEAR_ENEMIES),
+    new AttackMove(MoveId.IRON_BLASTER, PokemonType.STEEL, MoveCategory.SPECIAL, 100, 100, 10, -1, 0, 224).attr(
+      HitHealAttr,
+      0.75,
+    ),
+    new AttackMove(MoveId.MINERAL_FLASH, PokemonType.FAIRY, MoveCategory.SPECIAL, 100, 95, 5, 50, 0, 224)
+      .attr(StatStageChangeAttr, [Stat.SPDEF], 2, true, { firstTargetOnly: true })
+      .lightMove()
+      .target(MoveTarget.ALL_NEAR_ENEMIES),
+    new AttackMove(MoveId.BAIL_BURST, PokemonType.GROUND, MoveCategory.SPECIAL, 100, 95, 5, 50, 0, 224)
+      .attr(StatStageChangeAttr, [Stat.SPATK], 2, true, { firstTargetOnly: true })
+      .attr(PhotonGeyserCategoryAttr)
+      .target(MoveTarget.ALL_NEAR_ENEMIES),
+    new AttackMove(MoveId.MIRACLE_GEM, PokemonType.GROUND, MoveCategory.PHYSICAL, 100, 95, 5, 50, 0, 224)
+      .attr(StatStageChangeAttr, [Stat.ATK], 2, true, { firstTargetOnly: true })
+      .attr(PhotonGeyserCategoryAttr)
+      .target(MoveTarget.ALL_NEAR_ENEMIES),
+    new AttackMove(MoveId.HYPERSPACE_SHOCK, PokemonType.DARK, MoveCategory.SPECIAL, 100, -1, 5, -1, 0, 6).attr(
+      DefDefAttr,
+    ),
+    new AttackMove(
+      MoveId.HYPERSPACE_WARP,
+      PokemonType.PSYCHIC,
+      MoveCategory.PHYSICAL,
+      80,
+      -1,
+      5,
+      -1,
+      2,
+      6,
+    ).makesContact(false),
+    new AttackMove(MoveId.DIMENSION_BLAST, PokemonType.GHOST, MoveCategory.PHYSICAL, 80, -1, 5, -1, 0, 224)
+      .attr(RemoveScreensAttr)
+      .makesContact(false),
+    new AttackMove(MoveId.DIMENSION_DRAIN, PokemonType.GHOST, MoveCategory.SPECIAL, 80, -1, 5, -1, 0, 224).attr(
+      HitHealAttr,
+      0.5,
+    ),
+    new AttackMove(MoveId.BLAZE_SHOCK, PokemonType.FIRE, MoveCategory.SPECIAL, 85, 100, 10, -1, 0, 224).attr(
+      MovePowerMultiplierAttr,
+      (user, target, move) => (target.status && target.status.effect === StatusEffect.BURN ? 2 : 1),
+    ),
+    new AttackMove(MoveId.HYDRO_SHOCK, PokemonType.WATER, MoveCategory.SPECIAL, 85, 100, 10, -1, 0, 224).attr(
+      MovePowerMultiplierAttr,
+      (user, target, move) => (target.status && target.status.effect === StatusEffect.BURN ? 2 : 1),
+    ),
+    new AttackMove(MoveId.MAGMA_ENERGY, PokemonType.FIRE, MoveCategory.SPECIAL, 50, 100, 20, 100, 0, 224)
+      .attr(StatusEffectAttr, StatusEffect.BURN)
+      .target(MoveTarget.ALL_NEAR_ENEMIES),
+    new AttackMove(MoveId.BLAZING_WAVE, PokemonType.WATER, MoveCategory.SPECIAL, 100, 100, 20, 40, 0, 224)
+      .attr(StatusEffectAttr, StatusEffect.BURN)
+      .attr(MovePowerMultiplierAttr, (user, target, move) =>
+        target.status && target.status.effect === StatusEffect.BURN ? 2 : 1,
+      )
+      .target(MoveTarget.ALL_NEAR_ENEMIES),
+    new AttackMove(MoveId.LAVA_SPOUTING, PokemonType.FIRE, MoveCategory.SPECIAL, 100, 100, 20, 40, 0, 224)
+      .attr(StatusEffectAttr, StatusEffect.BURN)
+      .attr(MovePowerMultiplierAttr, (user, target, move) =>
+        target.status && target.status.effect === StatusEffect.BURN ? 2 : 1,
+      )
+      .target(MoveTarget.ALL_NEAR_ENEMIES),
+    new AttackMove(MoveId.COSMIKINESIS, PokemonType.PSYCHIC, MoveCategory.SPECIAL, 100, 100, 5, -1, 0, 224)
+      .attr(PhotonGeyserCategoryAttr)
+      .attr(IgnoreOpponentStatStagesAttr),
+    new AttackMove(MoveId.BEAST_NOVA, PokemonType.PSYCHIC, MoveCategory.SPECIAL, 80, 100, 5, -1, 0, 224)
+      .attr(PhotonGeyserCategoryAttr)
+      .attr(IgnoreOpponentStatStagesAttr)
+      .attr(RemoveScreensAttr)
+      .target(MoveTarget.ALL_NEAR_ENEMIES),
+    new SelfStatusMove(MoveId.BEAST_ENERGY, PokemonType.PSYCHIC, -1, 10, -1, 0, 224)
+      .attr(HighestStatStageChangeAttr, 2, true)
+      .attr(ZStatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true),
+    new AttackMove(MoveId.GRAVITY_DRAIN, PokemonType.PSYCHIC, MoveCategory.SPECIAL, 80, 100, 15, -1, 0, 224)
+      .attr(HitHealAttr, 0.75)
+      .attr(PhotonGeyserCategoryAttr)
+      .target(MoveTarget.ALL_NEAR_ENEMIES),
+    new AttackMove(MoveId.ROAR_OF_SOLAR, PokemonType.FIRE, MoveCategory.PHYSICAL, 130, 100, 5, 30, 0, 224)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .attr(StatusEffectAttr, StatusEffect.BURN)
+      .soundBased()
+      .makesContact(false),
+    new AttackMove(MoveId.DUSK_BREAK, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 100, 100, 5, 50, 0, 224)
+      .attr(StatStageChangeAttr, [Stat.SPD], 2, true, { firstTargetOnly: true })
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .makesContact(false),
+    new AttackMove(MoveId.LUNAR_STORM, PokemonType.FAIRY, MoveCategory.SPECIAL, 130, 100, 5, 30, 0, 224)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .attr(AddBattlerTagAttr, BattlerTagType.DROWSY, false, true)
+      .windMove(),
+    new AttackMove(MoveId.DAWN_BLAST, PokemonType.FIGHTING, MoveCategory.SPECIAL, 100, 100, 5, 50, 0, 224)
+      .attr(StatStageChangeAttr, [Stat.SPD], 2, true, { firstTargetOnly: true })
+      .target(MoveTarget.ALL_NEAR_ENEMIES),
+    new AttackMove(MoveId.ECLIPSE_SOL, PokemonType.STEEL, MoveCategory.PHYSICAL, 80, 100, 15, -1, 0, 224)
+      .attr(HitHealAttr, 0.75)
+      .attr(PhotonGeyserCategoryAttr)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .makesContact(false),
+    new AttackMove(MoveId.ECLIPSE_LUNAR, PokemonType.GHOST, MoveCategory.SPECIAL, 80, 100, 15, -1, 0, 224)
+      .attr(HitHealAttr, 0.75)
+      .attr(PhotonGeyserCategoryAttr)
+      .target(MoveTarget.ALL_NEAR_ENEMIES),
+    new AttackMove(MoveId.ULTRA_BLAST, PokemonType.DRAGON, MoveCategory.SPECIAL, 130, 100, 5, -1, 0, 224)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .beamMove(),
+    new AttackMove(MoveId.ULTRA_FURY, PokemonType.DRAGON, MoveCategory.PHYSICAL, 130, 100, 5, -1, 0, 224)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .makesContact(false),
+    new SelfStatusMove(MoveId.ULTRA_EXCESSIVE, PokemonType.PSYCHIC, -1, 5, -1, 0, 224)
+      .attr(HighestStatStageChangeAttr, 2, true)
+      .attr(ZStatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 3, true),
+    new SelfStatusMove(MoveId.SOUL_SHIFT, PokemonType.FAIRY, -1, 10, -1, 0, 224)
+      .attr(ZStatStageChangeAttr, [Stat.ATK], 2, true)
+      .attr(ZStatStageChangeAttr, [Stat.SPATK], 1, true)
+      .target(MoveTarget.USER)
+      .attr(StatStageChangeAttr, [Stat.SPATK], 1, true)
+      .attr(StatStageChangeAttr, [Stat.SPD], 2, true),
+    new SelfStatusMove(MoveId.AUTOMAGICIAN, PokemonType.STEEL, -1, 10, -1, 0, 224).attr(AutoMagicianAttr),
+    new AttackMove(MoveId.SHADOW_BLOW, PokemonType.GHOST, MoveCategory.PHYSICAL, 15, -1, 10, -1, 0, 224)
+      .attr(MultiHitAttr)
+      .punchingMove()
+      .attr(CritOnlyAttr),
+    new AttackMove(MoveId.SPECTER_FIST, PokemonType.GHOST, MoveCategory.PHYSICAL, 60, 100, 10, -1, 2, 224)
+      .attr(HitHealAttr, 0.25)
+      .punchingMove()
+      .attr(CritOnlyAttr),
+    new AttackMove(MoveId.SOUL_COMBAT, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 60, 100, 10, -1, 2, 224)
+      .ignoresAbilities()
+      .punchingMove()
+      .attr(CritOnlyAttr),
+    new AttackMove(MoveId.RAMPANT_BLOW, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 15, -1, 10, -1, 0, 224)
+      .attr(MultiHitAttr)
+      .punchingMove()
+      .attr(CritOnlyAttr),
+    new AttackMove(MoveId.SPIRIT_STRIKE, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 90, 100, 10, -1, 0, 224)
+      .attr(SpectralThiefAttr)
+      .punchingMove()
+      .ignoresSubstitute(),
+    new AttackMove(MoveId.EXTREME_CLAW, PokemonType.NORMAL, MoveCategory.PHYSICAL, 80, 100, 15, 0, 2, 224)
+      .attr(RemoveScreensAttr)
+      .clawMove()
+      .target(MoveTarget.ALL_NEAR_ENEMIES),
+    new AttackMove(MoveId.HYDRO_BLOW, PokemonType.WATER, MoveCategory.PHYSICAL, 100, 100, 15, -1, 0, 224)
+      .attr(AddArenaTagAttr, ArenaTagType.ION_DELUGE, 1)
+      .punchingMove(),
+    new AttackMove(MoveId.GLACIATED_CROSS, PokemonType.ICE, MoveCategory.PHYSICAL, 100, 100, 15, -1, 0, 224)
+      .attr(AddArenaTagAttr, ArenaTagType.ION_DELUGE, 1)
+      .slicingMove(),
+    new AttackMove(MoveId.DARKNESS_TACKLE, PokemonType.DARK, MoveCategory.PHYSICAL, 150, 100, 15, -1, 0, 224)
+      .attr(AddArenaTagAttr, ArenaTagType.ION_DELUGE, 1)
+      .attr(RecoilAttr, false, 0.5)
+      .recklessMove(),
+    new AttackMove(MoveId.MIGHTY_FURY, PokemonType.NORMAL, MoveCategory.PHYSICAL, 140, 100, 15, 0, 2, 224)
+      .ignoresAbilities()
+      .target(MoveTarget.ALL_NEAR_OTHERS),
+    new AttackMove(MoveId.GYRO_BOLT, PokemonType.STEEL, MoveCategory.PHYSICAL, 85, 100, 25, 50, 0, 224)
+      .attr(MovePowerMultiplierAttr, (user, target, move) =>
+        target.status && target.status.effect === StatusEffect.PARALYSIS ? 2 : 1,
+      )
+      .attr(StatusEffectAttr, StatusEffect.PARALYSIS),
+    new AttackMove(MoveId.MAGNET_CANNON, PokemonType.STEEL, MoveCategory.PHYSICAL, 80, 100, 25, 50, 2, 224).attr(
+      StatStageChangeAttr,
+      [Stat.DEF],
+      -2,
+    ),
+    new AttackMove(MoveId.ELECTRIC_SWING, PokemonType.ELECTRIC, MoveCategory.PHYSICAL, 80, 100, 25, 50, 0, 224)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .attr(StatusEffectAttr, StatusEffect.PARALYSIS),
+    new AttackMove(MoveId.MELT_BREAK, PokemonType.STEEL, MoveCategory.PHYSICAL, 100, 100, 5, 50, 0, 224)
+      .attr(StatStageChangeAttr, [Stat.DEF, Stat.SPDEF], 2, true, { firstTargetOnly: true })
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .makesContact(false),
+    new AttackMove(MoveId.WELD_SPATTER, PokemonType.ELECTRIC, MoveCategory.PHYSICAL, 100, 100, 5, 30, 0, 5)
+      .attr(MultiStatusEffectAttr, [StatusEffect.PARALYSIS, StatusEffect.BURN])
+      .attr(AddBattlerTagAttr, BattlerTagType.TRAPPED, false, false, 1, 1, true)
+      .makesContact(false),
+    new SelfStatusMove(MoveId.ROAR_OF_HERO, PokemonType.STEEL, -1, 10, -1, 0, 224)
+      .attr(HighestStatStageChangeAttr, 1, true)
+      .attr(StatStageChangeAttr, [Stat.SPD], 2, true)
+      .soundBased()
+      .attr(ZStatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true),
+    new AttackMove(MoveId.SPIRIT_GLADIUS, PokemonType.FAIRY, MoveCategory.PHYSICAL, 95, 100, 15, -1, 0, 9)
+      .slicingMove()
+      .ignoresProtect(),
+    new AttackMove(MoveId.MIRACLE_BLADE, PokemonType.FAIRY, MoveCategory.PHYSICAL, 100, 100, 5, -1, 0, 224)
+      .slicingMove()
+      .attr(MovePowerMultiplierAttr, (user, target, move) => {
+        // Move is only stronger against overleveled foes.
+        if (target.level > globalScene.getMaxExpLevel()) {
+          const dynamaxCannonPercentMarginBeforeFullDamage = 0.05; // How much % above MaxExpLevel of wave will the target need to be to take full damage.
+          // The move's power scales as the margin is approached, reaching double power when it does or goes over it.
+          return (
+            1
+            + Math.min(
+              1,
+              (target.level - globalScene.getMaxExpLevel())
+                / (globalScene.getMaxExpLevel() * dynamaxCannonPercentMarginBeforeFullDamage),
+            )
+          );
+        }
+        return 1;
+      }),
+    new AttackMove(MoveId.ADAMANT_SLASH, PokemonType.STEEL, MoveCategory.PHYSICAL, 100, 100, 5, -1, 0, 224)
+      .ignoresAbilities()
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .slicingMove(),
+    new AttackMove(MoveId.MIRAGE_SWORD, PokemonType.ICE, MoveCategory.PHYSICAL, 100, 100, 5, -1, 0, 224)
+      .attr(IgnoreOpponentStatStagesAttr)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .slicingMove(),
+    new AttackMove(MoveId.INTREPID_BLADE, PokemonType.GROUND, MoveCategory.PHYSICAL, 100, 100, 5, -1, 0, 224)
+      .attr(RemoveScreensAttr)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .slicingMove(),
+    new AttackMove(MoveId.SPIRIT_PARMA, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 95, 100, 15, -1, 0, 9)
+      .attr(DefAtkAttr)
+      .ignoresProtect(),
+    new AttackMove(MoveId.MIRACLE_RAMPART, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 100, 100, 5, -1, 0, 224)
+      .attr(DefAtkAttr)
+      .attr(MovePowerMultiplierAttr, (user, target, move) => {
+        // Move is only stronger against overleveled foes.
+        if (target.level > globalScene.getMaxExpLevel()) {
+          const dynamaxCannonPercentMarginBeforeFullDamage = 0.05; // How much % above MaxExpLevel of wave will the target need to be to take full damage.
+          // The move's power scales as the margin is approached, reaching double power when it does or goes over it.
+          return (
+            1
+            + Math.min(
+              1,
+              (target.level - globalScene.getMaxExpLevel())
+                / (globalScene.getMaxExpLevel() * dynamaxCannonPercentMarginBeforeFullDamage),
+            )
+          );
+        }
+        return 1;
+      }),
+    new AttackMove(MoveId.ADAMANT_SHIELD, PokemonType.STEEL, MoveCategory.PHYSICAL, 100, 100, 5, -1, 0, 224)
+      .ignoresAbilities()
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .attr(DefAtkAttr),
+    new AttackMove(MoveId.MIRAGE_PRESS, PokemonType.GHOST, MoveCategory.PHYSICAL, 100, 100, 5, -1, 0, 224)
+      .attr(IgnoreOpponentStatStagesAttr)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .attr(DefAtkAttr),
+    new AttackMove(MoveId.DAUNTLESS_RUSH, PokemonType.GROUND, MoveCategory.PHYSICAL, 100, 100, 5, -1, 0, 224)
+      .attr(RemoveScreensAttr)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .attr(DefAtkAttr),
+    new AttackMove(MoveId.DYNAMAX_BREATH, PokemonType.POISON, MoveCategory.SPECIAL, 100, 100, 5, -1, 0, 224).attr(
+      MovePowerMultiplierAttr,
+      (user, target, move) => {
+        // Move is only stronger against overleveled foes.
+        if (target.level > globalScene.getMaxExpLevel()) {
+          const dynamaxCannonPercentMarginBeforeFullDamage = 0.05; // How much % above MaxExpLevel of wave will the target need to be to take full damage.
+          // The move's power scales as the margin is approached, reaching double power when it does or goes over it.
+          return (
+            1
+            + Math.min(
+              1,
+              (target.level - globalScene.getMaxExpLevel())
+                / (globalScene.getMaxExpLevel() * dynamaxCannonPercentMarginBeforeFullDamage),
+            )
+          );
+        }
+        return 1;
+      },
+    ),
+    new AttackMove(MoveId.ETERNASTORM, PokemonType.POISON, MoveCategory.SPECIAL, 160, 90, 5, -1, 0, 224)
+      .windMove()
+      .condition((user, target, move) => {
+        const turnMove = user.getLastXMoves(1);
+        return turnMove.length === 0 || turnMove[0].move !== move.id || turnMove[0].result !== MoveResult.SUCCESS;
+      }),
+    new AttackMove(MoveId.E_MAX_DEMOLISH, PokemonType.FIRE, MoveCategory.SPECIAL, 100, -1, 10, 100, 0, 224)
+      .target(MoveTarget.NEAR_ENEMY)
+      .attr(PhotonGeyserCategoryAttr)
+      .makesContact(false)
+      .ignoresAbilities()
+      .ignoresProtect(),
+    new AttackMove(MoveId.E_MAX_QUAKE, PokemonType.GROUND, MoveCategory.SPECIAL, 100, -1, 10, 100, 0, 224)
+      .target(MoveTarget.NEAR_ENEMY)
+      .attr(PhotonGeyserCategoryAttr)
+      .makesContact(false)
+      .attr(RemoveScreensAttr)
+      .attr(IgnoreOpponentStatStagesAttr),
+    new ChargingSelfStatusMove(MoveId.ETERNAMANCY, PokemonType.DRAGON, -1, 10, -1, 0, 224)
+      .chargeText(i18next.t("moveTriggers:isChargingPower", { pokemonName: "{USER}" }))
+      .chargeAttr(HealAttr, 0.5)
+      .attr(ZStatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 2, true)
+      .target(MoveTarget.USER)
+      .chargeAttr(HealStatusEffectAttr, true, [
+        StatusEffect.PARALYSIS,
+        StatusEffect.POISON,
+        StatusEffect.TOXIC,
+        StatusEffect.BURN,
+      ])
+      .chargeAttr(InstantChargeAttr, (user, move) => {
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
+      })
+      .attr(StatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 2, true),
+    new AttackMove(MoveId.ROYAL_BLESS, PokemonType.GRASS, MoveCategory.SPECIAL, 100, 100, 10, -1, 0, 224)
+      .attr(HitHealAttr, 0.75)
+      .attr(PhotonGeyserCategoryAttr)
+      .triageMove(),
+    new AttackMove(MoveId.ROYAL_LANCE, PokemonType.PSYCHIC, MoveCategory.PHYSICAL, 130, 100, 5, -1, 0, 224)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .attr(RemoveScreensAttr)
+      .spearMove(),
+    new AttackMove(MoveId.GEO_HALBERD, PokemonType.GROUND, MoveCategory.PHYSICAL, 130, 100, 5, -1, 0, 224)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .ignoresProtect()
+      .slicingMove()
+      .spearMove(),
+    new AttackMove(MoveId.ROYALKINESIS, PokemonType.PSYCHIC, MoveCategory.SPECIAL, 130, 100, 5, -1, 0, 224)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .attr(RemoveScreensAttr),
+    new AttackMove(MoveId.BRAVE_ARROW, PokemonType.FIGHTING, MoveCategory.SPECIAL, 130, 100, 5, -1, 0, 224)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .ignoresProtect()
+      .arrowMove(),
+    new AttackMove(MoveId.JUNGLE_BREAK, PokemonType.DARK, MoveCategory.PHYSICAL, 80, 100, 15, -1, 0, 224)
+      .attr(MovePowerMultiplierAttr, (user, target, move) =>
+        globalScene.arena.getTerrainType() === TerrainType.GRASSY && target.isGrounded() ? 2 : 1,
+      )
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .makesContact(false),
+    new AttackMove(MoveId.TROPICAL_FURY, PokemonType.GRASS, MoveCategory.PHYSICAL, 100, 100, 15, -1, 0, 224)
+      .attr(MovePowerMultiplierAttr, sunMovePowerMultiplier)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .makesContact(false),
+    new SelfStatusMove(MoveId.JUNGLE_BOOST, PokemonType.GRASS, -1, 10, -1, 0, 224)
+      .attr(ConditionalStatStageChangeAttr, [Stat.ATK], 1, 1, isSunnyForMove)
+      .attr(
+        ConditionalStatStageChangeAttr,
+        [Stat.SPD],
+        1,
+        1,
+        () => globalScene.arena.getTerrainType() === TerrainType.GRASSY,
+      ),
+    new ChargingSelfStatusMove(MoveId.MIGHTY_HOWLING, PokemonType.FIGHTING, -1, 10, -1, 0, 224)
+      .chargeText(i18next.t("moveTriggers:isGlowing", { pokemonName: "{USER}" }))
+      .soundBased()
+      .chargeAttr(WeatherInstantChargeAttr, [WeatherType.SUNNY, WeatherType.HARSH_SUN])
+      .attr(ZStatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true)
+      .attr(HighestStatStageChangeAttr, 2, true)
+      .attr(StatStageChangeAttr, [Stat.SPD], 2, true)
+      .chargeAttr(InstantChargeAttr, (user, move) => {
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
+      }),
+    new ChargingAttackMove(MoveId.ANCIENT_OUTRAGE, PokemonType.DRAGON, MoveCategory.PHYSICAL, 150, 100, 10, -1, 0, 224)
+      .chargeText(i18next.t("moveTriggers:isGlowing", { pokemonName: "{USER}" }))
+      .chargeAttr(WeatherInstantChargeAttr, [WeatherType.SUNNY, WeatherType.HARSH_SUN])
+      .chargeAttr(HighestStatStageChangeAttr, 2, true)
+      .chargeAttr(InstantChargeAttr, (user, move) => {
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
+      }),
+    new AttackMove(MoveId.SCARLET_IMPACT, PokemonType.FIRE, MoveCategory.PHYSICAL, 120, 100, 10, -1, 0, 224)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .attr(MovePowerMultiplierAttr, sunMovePowerMultiplier)
+      .ignoresProtect()
+      .attr(MovePowerMultiplierAttr, (user, target, move) =>
+        target.getAttackTypeEffectiveness(move.type, user) >= 2 ? 4 / 3 : 1,
+      ),
+    new AttackMove(MoveId.WILD_BREAK, PokemonType.DARK, MoveCategory.PHYSICAL, 120, 100, 10, -1, 0, 224)
+      .attr(MovePowerMultiplierAttr, (user, target, move) =>
+        target.getAttackTypeEffectiveness(move.type, user) >= 2 ? 4 / 3 : 1,
+      )
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .attr(RemoveScreensAttr)
+      .attr(MovePowerMultiplierAttr, sunMovePowerMultiplier),
+    new AttackMove(MoveId.ANCIENT_CHARGE, PokemonType.ROCK, MoveCategory.PHYSICAL, 120, 100, 10, -1, 0, 224)
+      .attr(MovePowerMultiplierAttr, (user, target, move) =>
+        target.getAttackTypeEffectiveness(move.type, user) >= 2 ? 4 / 3 : 1,
+      )
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .ignoresAbilities()
+      .attr(MovePowerMultiplierAttr, sunMovePowerMultiplier),
+    new ChargingSelfStatusMove(MoveId.TECHNO_CHARGE, PokemonType.ELECTRIC, -1, 10, -1, 0, 224)
+      .chargeText(i18next.t("moveTriggers:isGlowing", { pokemonName: "{USER}" }))
+      .soundBased()
+      .chargeAttr(WeatherInstantChargeAttr, [WeatherType.SUNNY, WeatherType.HARSH_SUN])
+      .attr(ZStatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true)
+      .attr(HighestStatStageChangeAttr, 2, true)
+      .attr(StatStageChangeAttr, [Stat.SPD], 2, true)
+      .chargeAttr(InstantChargeAttr, (user, move) => {
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
+      }),
+    new ChargingAttackMove(MoveId.NEOBLAST, PokemonType.DRAGON, MoveCategory.SPECIAL, 150, 100, 10, -1, 0, 224)
+      .chargeText(i18next.t("moveTriggers:isGlowing", { pokemonName: "{USER}" }))
+      .chargeAttr(WeatherInstantChargeAttr, [WeatherType.SUNNY, WeatherType.HARSH_SUN])
+      .chargeAttr(HighestStatStageChangeAttr, 2, true)
+      .chargeAttr(InstantChargeAttr, (user, move) => {
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
+      }),
+    new AttackMove(MoveId.PHOTON_IMPACT, PokemonType.PSYCHIC, MoveCategory.SPECIAL, 120, 100, 10, -1, 0, 224)
+      .attr(VariableTargetAttr, (user, target, move) =>
+        globalScene.arena.getTerrainType() === TerrainType.ELECTRIC && user.isGrounded()
+          ? MoveTarget.ALL_NEAR_ENEMIES
+          : MoveTarget.NEAR_OTHER,
+      )
+      .attr(MovePowerMultiplierAttr, (user, target, move) =>
+        target.getAttackTypeEffectiveness(move.type, user) >= 2 ? 4 / 3 : 1,
+      ),
+    new AttackMove(MoveId.VIOLET_BURST, PokemonType.STEEL, MoveCategory.SPECIAL, 120, 100, 10, -1, 0, 224)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .attr(MovePowerMultiplierAttr, sunMovePowerMultiplier)
+      .ignoresProtect()
+      .attr(MovePowerMultiplierAttr, (user, target, move) =>
+        target.getAttackTypeEffectiveness(move.type, user) >= 2 ? 4 / 3 : 1,
+      ),
+    new AttackMove(MoveId.FREEZE_ENERGY, PokemonType.ICE, MoveCategory.SPECIAL, 120, 100, 10, -1, 0, 224)
+      .attr(MovePowerMultiplierAttr, (user, target, move) =>
+        target.getAttackTypeEffectiveness(move.type, user) >= 2 ? 4 / 3 : 1,
+      )
+      .attr(RemoveScreensAttr)
+      .attr(MovePowerMultiplierAttr, sunMovePowerMultiplier),
+    new AttackMove(MoveId.HIGH_TECH_BLAST, PokemonType.WATER, MoveCategory.PHYSICAL, 120, 100, 10, -1, 0, 224)
+      .attr(MovePowerMultiplierAttr, (user, target, move) =>
+        target.getAttackTypeEffectiveness(move.type, user) >= 2 ? 4 / 3 : 1,
+      )
+      .ignoresAbilities()
+      .attr(MovePowerMultiplierAttr, sunMovePowerMultiplier),
+    new AttackMove(MoveId.TERA_BREAK, PokemonType.NORMAL, MoveCategory.SPECIAL, 120, 100, 5, -1, 0, 224)
+      .attr(TeraMoveCategoryAttr)
+      .attr(RemoveScreensAttr)
+      .attr(TeraStarstormTypeAttr)
+      .attr(VariableTargetAttr, (user, target, move) =>
+        user.hasSpecies(SpeciesId.TERAPAGOS)
+        && (user.isTerastallized
+          || globalScene.currentBattle.preTurnCommands[user.getFieldIndex()]?.command === Command.TERA)
+          ? MoveTarget.ALL_NEAR_ENEMIES
+          : MoveTarget.NEAR_OTHER,
+      ),
+    new AttackMove(MoveId.TERA_WAVE, PokemonType.NORMAL, MoveCategory.SPECIAL, 120, 100, 5, -1, 0, 224)
+      .attr(TeraMoveCategoryAttr)
+      .ignoresAbilities()
+      .attr(TeraStarstormTypeAttr)
+      .attr(VariableTargetAttr, (user, target, move) =>
+        user.hasSpecies(SpeciesId.TERAPAGOS)
+        && (user.isTerastallized
+          || globalScene.currentBattle.preTurnCommands[user.getFieldIndex()]?.command === Command.TERA)
+          ? MoveTarget.ALL_NEAR_ENEMIES
+          : MoveTarget.NEAR_OTHER,
+      ),
+    new AttackMove(MoveId.STELLAR_BLAST, PokemonType.NORMAL, MoveCategory.SPECIAL, 120, 100, 5, -1, 0, 224)
+      .attr(TeraMoveCategoryAttr)
+      .attr(IgnoreOpponentStatStagesAttr)
+      .attr(TeraStarstormTypeAttr)
+      .attr(VariableTargetAttr, (user, target, move) =>
+        user.hasSpecies(SpeciesId.TERAPAGOS)
+        && (user.isTerastallized
+          || globalScene.currentBattle.preTurnCommands[user.getFieldIndex()]?.command === Command.TERA)
+          ? MoveTarget.ALL_NEAR_ENEMIES
+          : MoveTarget.NEAR_OTHER,
+      ),
+    new AttackMove(MoveId.STELLAR_GEYSER, PokemonType.NORMAL, MoveCategory.SPECIAL, 120, 100, 5, -1, 0, 224)
+      .attr(TeraMoveCategoryAttr)
+      .attr(TeraStarstormTypeAttr)
+      .attr(MovePowerMultiplierAttr, (user, target, move) =>
+        user.hasSpecies(SpeciesId.TERAPAGOS) && user.isTerastallized ? 1.5 : 1,
+      )
+      .makesContact(false),
+    new ChargingAttackMove(MoveId.ZERO_CHARGE, PokemonType.NORMAL, MoveCategory.SPECIAL, 120, 100, 5, -1, 0, 224)
+      .chargeText(i18next.t("moveTriggers:isChargingPower", { pokemonName: "{USER}" }))
+      .chargeAttr(HealAttr, 0.5)
+      .chargeAttr(HealStatusEffectAttr, true, getNonVolatileStatusEffects())
+      .chargeAttr(StatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true)
+      .chargeAttr(TeraInstantChargeAttr, SpeciesId.TERAPAGOS)
+      .attr(TeraMoveCategoryAttr)
+      .attr(TeraStarstormTypeAttr)
+      .makesContact(false),
+    new AttackMove(MoveId.INDIGO_ORB, PokemonType.NORMAL, MoveCategory.SPECIAL, 120, 80, 5, -1, 0, 224)
+      .attr(TeraMoveCategoryAttr)
+      .attr(TeraStarstormTypeAttr)
+      .attr(TeraAlwaysHitAccuracyAttr, SpeciesId.TERAPAGOS)
+      .makesContact(false),
+    new AttackMove(MoveId.MALIGNANT_DRAIN, PokemonType.POISON, MoveCategory.SPECIAL, 100, 100, 5, -1, 0, 224)
+      .attr(MovePowerMultiplierAttr, (user, target, move) =>
+        target.status && (target.status.effect === StatusEffect.POISON || target.status.effect === StatusEffect.TOXIC)
+          ? 1.5
+          : 1,
+      )
+      .attr(HitHealAttr, 0.75)
+      .attr(DefAtkAttr)
+      .triageMove(),
+    new AttackMove(MoveId.VENOM_ARK, PokemonType.POISON, MoveCategory.SPECIAL, 100, 100, 5, -1, 0, 224)
+      .attr(MovePowerMultiplierAttr, (user, target, move) =>
+        target.status && (target.status.effect === StatusEffect.POISON || target.status.effect === StatusEffect.TOXIC)
+          ? 1.5
+          : 1,
+      )
+      .attr(DefAtkAttr)
+      .attr(RemoveScreensAttr),
+    new AttackMove(MoveId.MOCHI_MOCHI_PUFF, PokemonType.GHOST, MoveCategory.SPECIAL, 100, 100, 5, -1, 0, 224)
+      .attr(MovePowerMultiplierAttr, (user, target, move) =>
+        target.status && (target.status.effect === StatusEffect.POISON || target.status.effect === StatusEffect.TOXIC)
+          ? 1.5
+          : 1,
+      )
+      .attr(DefAtkAttr)
+      .attr(StatusCategoryOnAllyAttr)
+      .attr(HealOnAllyAttr, 0.75, true, false)
+      .ballBombMove(),
+    new AttackMove(MoveId.PECHACUT, PokemonType.GHOST, MoveCategory.SPECIAL, -1, 90, 10, -1, 0, 9).attr(
+      TargetHalfHpDamageAttr,
+    ),
+    new StatusMove(MoveId.MOCHI_MOCHI_PARADE, PokemonType.POISON, -1, 5, -1, 0, 224)
+      .attr(AddBattlerTagAttr, BattlerTagType.MOCHI_MOCHI_PARADE, false, true, 3)
+      .condition(
+        (user, target) =>
+          user.isOpponent(target)
+          && (target.status?.effect === StatusEffect.POISON || target.status?.effect === StatusEffect.TOXIC),
+      )
+      .target(MoveTarget.NEAR_ENEMY),
+    new AttackMove(MoveId.PRIMORDIAL_FORCE, PokemonType.NORMAL, MoveCategory.SPECIAL, 100, 100, 10, -1, 0, 224)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .attr(PhotonGeyserCategoryAttr)
+      .attr(IgnoreOpponentStatStagesAttr)
+      .attr(FormChangeItemTypeAttr),
+    new AttackMove(MoveId.GENESIS_LIGHT, PokemonType.NORMAL, MoveCategory.SPECIAL, 120, 100, 5, -1, 0, 224)
+      .attr(StatusCategoryOnAllyAttr)
+      .attr(HealOnAllyAttr, 0.75, true, false)
+      .attr(PhotonGeyserCategoryAttr)
+      .attr(FormChangeItemTypeAttr)
+      .lightMove(),
+    new AttackMove(MoveId.SPACETIME_BLADE, PokemonType.NORMAL, MoveCategory.PHYSICAL, 140, 100, 10, -1, 0, 224)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .attr(RemoveScreensAttr)
+      .attr(FormChangeItemTypeAttr)
+      .slicingMove(),
+    new AttackMove(MoveId.HEAVEN_EARTH_RESONANCE, PokemonType.GROUND, MoveCategory.SPECIAL, 110, 100, 10, -1, 0, 8)
+      .soundBased()
+      .attr(HighCritAttr)
+      .target(MoveTarget.ALL_NEAR_ENEMIES),
+    new ChargingSelfStatusMove(MoveId.BIO_STORM, PokemonType.NORMAL, -1, 10, -1, 0, 6)
+      .chargeText(i18next.t("moveTriggers:isChargingPower", { pokemonName: "{USER}" }))
+      .chargeAttr(StatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true)
+      .attr(ZStatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true)
+      .target(MoveTarget.USER)
+      .chargeAttr(HealStatusEffectAttr, true, [
+        StatusEffect.PARALYSIS,
+        StatusEffect.POISON,
+        StatusEffect.TOXIC,
+        StatusEffect.BURN,
+      ])
+      .chargeAttr(InstantChargeAttr, (user, move) => {
+        return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
+      })
+      .attr(StatStageChangeAttr, [Stat.SPATK, Stat.SPDEF, Stat.SPD], 2, true),
+    new AttackMove(MoveId.ELEMENTAL_SHOCK, PokemonType.NORMAL, MoveCategory.SPECIAL, 100, 100, 10, -1, 0, 224)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .attr(PhotonGeyserCategoryAttr)
+      .attr(DefDefAttr)
+      .ignoresProtect()
+      .attr(FormChangeItemTypeAttr),
+    new AttackMove(MoveId.OVERBOOST, PokemonType.NORMAL, MoveCategory.SPECIAL, 40, 100, 10, -1, 0, 5)
+      .attr(PhotonGeyserCategoryAttr)
+      .attr(FormChangeItemTypeAttr)
+      .attr(PositiveStatStagePowerAttr),
+    new AttackMove(MoveId.HEAVENLY_WRATH, PokemonType.GROUND, MoveCategory.PHYSICAL, 110, 100, 10, 40, 0, 8)
+      .attr(FlinchAttr)
+      .target(MoveTarget.ALL_NEAR_ENEMIES),
+    new AttackMove(MoveId.RUIN_SPEAR, PokemonType.NORMAL, MoveCategory.SPECIAL, 180, 85, 10, -1, 0, 224)
+      .target(MoveTarget.ALL_NEAR_ENEMIES)
+      .attr(PhotonGeyserCategoryAttr)
+      .ignoresAbilities()
+      .attr(FormChangeItemTypeAttr),
   );
 }

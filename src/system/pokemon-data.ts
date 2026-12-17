@@ -1,6 +1,7 @@
 import { globalScene } from "#app/global-scene";
 import { getMysteryMonster } from "#data/balance/mystery-monster-species-list";
 import type { Gender } from "#data/gender";
+import { normalizeMarkLuck } from "#data/mark";
 import { CustomPokemonData, PokemonBattleData, PokemonSummonData } from "#data/pokemon-data";
 import { Status } from "#data/status-effect";
 import { BattleType } from "#enums/battle-type";
@@ -21,16 +22,18 @@ import { getPokemonSpecies, getPokemonSpeciesForm } from "#utils/pokemon-utils";
 
 export class PokemonData {
   public id: number;
+  public captureFailures = 0;
   public player: boolean;
   public species: SpeciesId;
   public nickname: string;
   public formIndex: number;
   public abilityIndex: number;
-public passive: boolean;
-public passiveIndex: number;
+  public passive: boolean;
+  public passiveIndex: number;
   public shiny: boolean;
   public variant: Variant;
   public mark: MarkId;
+  public markLuck?: number;
   public pokeball: PokeballType;
   public level: number;
   public exp: number;
@@ -40,8 +43,8 @@ public passiveIndex: number;
   public stats: number[];
   public customBaseStats?: number[];
   public ivs: number[];
-public evs: number[];
-public nature: Nature;
+  public evs: number[];
+  public nature: Nature;
   public moveset: PokemonMove[];
   public status: Status | null;
   public friendship: number;
@@ -58,6 +61,8 @@ public nature: Nature;
   public teraType: PokemonType;
   public isTerastallized: boolean;
   public stellarTypesBoosted: PokemonType[];
+  /** Optional to read existing JSON saves without migration. */
+  public autoMagicianActive?: boolean;
 
   public mysteryMonsterId?: MysteryMonsterId;
 
@@ -68,6 +73,9 @@ public nature: Nature;
   public fusionVariant: Variant;
   public fusionGender: Gender;
   public fusionLuck: number;
+  /** Optional for compatibility with session saves written before fusion marks. */
+  public fusionMark?: MarkId;
+  public fusionMarkLuck?: number;
   public fusionTeraType: PokemonType;
 
   public boss: boolean;
@@ -97,17 +105,19 @@ public nature: Nature;
     const sourcePokemon = source instanceof Pokemon ? source : undefined;
 
     this.id = source.id;
+    this.captureFailures = Math.max(0, Math.min(3, Number(source.captureFailures) || 0));
     this.player = sourcePokemon?.isPlayer() ?? source.player;
     this.species = sourcePokemon?.species.speciesId ?? source.species;
     this.nickname = source.nickname;
     this.formIndex = Math.max(Math.min(source.formIndex, getPokemonSpecies(this.species).forms.length - 1), 0);
     this.abilityIndex = source.abilityIndex;
-this.passive = source.passive;
-this.passiveIndex = source.passiveIndex ?? 0;
-this.shiny = source.shiny;
+    this.passive = source.passive;
+    this.passiveIndex = source.passiveIndex ?? 0;
+    this.shiny = source.shiny;
     this.shiny = source.shiny;
     this.variant = source.variant;
     this.mark = source.mark ?? MarkId.NONE;
+    this.markLuck = sourcePokemon ? sourcePokemon.getPrimaryMarkLuck() : normalizeMarkLuck(source.markLuck);
     this.pokeball = source.pokeball ?? PokeballType.POKEBALL;
     this.level = source.level;
     this.exp = source.exp;
@@ -121,16 +131,16 @@ this.shiny = source.shiny;
       Array.isArray(customBaseStats) && customBaseStats.length === 6 ? [...customBaseStats] : undefined;
     this.ivs = source.ivs;
     this.evs = Array.isArray(source.evs)
-  ? Array.from({ length: 6 }, (_, s) =>
-      Math.max(0, Math.min(255, Math.floor(source.evs[s] ?? 0)))
-    )
-  : [0, 0, 0, 0, 0, 0];
+      ? Array.from({ length: 6 }, (_, s) => Math.max(0, Math.min(255, Math.floor(source.evs[s] ?? 0))))
+      : [0, 0, 0, 0, 0, 0];
     // TODO: Can't we move some of this verification stuff to an upgrade script?
     this.nature = source.nature ?? Nature.HARDY;
     this.moveset = source.moveset?.map((m: any) => PokemonMove.loadMove(m)) ?? [];
     this.status = source.status
       ? new Status(source.status.effect, source.status.toxicTurnCount, source.status.sleepTurnsRemaining)
       : null;
+    this.autoMagicianActive =
+      source.autoMagicianActive === true && this.hp > 0 && this.status?.effect !== StatusEffect.FAINT;
     this.friendship = source.friendship ?? getPokemonSpecies(this.species).baseFriendship;
     this.metLevel = source.metLevel || 5;
     this.metBiome = source.metBiome ?? -1;
@@ -166,6 +176,12 @@ this.shiny = source.shiny;
     this.fusionVariant = source.fusionVariant;
     this.fusionGender = source.fusionGender;
     this.fusionLuck = source.fusionLuck ?? (source.fusionShiny ? source.fusionVariant + 1 : 0);
+    this.fusionMark = this.fusionSpecies ? (source.fusionMark ?? MarkId.NONE) : MarkId.NONE;
+    this.fusionMarkLuck = this.fusionSpecies
+      ? sourcePokemon
+        ? sourcePokemon.getFusionMarkLuck()
+        : normalizeMarkLuck(source.fusionMarkLuck)
+      : 0;
     this.fusionTeraType = (source.fusionTeraType ?? 0) as PokemonType;
 
     this.boss = (source instanceof EnemyPokemon && !!source.bossSegments) || (!this.player && !!source.boss);

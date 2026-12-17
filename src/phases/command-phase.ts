@@ -3,8 +3,13 @@ import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
 import { speciesStarterCosts } from "#balance/starters";
 import { TrappedTag } from "#data/battler-tags";
+import { allMoves } from "#data/data-lists";
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
+import { openRogueScannerMenu } from "#data/monster-house/rogue-scanner";
+import { isImportantMysteryMonsterBattle } from "#data/mystery-monster-escape";
+import { isUncatchableStoryFinalBoss } from "#data/story-final-boss-capture";
+import { isTrapItemBanned, isTrapPokemonSealed } from "#data/trap/trap-seal-state";
 import { AbilityId } from "#enums/ability-id";
 import { ArenaTagSide } from "#enums/arena-tag-side";
 import { ArenaTagType } from "#enums/arena-tag-type";
@@ -19,10 +24,12 @@ import { MysteryEncounterMode } from "#enums/mystery-encounter-mode";
 import { PokeballType } from "#enums/pokeball";
 import { UiMode } from "#enums/ui-mode";
 import type { PlayerPokemon } from "#field/pokemon";
+import type { PokemonHeldItemModifier } from "#modifiers/modifier";
 import type { MoveTargetSet } from "#moves/move";
-import { getMoveTargets } from "#moves/move-utils";
+import { getMoveTargets, isDualRinkConverted } from "#moves/move-utils";
 import { FieldPhase } from "#phases/field-phase";
 import { questManager } from "#system/quest-manager";
+import { trainerCardManager } from "#system/trainer-card-manager";
 import type { TurnMove } from "#types/turn-move";
 import i18next from "i18next";
 
@@ -34,6 +41,7 @@ export class CommandPhase extends FieldPhase {
    * Whether the command phase is handling a switch command
    */
   private isSwitch = false;
+  private ending = false;
 
   constructor(fieldIndex: number) {
     super();
@@ -516,7 +524,7 @@ export class CommandPhase extends FieldPhase {
     };
 
     const moveTargets: MoveTargetSet =
-      move === undefined
+      move === undefined || isDualRinkConverted(playerPokemon, allMoves[moveId])
         ? getMoveTargets(playerPokemon, moveId)
         : {
             targets: move.targets,
@@ -615,6 +623,12 @@ export class CommandPhase extends FieldPhase {
    * @returns Whether a pokeball can be thrown
    */
   private checkCanUseBall(): boolean {
+    // Story final bosses cannot be caught, even with every starter unlocked or a barrier bypass.
+    if (globalScene.getEnemyField().some(p => p && !p.isFainted() && isUncatchableStoryFinalBoss(p))) {
+      this.queueShowText("battle:noPokeballForceFinalBoss");
+      return false;
+    }
+
     // 캘리몬 도둑질 추격전의 캘리몬은 전부 포획 불가.
     // 캘리몬 추격전 전용
     if (kecleonShopManager.isTheftBattleActive()) {
@@ -674,6 +688,10 @@ export class CommandPhase extends FieldPhase {
    * @returns Whether the command was successfully initiated
    */
   private handleBallCommand(cursor: number): boolean {
+    if (isTrapItemBanned(true)) {
+      globalScene.ui.playError();
+      return false;
+    }
     const targets = globalScene
       .getEnemyField()
       .filter(p => p.isActive(true))
@@ -753,6 +771,7 @@ export class CommandPhase extends FieldPhase {
 
             globalScene.phaseManager.unshiftNew("CommandPhase", this.fieldIndex);
           },
+          cursor,
         );
 
         this.end();
@@ -788,6 +807,7 @@ export class CommandPhase extends FieldPhase {
 
     const isFinalBoss = globalScene.gameMode.isBattleClassicFinalBoss(globalScene.currentBattle.waveIndex);
 
+    const cardBypass = trainerCardManager.canBypassBossCaptureBarrier();
     const isMasterBall = cursor === PokeballType.MASTER_BALL;
 
     const isQuickBallBossCatch =
@@ -808,22 +828,20 @@ export class CommandPhase extends FieldPhase {
        * - 퀵볼: 첫 턴이면 즉시 포획 시도 가능
        */
       if (monsterHouseManager.isActive() && monsterHouseManager.isBossPokemon(targetPokemon)) {
-        if (!isMasterBall && !isQuickBallBossCatch) {
+        if (!isMasterBall && !isQuickBallBossCatch && !cardBypass) {
           this.queueShowText("battle:noPokeballStrong");
           return false;
         }
-      } else if (isFinalBoss && ((!isMasterBall && !isQuickBallBossCatch) || isChallengeActive)) {
-
-      /*
-       * 클래식 최종보스
-       */
+      } else if (isFinalBoss && ((!isMasterBall && !isQuickBallBossCatch && !cardBypass) || isChallengeActive)) {
+        /*
+         * 클래식 최종보스
+         */
         this.queueShowText("battle:noPokeballForceFinalBossCatchable");
         return false;
-      } else if (!isFinalBoss && !isMasterBall && !isQuickBallBossCatch) {
-
-      /*
-       * 일반 보스
-       */
+      } else if (!isFinalBoss && !isMasterBall && !isQuickBallBossCatch && !cardBypass) {
+        /*
+         * 일반 보스
+         */
         this.queueShowText("battle:noPokeballStrong");
         return false;
       }
@@ -1046,6 +1064,12 @@ export class CommandPhase extends FieldPhase {
    * @returns Whether the pokemon is able to leave the field, indicating the command phase should end
    */
   private handleRunCommand(): boolean {
+    // A scripted monster encounter cannot be skipped, even with guaranteed escape.
+    if (isImportantMysteryMonsterBattle()) {
+      this.queueShowText("battle:noEscapeForce");
+      return false;
+    }
+
     if (kecleonShopManager.isTheftBattleActive()) {
       this.queueShowText("battle:noEscapeKecleon");
       return false;
@@ -1106,14 +1130,16 @@ export class CommandPhase extends FieldPhase {
    */
   private showNoEscapeText(tag: any, isSwitch: boolean): void {
     globalScene.ui.showText(
-      i18next.t("battle:noEscapePokemon", {
-        pokemonName:
-          tag.sourceId && globalScene.getPokemonById(tag.sourceId)
-            ? getPokemonNameWithAffix(globalScene.getPokemonById(tag.sourceId)!)
-            : "",
-        moveName: tag.getMoveName(),
-        escapeVerb: i18next.t(isSwitch ? "battle:escapeVerbSwitch" : "battle:escapeVerbFlee"),
-      }),
+      tag instanceof TrappedTag && tag.isNaturalTrap
+        ? "구속함정 때문에 교체하거나 도망칠 수 없다!"
+        : i18next.t("battle:noEscapePokemon", {
+            pokemonName:
+              tag.sourceId && globalScene.getPokemonById(tag.sourceId)
+                ? getPokemonNameWithAffix(globalScene.getPokemonById(tag.sourceId)!)
+                : "",
+            moveName: tag.getMoveName(),
+            escapeVerb: i18next.t(isSwitch ? "battle:escapeVerbSwitch" : "battle:escapeVerbFlee"),
+          }),
       null,
       () => {
         globalScene.ui.showText("", 0);
@@ -1147,6 +1173,9 @@ export class CommandPhase extends FieldPhase {
     useMode: boolean | MoveUseMode = false,
     move?: TurnMove,
   ): boolean {
+    if (!this.isWaitingForCommand()) {
+      return false;
+    }
     let success = false;
 
     switch (command) {
@@ -1158,6 +1187,10 @@ export class CommandPhase extends FieldPhase {
         success = this.handleBallCommand(cursor);
         break;
       case Command.POKEMON:
+        if (globalScene.getPlayerParty()[cursor] && isTrapPokemonSealed(globalScene.getPlayerParty()[cursor])) {
+          globalScene.ui.playError();
+          return false;
+        }
         this.isSwitch = true;
         success = this.tryLeaveField(cursor, typeof useMode === "boolean" ? useMode : undefined);
         this.isSwitch = false;
@@ -1171,6 +1204,26 @@ export class CommandPhase extends FieldPhase {
     }
 
     return success;
+  }
+
+  /** 입력 가능한 현재 CommandPhase인지 확인한다 (종료 Promise 중인 경우도 제외). */
+  public isWaitingForCommand(): boolean {
+    return !this.ending && globalScene.phaseManager.getCurrentPhase() === this;
+  }
+
+  /** 정보 열람은 턴 명령을 등록하거나 CommandPhase를 종료하지 않는다. */
+  public showRogueScanner(): boolean {
+    if (!this.isWaitingForCommand()) {
+      return false;
+    }
+    return openRogueScannerMenu(
+      () => {
+        if (this.isWaitingForCommand()) {
+          void globalScene.ui.setMode(UiMode.COMMAND, this.fieldIndex);
+        }
+      },
+      () => this.isWaitingForCommand(),
+    );
   }
 
   cancel() {
@@ -1190,6 +1243,19 @@ export class CommandPhase extends FieldPhase {
   }
 
   end() {
-    globalScene.ui.setMode(UiMode.MESSAGE).then(() => super.end());
+    if (!this.isWaitingForCommand()) {
+      return;
+    }
+    this.ending = true;
+    const ui = globalScene.ui;
+    // BALL은 setModeWithoutClear로 COMMAND 위에 열리므로 두 UI를 순서대로 정리한다.
+    const clearBall = ui.getMode() === UiMode.BALL ? ui.setMode(UiMode.COMMAND, this.fieldIndex) : Promise.resolve();
+    void clearBall
+      .then(() => ui.setMode(UiMode.MESSAGE))
+      .then(() => {
+        if (globalScene.phaseManager.getCurrentPhase() === this) {
+          super.end();
+        }
+      });
   }
 }

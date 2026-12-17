@@ -1,4 +1,6 @@
+import { blocksOffensiveAbility, canShootingDown } from "#abilities/ability";
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
+import { blocksNonDirectDamage } from "#abilities/block-non-direct-damage";
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
 import {
@@ -54,7 +56,7 @@ import { BerryUsedEvent } from "#events/battle-scene";
 import type { Pokemon } from "#field/pokemon";
 import { applyFilteredMoveAttrs, applyMoveAttrs } from "#moves/apply-attrs";
 import type { Move, MoveAttr } from "#moves/move";
-import { getMoveTargets, isFieldTargeted } from "#moves/move-utils";
+import { getEffectiveSpreadTarget, getMoveTargets, isFieldTargeted } from "#moves/move-utils";
 import { PokemonMove } from "#moves/pokemon-move";
 import { recordRecycleSnapshot } from "#moves/recycle-snapshot";
 import { PokemonPhase } from "#phases/pokemon-phase";
@@ -67,6 +69,12 @@ import i18next from "i18next";
 
 export type HitCheckEntry = [HitCheckResult, TypeDamageMultiplier];
 
+/** Shared only by the strikes of one move execution, never by separate uses. */
+interface LifeOrbMoveState {
+  modifier?: StackingRiskyPowerBoosterModifier;
+  applied: boolean;
+}
+
 export class MoveEffectPhase extends PokemonPhase {
   public readonly phaseName = "MoveEffectPhase";
   public move: Move;
@@ -77,6 +85,7 @@ export class MoveEffectPhase extends PokemonPhase {
   private hitChecks: HitCheckEntry[];
 
   private monsterHouseSpreadTargets: Pokemon[] | null = null;
+  private splitContinuationQueued = false;
 
   /**
    * Log to be entered into the user's move history once the move result is resolved.
@@ -107,6 +116,7 @@ export class MoveEffectPhase extends PokemonPhase {
     useMode: MoveUseMode = MoveUseMode.NORMAL,
     reflected = false,
     virtual = false,
+    private readonly lifeOrbState: LifeOrbMoveState = { applied: false },
   ) {
     super(battlerIndex);
 
@@ -166,7 +176,7 @@ export class MoveEffectPhase extends PokemonPhase {
     }
     // 그 외 기존 광역기
     else {
-      switch (this.move.moveTarget) {
+      switch (getEffectiveSpreadTarget(user, this.move)) {
         case MoveTarget.ALL_ENEMIES:
         case MoveTarget.ALL_NEAR_ENEMIES:
           ratio = 0.5;
@@ -184,8 +194,6 @@ export class MoveEffectPhase extends PokemonPhase {
 
     const enemyParty = globalScene.getEnemyParty?.() ?? globalScene.currentBattle.enemyParty ?? [];
 
-    const bossIndex = monsterHouseManager.getBossIndex();
-
     const bossReleased = monsterHouseManager.isBossReleased();
 
     const eligible = enemyParty.filter(pokemon => {
@@ -193,7 +201,7 @@ export class MoveEffectPhase extends PokemonPhase {
         return false;
       }
 
-      if (!bossReleased && monsterHouseManager.isBossPokemon(pokemon)) {
+      if (monsterHouseManager.isBossPokemon(pokemon) && (!bossReleased || !pokemon.isOnField())) {
         return false;
       }
 
@@ -273,7 +281,7 @@ export class MoveEffectPhase extends PokemonPhase {
     let targets = monsterHouseTargets ?? this.getTargets();
 
     // ✅ Dragon Darts: 히트마다 타겟을 1명으로 다시 고정하고 hitChecks 길이 동기화
-    if (this.move?.id === MoveId.DRAGON_DARTS && !fieldMove) {
+    if (this.move?.hasAttr("SplitMultiHitAttr") && !fieldMove) {
       const chosen = this.pickDragonDartsTarget(user);
       targets = chosen ? [chosen] : [];
       this.targets = targets.map(t => t.getBattlerIndex()); // 내부 battlerIndex 타겟도 동기화
@@ -288,40 +296,6 @@ export class MoveEffectPhase extends PokemonPhase {
     );
 
     for (const [i, target] of targets.entries()) {
-      // ✅ 0) 타겟이 “회피반사 아이템(= SpeciesStatBoosterModifier 기반 옵션)”을 갖고 있는지
-      const evMods = globalScene
-        .getModifiers(SpeciesStatBoosterModifier)
-        .filter(m => m.pokemonId === target.id) as SpeciesStatBoosterModifier[];
-
-      // ✅ ODD_JAR만
-      const hasOddJar = evMods.some(m => (m as any).getKey?.() === "ODD_JAR");
-
-      const hasEvasionItem = hasOddJar;
-
-      // ✅ 1) MISS 대비: "맞았다고 가정한" 프리뷰 데미지 계산 (회피 아이템 있을 때만)
-      let previewDamage = 0;
-      if (hasOddJar && this.move && this.move.category !== MoveCategory.STATUS) {
-        try {
-          const preview = target.getAttackDamage({
-            source: user,
-            move: this.move,
-            simulated: true, // ✅ 프리뷰(부작용 최소)
-            ignoreAbility: false,
-            ignoreSourceAbility: false,
-            ignoreAllyAbility: false,
-            ignoreSourceAllyAbility: false,
-            isCritical: false,
-          });
-
-          previewDamage = preview?.damage ?? 0;
-          (target as any)._evasionReflectPreviewDamage = previewDamage;
-        } catch (e) {
-          console.error("[EVASION_REFLECT] preview damage calc failed", e);
-          previewDamage = 0;
-          delete (target as any)._evasionReflectPreviewDamage;
-        }
-      }
-
       const hitCheck = this.hitCheck(target);
 
       if ((globalScene.currentBattle as any)?.isPracticeBattle) {
@@ -362,51 +336,6 @@ export class MoveEffectPhase extends PokemonPhase {
             }
           }
         }
-      }
-
-      // ✅ 2) MISS면 반사: "프리뷰 데미지의 1/2"를 공격자에게 간접 데미지로
-      if (hitCheck[0] === HitCheckResult.MISS && hasEvasionItem) {
-        const stored = (target as any)._evasionReflectPreviewDamage ?? previewDamage;
-
-        if (typeof stored === "number" && stored > 0) {
-          const reflect = Math.max(1, Math.floor(stored / 2));
-
-          // ✅ 메시지는 먼저 큐에 넣고
-          globalScene.phaseManager.queueMessage(
-            i18next.t("moveTriggers:evasionReflect", {
-              pokemonName: getPokemonNameWithAffix(target),
-              attackerName: getPokemonNameWithAffix(user),
-            }),
-          );
-
-          // ✅ 안전하게 데미지 적용
-          // - damageAndUpdate가 가끔 "기절/컨텍스트 없음"에서 예외를 던질 수 있어 fallback 처리
-          try {
-            // 기절이 날 정도면 damageAndUpdate가 더 위험한 경우가 많아서 우선 damage() 시도
-            if (user.hp <= reflect && typeof (user as any).damage === "function") {
-              (user as any).damage(reflect, { result: HitResult.INDIRECT });
-            } else {
-              user.damageAndUpdate(reflect, { result: HitResult.INDIRECT });
-            }
-          } catch (e) {
-            console.error("[EVASION_REFLECT] damageAndUpdate crashed; fallback to damage()", e);
-            try {
-              if (typeof (user as any).damage === "function") {
-                (user as any).damage(reflect, { result: HitResult.INDIRECT });
-              } else {
-                // 최후 fallback: 그래도 죽지 않게만(테스트용)
-                user.hp = Math.max(0, user.hp - reflect);
-              }
-            } catch (e2) {
-              console.error("[EVASION_REFLECT] fallback damage() also failed", e2);
-            }
-          }
-
-          // 통계 누적이 필요하면
-          user.turnData.damageTaken += reflect;
-        }
-
-        delete (target as any)._evasionReflectPreviewDamage;
       }
 
       // (기존 로직 그대로)
@@ -497,6 +426,90 @@ export class MoveEffectPhase extends PokemonPhase {
     );
   }
 
+  /**
+   * Resolve counter effects exactly once for the final missed hit, not in the
+   * preliminary conductHitChecks passes. A non-zero effectiveness on MISS
+   * identifies a failed accuracy roll (rather than Commander/semi-invulnerability).
+   */
+  private applyMissCounterEffects(
+    user: Pokemon,
+    target: Pokemon,
+    accuracyMissEffectiveness: TypeDamageMultiplier,
+  ): void {
+    const move = this.move;
+    if (user.isFainted() || target.isFainted() || user.switchOutStatus || move.category === MoveCategory.STATUS) {
+      return;
+    }
+
+    const hasDodgeCounter =
+      accuracyMissEffectiveness > 0
+      && target.isOpponent(user)
+      && target.hasAbilityWithAttr("DodgeCounterAbAttr")
+      && !move.hitsSubstitute(user, target)
+      && !move.doesFlagEffectApply({ flag: MoveFlags.IGNORE_ABILITIES, user, target });
+    const hasOddJar = target
+      .getActiveHeldItems()
+      .some(mod => mod instanceof SpeciesStatBoosterModifier && mod.getKey?.() === "ODD_JAR");
+
+    if (!hasDodgeCounter && !hasOddJar) {
+      return;
+    }
+
+    // Use the established simulated damage calculation (non-critical, no
+    // extra damage RNG roll). Both effects share the same hypothetical damage.
+    let previewDamage = 0;
+    try {
+      previewDamage = target.getAttackDamage({
+        source: user,
+        move,
+        simulated: true,
+        effectiveness: accuracyMissEffectiveness > 0 ? accuracyMissEffectiveness : undefined,
+        ignoreAbility: false,
+        ignoreSourceAbility: false,
+        ignoreAllyAbility: false,
+        ignoreSourceAllyAbility: false,
+        isCritical: false,
+      }).damage;
+    } catch (e) {
+      console.error("[EVASION_REFLECT] preview damage calc failed", e);
+      return;
+    }
+
+    if (!Number.isFinite(previewDamage) || previewDamage <= 0) {
+      return;
+    }
+
+    if (hasDodgeCounter) {
+      applyAbAttrs("DodgeCounterAbAttr", {
+        pokemon: target,
+        opponent: user,
+        move,
+        hitResult: HitResult.MISS,
+        damage: previewDamage,
+      });
+    }
+
+    // Retain the held item's own 50% counter; stack with the ability if both
+    // are active, but never apply damage to an already-fainted attacker.
+    if (hasOddJar && !user.isFainted() && !blocksNonDirectDamage(user, false)) {
+      const reflect = Math.max(1, Math.floor(previewDamage / 2));
+      globalScene.phaseManager.queueMessage(
+        i18next.t("moveTriggers:evasionReflect", {
+          pokemonName: getPokemonNameWithAffix(target),
+          attackerName: getPokemonNameWithAffix(user),
+        }),
+      );
+      const applied = user.damageAndUpdate(reflect, {
+        result: HitResult.INDIRECT,
+        indirect: true,
+        recordAttacksReceived: false,
+        accumulateBide: false,
+        postDamageOncePerMove: false,
+      });
+      user.turnData.damageTaken += applied;
+    }
+  }
+
   private applyToTargets(user: Pokemon, targets: Pokemon[]): void {
     let firstHit = true;
 
@@ -548,6 +561,7 @@ export class MoveEffectPhase extends PokemonPhase {
           globalScene.phaseManager.queueMessage(
             i18next.t("battle:attackMissed", { pokemonNameWithAffix: getPokemonNameWithAffix(target) }),
           );
+          this.applyMissCounterEffects(user, target, effectiveness);
           applyMoveAttrs("MissEffectAttr", user, target, this.move);
 
           // ✅ MissEffectModifier (허탕보험)
@@ -610,7 +624,12 @@ export class MoveEffectPhase extends PokemonPhase {
     // 3) 반무적(공중날기/다이브/디그/고스트다이브 등) 제외
     const bypassAccAndInvuln = this.checkBypassAccAndInvuln(target);
     const semiInvulnerableTag = target.getTag(SemiInvulnerableTag);
-    if (semiInvulnerableTag && !bypassAccAndInvuln && !this.checkBypassSemiInvuln(semiInvulnerableTag)) {
+    if (
+      semiInvulnerableTag
+      && !bypassAccAndInvuln
+      && !this.checkBypassSemiInvuln(semiInvulnerableTag)
+      && !(semiInvulnerableTag.tagType === BattlerTagType.FLYING && canShootingDown(user, target, this.move))
+    ) {
       return false;
     }
 
@@ -696,12 +715,12 @@ export class MoveEffectPhase extends PokemonPhase {
     const td: any = user.turnData;
 
     // ✅ Dragon Darts: 한 "사용"당 최대 2번만 처리하도록 가드
-    if (move?.id === MoveId.DRAGON_DARTS) {
+    if (move?.hasAttr("SplitMultiHitAttr")) {
       // 이번 턴/이번 사용에서 카운터 초기화
       // (hitsLeft가 리셋돼도 ddShotsDone으로 막아버림)
-      if (td.ddTurn !== battleTurn || td.ddMoveId !== MoveId.DRAGON_DARTS) {
+      if (td.ddTurn !== battleTurn || td.ddMoveId !== move.id) {
         td.ddTurn = battleTurn;
-        td.ddMoveId = MoveId.DRAGON_DARTS;
+        td.ddMoveId = move.id;
         td.ddShotsDone = 0;
       }
 
@@ -725,13 +744,8 @@ export class MoveEffectPhase extends PokemonPhase {
 
     const fieldMove = isFieldTargeted(this.move);
 
-    const isMonsterHouseSpread =
-      monsterHouseManager.isActive()
-      && user.isPlayer()
-      && (this.move.moveTarget === MoveTarget.ALL_ENEMIES
-        || this.move.moveTarget === MoveTarget.ALL_NEAR_ENEMIES
-        || this.move.moveTarget === MoveTarget.ALL_OTHERS
-        || this.move.moveTarget === MoveTarget.ALL_NEAR_OTHERS);
+    // Use the same target-selection decision for Z/Max moves as ordinary spread moves.
+    const isMonsterHouseSpread = this.getMonsterHouseSpreadTargets(user) !== null;
 
     if (isMonsterHouseSpread && !monsterHouseManager.isSpreadAttackResolving()) {
       monsterHouseManager.beginSpreadAttack();
@@ -743,7 +757,7 @@ export class MoveEffectPhase extends PokemonPhase {
     }
 
     // ✅ Dragon Darts 멀티히트 보정 (hitCount/hitsLeft가 0/-1로 들어오는 케이스 대응)
-    if (this.move?.id === MoveId.DRAGON_DARTS) {
+    if (this.move?.hasAttr("SplitMultiHitAttr")) {
       if (!user.turnData.hitCount || user.turnData.hitCount <= 0) {
         user.turnData.hitCount = 2;
       }
@@ -753,7 +767,7 @@ export class MoveEffectPhase extends PokemonPhase {
     }
 
     // ✅ Dragon Darts: 이번 히트 대상 1명으로 강제 (hitChecks 만들기 전에!)
-    if (this.move?.id === MoveId.DRAGON_DARTS && !fieldMove) {
+    if (this.move?.hasAttr("SplitMultiHitAttr") && !fieldMove) {
       const chosen = this.pickDragonDartsTarget(user);
       this.targets = chosen ? [chosen.getBattlerIndex()] : [];
       this.hitChecks = new Array(this.targets.length).fill([HitCheckResult.PENDING, 0] as any);
@@ -767,7 +781,9 @@ export class MoveEffectPhase extends PokemonPhase {
       fieldMove,
     });
 
-    const resolvedTargets = this.conductHitChecks(user, fieldMove);
+    const resolvedTargets = isMonsterHouseSpread
+      ? (this.monsterHouseSpreadTargets ?? [])
+      : this.conductHitChecks(user, fieldMove);
 
     if (resolvedTargets.length === 0) {
       this.end();
@@ -833,7 +849,7 @@ export class MoveEffectPhase extends PokemonPhase {
       const hitCount = new NumberHolder(1);
 
       // ✅ Dragon Darts 특례: 타겟 모드에 따라 hitCount를 고정한다
-      if (move.id === MoveId.DRAGON_DARTS) {
+      if (move.hasAttr("SplitMultiHitAttr")) {
         const foes: Pokemon[] = user.isPlayer()
           ? (globalScene.currentBattle.enemyParty ?? []).filter(p => p?.isActive?.(true) && !p.isFainted())
           : (globalScene.currentBattle.playerParty ?? []).filter(p => p?.isActive?.(true) && !p.isFainted());
@@ -856,7 +872,10 @@ export class MoveEffectPhase extends PokemonPhase {
       applyMoveAttrs("MultiHitAttr", user, this.getFirstTarget() ?? null, move, hitCount);
 
       // 2️⃣ Parental Bond 적용
-      applyAbAttrs("AddSecondStrikeAbAttr", { pokemon: user, move, hitCount });
+      const strikeTargets = this.getTargets();
+      if (!strikeTargets.some(target => blocksOffensiveAbility(target, user, move))) {
+        applyAbAttrs("AddSecondStrikeAbAttr", { pokemon: user, move, hitCount });
+      }
 
       // 3️⃣ MaxMultiHitModifier / Loaded Dice 여부 먼저 확인
       const loadedDice = globalScene.getModifiers(MaxMultiHitModifier).find(mod => mod.pokemonId === user.id);
@@ -893,7 +912,7 @@ export class MoveEffectPhase extends PokemonPhase {
     };
 
     // ✅ Dragon Darts: hit-by-hit 단일 타겟팅을 먼저 확정
-    if (move.id === MoveId.DRAGON_DARTS && !fieldMove) {
+    if (move.hasAttr("SplitMultiHitAttr") && !fieldMove) {
       const chosen = this.pickDragonDartsTarget(user); // (아래에 함수 예시)
       this.targets = chosen ? [chosen.getBattlerIndex()] : [];
     }
@@ -982,12 +1001,12 @@ export class MoveEffectPhase extends PokemonPhase {
     }
 
     // ✅ (중요) 멀티히트 이어가기 - 드래곤애로는 타겟을 매번 재선정해야 함
-    if (this.move.id === MoveId.DRAGON_DARTS) {
+    if (this.move.hasAttr("SplitMultiHitAttr")) {
       const hitsLeft = user.turnData?.hitsLeft ?? 0;
 
       // hitsLeft가 1이면 "다음 타(2타)가 남아있음"인 엔진이 많음
       // 지금 로그에서도 KO 직후 hitsLeft=1이었음.
-      if (hitsLeft > 0) {
+      if (hitsLeft > 0 && (user.turnData as any).ddShotsDone < 2) {
         const enemies = user.isPlayer()
           ? (globalScene.getEnemyField?.(true)
             ?? globalScene.getEnemyParty?.()
@@ -1001,16 +1020,9 @@ export class MoveEffectPhase extends PokemonPhase {
         const hasAlive = enemies.some(p => p?.isActive?.(true) && !p.isFainted?.());
 
         if (hasAlive) {
-          // 다음 히트용 MoveEffectPhase를 즉시 이어서 실행
-          globalScene.phaseManager.unshiftNew(
-            "MoveEffectPhase",
-            user.getBattlerIndex(),
-            this.targets,
-            this.move,
-            this.useMode,
-            this.reflected,
-            this.virtual,
-          );
+          // 다음 타격을 이미 예약했으므로 end()에서 중복 예약하거나 반동을 적용하지 않는다.
+          this.splitContinuationQueued = true;
+          this.addNextHitPhase();
 
           this.end();
           return;
@@ -1030,26 +1042,15 @@ export class MoveEffectPhase extends PokemonPhase {
 
     this.updateSubstitutes();
 
-    // 몬스터소굴 광역 공격의 모든 대상 적용이 끝났으면
-    // 기절 처리 이후 실행될 마무리 Phase를 예약
-    if (monsterHouseManager.isActive() && monsterHouseManager.isSpreadAttackResolving() && this.lastHit) {
-      const alreadyQueued = globalScene.phaseManager.hasPhaseOfType("MonsterHouseSpreadEndPhase");
-
-      if (!alreadyQueued) {
-        globalScene.phaseManager.pushNew("MonsterHouseSpreadEndPhase");
-
-        console.log("[MONSTER_HOUSE_SPREAD_END_QUEUED]", {
-          move: this.move.id,
-          remaining: monsterHouseManager.getRemainingEnemies(),
-        });
-      }
-    }
     this.end();
   }
 
   public override end(): void {
     const user = this.getUserPokemon();
     if (!user) {
+      if (this.monsterHouseSpreadTargets !== null && monsterHouseManager.isSpreadAttackResolving()) {
+        globalScene.phaseManager.queueMonsterHouseSpreadEnd();
+      }
       super.end();
       return;
     }
@@ -1058,10 +1059,20 @@ export class MoveEffectPhase extends PokemonPhase {
      * If this phase isn't for the invoked move's last strike (and we still have something to hit),
      * unshift another MoveEffectPhase for the next strike before ending this phase.
      */
-    if (--user.turnData.hitsLeft >= 1 && this.getFirstTarget()) {
+    const hitsLeft = --user.turnData.hitsLeft;
+    if (this.splitContinuationQueued) {
+      super.end();
+      return;
+    }
+    if (hitsLeft >= 1 && this.getFirstTarget()) {
       this.addNextHitPhase();
       super.end();
       return;
+    }
+
+    // Execute even on an early exit or caught exception, after the last actual strike.
+    if (this.monsterHouseSpreadTargets !== null && monsterHouseManager.isSpreadAttackResolving()) {
+      globalScene.phaseManager.queueMonsterHouseSpreadEnd();
     }
 
     /**
@@ -1075,10 +1086,35 @@ export class MoveEffectPhase extends PokemonPhase {
     }
 
     globalScene.applyModifiers(HitHealModifier, this.player, user);
+    this.resolveLifeOrbRecoil(user);
     this.getTargets().forEach(target => {
       target.turnData.moveEffectiveness = null;
     });
     super.end();
+  }
+
+  /** Register a successful damaging hit; recoil itself is resolved only at move completion. */
+  private recordLifeOrbHit(user: Pokemon): void {
+    if (this.lifeOrbState.applied || this.lifeOrbState.modifier) {
+      return;
+    }
+
+    this.lifeOrbState.modifier = globalScene
+      .getActiveModifiers(StackingRiskyPowerBoosterModifier, user.isPlayer())
+      .find(mod => mod.pokemonId === user.id);
+  }
+
+  /** Apply recoil at most once, after all strikes and targets have been processed. */
+  private resolveLifeOrbRecoil(user: Pokemon): void {
+    const state = this.lifeOrbState;
+    if (state.applied || !state.modifier) {
+      return;
+    }
+    state.applied = true;
+
+    if (!user.isFainted()) {
+      state.modifier.applyHpLossIfNeeded(user, this.move.id, globalScene.currentBattle.turn);
+    }
   }
 
   /**
@@ -1500,7 +1536,12 @@ export class MoveEffectPhase extends PokemonPhase {
     const bypassAccAndInvuln = fieldTargeted || this.checkBypassAccAndInvuln(target);
     const semiInvulnerableTag = target.getTag(SemiInvulnerableTag);
 
-    if (semiInvulnerableTag && !bypassAccAndInvuln && !this.checkBypassSemiInvuln(semiInvulnerableTag)) {
+    if (
+      semiInvulnerableTag
+      && !bypassAccAndInvuln
+      && !this.checkBypassSemiInvuln(semiInvulnerableTag)
+      && !(semiInvulnerableTag.tagType === BattlerTagType.FLYING && canShootingDown(user, target, this.move))
+    ) {
       return [HitCheckResult.MISS, 0];
     }
 
@@ -1559,7 +1600,8 @@ export class MoveEffectPhase extends PokemonPhase {
       return [HitCheckResult.HIT, effectiveness];
     }
 
-    return [HitCheckResult.MISS, 0];
+    // A real failed accuracy roll keeps the hypothetical type effectiveness.
+    return [HitCheckResult.MISS, effectiveness];
   }
 
   /**
@@ -1595,7 +1637,10 @@ export class MoveEffectPhase extends PokemonPhase {
       return true;
     }
 
-    if (user.hasAbilityWithAttr("AlwaysHitAbAttr") || target.hasAbilityWithAttr("AlwaysHitAbAttr")) {
+    if (
+      (!blocksOffensiveAbility(target, user, this.move) && user.hasAbilityWithAttr("AlwaysHitAbAttr"))
+      || target.hasAbilityWithAttr("AlwaysHitAbAttr")
+    ) {
       return true;
     }
     if (this.move.hasAttr("ToxicAccuracyAttr") && user.isOfType(PokemonType.POISON)) {
@@ -1703,7 +1748,16 @@ export class MoveEffectPhase extends PokemonPhase {
    * Used to queue the next hit of multi-strike moves.
    */
   protected addNextHitPhase(): void {
-    globalScene.phaseManager.unshiftNew("MoveEffectPhase", this.battlerIndex, this.targets, this.move, this.useMode);
+    globalScene.phaseManager.unshiftNew(
+      "MoveEffectPhase",
+      this.battlerIndex,
+      this.targets,
+      this.move,
+      this.useMode,
+      this.reflected,
+      this.virtual,
+      this.lifeOrbState,
+    );
   }
 
   /** Removes all substitutes that were broken by this phase's invoked move */
@@ -1847,7 +1901,11 @@ export class MoveEffectPhase extends PokemonPhase {
     const substitute = target.getTag(SubstituteTag);
     const isBlockedBySubstitute = substitute && this.move.hitsSubstitute(user, target);
     if (isBlockedBySubstitute) {
-      user.turnData.totalDamageDealt += Math.min(dmg, substitute.hp);
+      const substituteDamage = Math.min(dmg, substitute.hp);
+      user.turnData.totalDamageDealt += substituteDamage;
+      if (substituteDamage > 0) {
+        this.recordLifeOrbHit(user);
+      }
       substitute.hp -= dmg;
     } else if (!target.isPlayer() && dmg >= target.hp) {
       globalScene.applyModifiers(EnemyEndureChanceModifier, false, target);
@@ -1876,11 +1934,7 @@ export class MoveEffectPhase extends PokemonPhase {
     });
 
     if (damage > 0) {
-      const riskyMod = globalScene
-        .getModifiers(StackingRiskyPowerBoosterModifier, user.isPlayer())
-        .find(mod => mod.pokemonId === user.id);
-
-      riskyMod?.applyHpLossIfNeeded(user, this.move.id, globalScene.currentBattle.turn);
+      this.recordLifeOrbHit(user);
     }
 
     if (isCritical) {
@@ -1928,15 +1982,14 @@ export class MoveEffectPhase extends PokemonPhase {
    * @param target - The {@linkcode Pokemon} that fainted
    */
   protected onFaintTarget(user: Pokemon, target: Pokemon): void {
-    const isMonsterHouseVirtualTarget =
-      monsterHouseManager.isActive() && user.isPlayer() && target.isEnemy() && !target.isOnField();
+    const isMonsterHouseVirtualTarget = monsterHouseManager.isMember(target) && target.isEnemy() && !target.isOnField();
 
     if (isMonsterHouseVirtualTarget) {
       /*
        * 실제 배틀 슬롯이 없는 몬스터소굴 예비 개체.
        * BattlerIndex 기반 FaintPhase를 사용하지 않는다.
        */
-      globalScene.phaseManager.pushNew("MonsterHouseVirtualFaintPhase", target.id);
+      globalScene.phaseManager.queueMonsterHouseVirtualFaint(target.id);
 
       console.log("[MONSTER_HOUSE_VIRTUAL_FAINT_QUEUED]", {
         pokemon: target.name,
@@ -1948,7 +2001,12 @@ export class MoveEffectPhase extends PokemonPhase {
        * 실제 필드에 나와 있는 포켓몬은
        * 기존 FaintPhase를 그대로 사용.
        */
-      globalScene.phaseManager.queueFaintPhase(target.getBattlerIndex(), false, user);
+      globalScene.phaseManager.queueFaintPhase(
+        target.getBattlerIndex(),
+        false,
+        user,
+        monsterHouseManager.isMember(target) ? target.id : undefined,
+      );
     }
 
     target.destroySubstitute();
@@ -2059,13 +2117,15 @@ export class MoveEffectPhase extends PokemonPhase {
     this.triggerMoveEffects(MoveEffectTrigger.POST_APPLY, user, target, firstTarget, false);
     this.applyHeldItemFlinchCheck(user, target, dealsDamage);
     this.applyOnGetHitAbEffects(user, target, hitResult, damage, wasCritical);
-    applyAbAttrs("PostAttackAbAttr", {
-      pokemon: user,
-      opponent: target,
-      move: this.move,
-      hitResult,
-      damage,
-    });
+    if (!blocksOffensiveAbility(target, user, this.move)) {
+      applyAbAttrs("PostAttackAbAttr", {
+        pokemon: user,
+        opponent: target,
+        move: this.move,
+        hitResult,
+        damage,
+      });
+    }
 
     {
       const pendingBooster = (user.turnData as any).pendingTypeSpecificMoveBooster as
@@ -2164,7 +2224,13 @@ export class MoveEffectPhase extends PokemonPhase {
 
             if (success) {
               // 특수공격력 상승 적용
-              globalScene.phaseManager.unshiftPhase(new MoveEffectPhase(user.getBattlerIndex(), true, [Stat.SPATK], 1));
+              globalScene.phaseManager.unshiftNew(
+                "StatStageChangePhase",
+                user.getBattlerIndex(),
+                true,
+                [Stat.SPATK],
+                1,
+              );
 
               // 아이템 소모
               user.loseHeldItem(modifier);

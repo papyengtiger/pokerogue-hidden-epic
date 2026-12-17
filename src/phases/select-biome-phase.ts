@@ -6,9 +6,6 @@ import { GameModes } from "#enums/game-modes";
 import { UiMode } from "#enums/ui-mode";
 import { MapModifier, MoneyInterestModifier } from "#modifiers/modifier";
 import { BattlePhase } from "#phases/battle-phase";
-import { trainerCardManager } from "#system/trainer-card-manager";
-import { trainerStrategyManager } from "#system/trainer-strategy-manager";
-import { allTrainerStrategies } from "#trainers/trainer-strategy";
 import type { OptionSelectItem } from "#ui/abstract-option-select-ui-handler";
 import { applyChallenges } from "#utils/challenge-utils";
 import { BooleanHolder, getBiomeName, randSeedInt } from "#utils/common";
@@ -50,76 +47,16 @@ export class SelectBiomePhase extends BattlePhase {
       this.end();
     };
 
-    const setNextBiome = (nextBiome: BiomeId) => {
-      // 전략 해금 기준: 클리어한 층수
-      const strategyTierByWave: Record<number, number> = {
-        10: 1,
-        250: 2,
-        1000: 3,
-        2000: 4,
-      };
+    // Strategy research is credited by BattleScene.newBattle and resolved by
+    // SelectTrainerCardPhase. Do not open the obsolete fixed-floor strategy menu.
+    const setNextBiome = proceedToNextBiome;
 
-      const tier = strategyTierByWave[currentWaveIndex];
-
-      // 해금 이벤트가 없는 층에서는 기존 처리
-      if (!tier) {
-        proceedToNextBiome(nextBiome);
-        return;
-      }
-
-      const strategies = allTrainerStrategies.filter(
-        strategy => strategy.tier === tier && strategy.requiredWave <= currentWaveIndex,
-      );
-
-      if (strategies.length === 0) {
-        proceedToNextBiome(nextBiome);
-        return;
-      }
-
-      console.log("[TRAINER_STRATEGY_UNLOCK]", {
-        wave: currentWaveIndex,
-        tier,
-        strategies: strategies.map(strategy => strategy.id),
-      });
-
-      globalScene.ui.setMode(UiMode.OPTION_SELECT, {
-        noCancel: true,
-        options: strategies.map(strategy => ({
-          label: strategy.name,
-          handler: () => {
-            const selected = trainerStrategyManager.selectStrategy(strategy.id, currentWaveIndex);
-
-            if (!selected) {
-              return false;
-            }
-
-            // 선택한 트레이너 전략에 맞춰 카드 슬롯 갱신
-            trainerCardManager.syncSlotsWithStrategy();
-
-            console.log("[TRAINER_CARD_SLOTS_SYNCED]", {
-              strategy: strategy.id,
-              slots: trainerCardManager.getSlotTypes(),
-              equipped: trainerCardManager.getEquipped(),
-            });
-
-            console.log("[TRAINER_STRATEGY_SELECTED]", {
-              wave: currentWaveIndex,
-              strategy: strategy.id,
-              slots: trainerStrategyManager.getSlots(),
-            });
-
-            globalScene.ui.setMode(UiMode.MESSAGE);
-            proceedToNextBiome(nextBiome);
-
-            return true;
-          },
-          onHover: () => {
-            globalScene.ui.showTooltip(strategy.name, strategy.description);
-          },
-        })),
-        supportHover: true,
-      });
-    };
+    // 제네시스 390층 클리어 후 지도 선택 없이 아더로 진입한다.
+    // 기존 setNextBiome을 사용하여 10층 단위 회복/보상 처리를 보존한다.
+    if (gameMode.modeId === GameModes.GENESIS && nextWaveIndex >= 391 && nextWaveIndex <= 400) {
+      setNextBiome(BiomeId.OTHER);
+      return;
+    }
 
     if (
       (gameMode.isClassic && gameMode.isWaveFinal(nextWaveIndex + 9))

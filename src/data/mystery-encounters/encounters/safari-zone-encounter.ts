@@ -10,7 +10,6 @@ import { MysteryEncounterType } from "#enums/mystery-encounter-type";
 import { PlayerGender } from "#enums/player-gender";
 import { PokeballType } from "#enums/pokeball";
 import type { EnemyPokemon } from "#field/pokemon";
-import { IvScannerModifier } from "#modifiers/modifier";
 import { getEncounterText, showEncounterText } from "#mystery-encounters/encounter-dialogue-utils";
 import {
   getRandomEncounterPokemon,
@@ -333,16 +332,6 @@ async function summonSafariPokemon() {
   globalScene.phaseManager.unshiftNew("PostSummonPhase", BattlerIndex.ENEMY);
 
   encounter.setDialogueToken("pokemonName", getPokemonNameWithAffix(pokemon));
-
-  // TODO: If we await showEncounterText here, then the text will display without
-  // the wild Pokemon on screen, but if we don't await it, then the text never
-  // shows up and the IV scanner breaks. For now, we place the IV scanner code
-  // separately so that at least the IV scanner works.
-
-  const ivScannerModifier = globalScene.findModifier(m => m instanceof IvScannerModifier);
-  if (ivScannerModifier) {
-    globalScene.phaseManager.pushNew("ScanIvsPhase", pokemon.getBattlerIndex());
-  }
 }
 
 function throwPokeball(pokemon: EnemyPokemon): Promise<boolean> {

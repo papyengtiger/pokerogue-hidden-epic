@@ -18,6 +18,7 @@ export class EndCardPhase extends Phase {
 
     const isTutorial = globalScene.gameMode.modeId === GameModes.TUTORIAL;
     const isAnother = globalScene.gameMode.modeId === GameModes.ANOTHER;
+    const isGenesis = globalScene.gameMode.modeId === GameModes.GENESIS;
     const gender = globalScene.gameData.gender === PlayerGender.FEMALE ? "f" : "m";
 
     // 어나더 게이트 전용 녹색신사 엔딩 카드.
@@ -26,11 +27,13 @@ export class EndCardPhase extends Phase {
     const tutorialKey = `end_tutorial_${gender}`;
     const existingKey = `end_${gender}`;
     const imageKey =
-      isAnother && globalScene.textures.exists(anotherKey)
-        ? anotherKey
-        : isTutorial && globalScene.textures.exists(tutorialKey)
-          ? tutorialKey
-          : existingKey;
+      isGenesis && globalScene.textures.exists("genesis_ending")
+        ? "genesis_ending"
+        : isAnother && globalScene.textures.exists(anotherKey)
+          ? anotherKey
+          : isTutorial && globalScene.textures.exists(tutorialKey)
+            ? tutorialKey
+            : existingKey;
 
     this.endCard = globalScene.add.image(0, 0, imageKey);
     this.endCard.setOrigin(0);

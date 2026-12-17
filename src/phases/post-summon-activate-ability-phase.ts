@@ -1,11 +1,11 @@
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
+import { globalScene } from "#app/global-scene";
 import {
   CalyrexReinsUnifiedModifier,
   PokemonFormChangeItemModifier,
   SpeciesStatBoosterModifier,
 } from "#app/modifier/modifier";
 import type { BattlerIndex } from "#enums/battler-index";
-import { Stat } from "#enums/stat";
 import { PostSummonPhase } from "#phases/post-summon-phase";
 
 /**
@@ -24,12 +24,17 @@ export class PostSummonActivateAbilityPhase extends PostSummonPhase {
   start() {
     const pokemon = this.getPokemon();
 
-    if (!pokemon) {
-      console.warn("[POST_SUMMON_ABILITY_NO_POKEMON]", {
+    if (!this.isCurrentEntry(pokemon)) {
+      console.warn("[POST_SUMMON_ABILITY_STALE_OR_INACTIVE]", {
         battlerIndex: this.battlerIndex,
         passive: this.passive,
       });
 
+      this.end();
+      return;
+    }
+
+    if (!this.claimEntryEffect(pokemon, this.passive ? "ability-passive" : "ability-active")) {
       this.end();
       return;
     }

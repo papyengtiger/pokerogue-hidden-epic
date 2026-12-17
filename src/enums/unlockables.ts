@@ -21,4 +21,7 @@ export enum Unlockables {
 
   // 디 아더 클리어 후 개방되는 어나더 게이트 (기존 ANOTHER_MODE는 디 아더용)
   ANOTHER_GATE_MODE,
+
+  // 어나더 최종 클리어 후 해금
+  GENESIS_MODE,
 }

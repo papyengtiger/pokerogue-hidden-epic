@@ -1,11 +1,14 @@
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
+import { allMoves } from "#data/data-lists";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
+import { PokemonBattleData } from "#data/pokemon-data";
 import { TerrainType } from "#data/terrain";
 import { BattlerTagLapseType } from "#enums/battler-tag-lapse-type";
 import { BerryType } from "#enums/berry-type";
 import { MoveCategory } from "#enums/move-category";
+import { EFFECTIVE_STATS } from "#enums/stat";
 import { WeatherType } from "#enums/weather-type";
 import { TurnEndEvent } from "#events/battle-scene";
 import type { Pokemon } from "#field/pokemon";
@@ -56,11 +59,9 @@ export class TurnEndPhase extends FieldPhase {
           return (
             category !== MoveCategory.STATUS
             && typeof ar.damage === "number"
-            && ar.damage > 0
-            && // 자기 자신이 소스인 피해(반동/자해 등) 제외
-            ar.sourceBattlerIndex !== p.getBattlerIndex()
-            && // 아군 제외
-            !areAllies(p.getBattlerIndex(), ar.sourceBattlerIndex)
+            && ar.damage > 0 // 자기 자신이 소스인 피해(반동/자해 등) 제외
+            && ar.sourceBattlerIndex !== p.getBattlerIndex() // 아군 제외
+            && !areAllies(p.getBattlerIndex(), ar.sourceBattlerIndex)
           );
         })
         .reduce((s, ar) => s + (ar.damage ?? 0), 0);
@@ -90,7 +91,7 @@ export class TurnEndPhase extends FieldPhase {
       const bd = pokemon.battleData as any;
 
       if (bd.bideActive && (bd.bideTurnsLeft ?? 0) > 0) {
-        const add = sumCounterableDamageThisTurn(pokemon); // 네가 가진 함수 사용
+        const add = sumDamageTakenThisTurn(pokemon);
         bd.bideDamage = (bd.bideDamage ?? 0) + add;
 
         // 마지막 공격자 저장(있으면 갱신)
@@ -138,6 +139,40 @@ export class TurnEndPhase extends FieldPhase {
         if (!pokemon.isPlayer()) {
           globalScene.applyModifiers(EnemyTurnHealModifier, false, pokemon);
           globalScene.applyModifier(EnemyStatusEffectHealChanceModifier, false, pokemon);
+        }
+
+        // Auto Magic is a move-granted state, not an ability.
+        // Only actual active battlers can use a StatStageChangePhase.
+        if (pokemon.autoMagicianActive && pokemon.isActive(true)) {
+          const canRaise = EFFECTIVE_STATS.filter(stat => pokemon.getStatStage(stat) < 6);
+          const canLower = EFFECTIVE_STATS.filter(stat => pokemon.getStatStage(stat) > -6);
+
+          if (canRaise.length > 0) {
+            // If a pair is possible, require distinct raise and lower targets.
+            const pairedRaise = canRaise.filter(stat => canLower.some(other => other !== stat));
+            const raisePool = pairedRaise.length > 0 ? pairedRaise : canRaise;
+            const raisedStat = raisePool[pokemon.randBattleSeedInt(raisePool.length)];
+
+            globalScene.phaseManager.unshiftNew(
+              "StatStageChangePhase",
+              pokemon.getBattlerIndex(),
+              true,
+              [raisedStat],
+              1,
+            );
+
+            const lowerPool = canLower.filter(stat => stat !== raisedStat);
+            if (lowerPool.length > 0) {
+              const loweredStat = lowerPool[pokemon.randBattleSeedInt(lowerPool.length)];
+              globalScene.phaseManager.unshiftNew(
+                "StatStageChangePhase",
+                pokemon.getBattlerIndex(),
+                true,
+                [loweredStat],
+                -1,
+              );
+            }
+          }
         }
 
         applyAbAttrs("PostTurnAbAttr", { pokemon });

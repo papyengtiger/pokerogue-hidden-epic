@@ -1,6 +1,7 @@
 // Suggested project path: src/trainers/trainer-strategy.ts
 // First step: strategy definitions only. Effects are NOT applied by this file.
 
+import { GameModes } from "#enums/game-modes";
 import type { Localizable } from "#types/locales";
 import { toCamelCase } from "#utils/strings";
 import i18next from "i18next";
@@ -30,6 +31,24 @@ export enum TrainerStrategyId {
 }
 
 export type StrategySlots = Readonly<Record<TrainingSlotType, number>>;
+
+/** Nominal cumulative development at mark luck 0, not fixed wave gates. */
+export const STANDARD_STRATEGY_SCHEDULE = {
+  thresholds: [0, 10, 50, 100, 150] as const,
+  reviewInterval: 50,
+} as const;
+
+/** Short/scheduled modes retain the previous balance until separately tuned. */
+export const SCHEDULED_STRATEGY_SCHEDULE = {
+  thresholds: [0, 10, 250, 1000, 2000] as const,
+  reviewInterval: 500,
+} as const;
+
+export function getStrategySchedule(mode?: GameModes) {
+  return mode === GameModes.DAILY || mode === GameModes.WEEKLY || mode === GameModes.MONTHLY
+    ? SCHEDULED_STRATEGY_SCHEDULE
+    : STANDARD_STRATEGY_SCHEDULE;
+}
 
 /** Declarative effect ids. Gameplay integrations will be added separately. */
 export type TrainerStrategyEffectId =
@@ -105,49 +124,51 @@ const effect = (
 ): TrainerStrategyEffect => ({ id, value, threshold, note });
 
 export const allTrainerStrategies: readonly TrainerStrategy[] = [
-  new TrainerStrategy(TrainerStrategyId.ROOKIE, 0, 0, slots(1, 1, 0, 0), []),
-  new TrainerStrategy(TrainerStrategyId.BATTLER, 1, 10, slots(2, 1, 0, 1), [
+  new TrainerStrategy(TrainerStrategyId.ROOKIE, 0, STANDARD_STRATEGY_SCHEDULE.thresholds[0], slots(1, 1, 0, 0), []),
+  new TrainerStrategy(TrainerStrategyId.BATTLER, 1, STANDARD_STRATEGY_SCHEDULE.thresholds[1], slots(2, 1, 0, 1), [
     effect("DAMAGE_DEALT", 1.1),
     effect("DAMAGE_TAKEN", 0.9),
   ]),
-  new TrainerStrategy(TrainerStrategyId.BREEDER, 1, 10, slots(0, 2, 1, 1), [
+  new TrainerStrategy(TrainerStrategyId.BREEDER, 1, STANDARD_STRATEGY_SCHEDULE.thresholds[1], slots(0, 2, 1, 1), [
     effect("EXPERIENCE_GAIN", 1.1),
     effect("GOLD_GAIN", 1.1),
   ]),
-  new TrainerStrategy(TrainerStrategyId.FRIENDLY, 1, 10, slots(1, 0, 2, 1), [
+  new TrainerStrategy(TrainerStrategyId.FRIENDLY, 1, STANDARD_STRATEGY_SCHEDULE.thresholds[1], slots(1, 0, 2, 1), [
     effect("CAPTURE_RATE", 1.5),
     effect("RECRUIT_RATE", 1.5),
   ]),
-  new TrainerStrategy(TrainerStrategyId.COMMON, 1, 10, slots(1, 1, 1, 1), [effect("ROGUE_POINT_GAIN", 1.3)]),
-  new TrainerStrategy(TrainerStrategyId.ELITE, 2, 250, slots(2, 1, 1, 2), [
+  new TrainerStrategy(TrainerStrategyId.COMMON, 1, STANDARD_STRATEGY_SCHEDULE.thresholds[1], slots(1, 1, 1, 1), [
+    effect("ROGUE_POINT_GAIN", 1.3),
+  ]),
+  new TrainerStrategy(TrainerStrategyId.ELITE, 2, STANDARD_STRATEGY_SCHEDULE.thresholds[2], slots(2, 1, 1, 2), [
     effect("PARTY_STATS", 1.2),
     effect("RESISTED_MOVE_POWER", 1.5),
   ]),
-  new TrainerStrategy(TrainerStrategyId.EXPERT, 2, 250, slots(1, 2, 1, 2), [
+  new TrainerStrategy(TrainerStrategyId.EXPERT, 2, STANDARD_STRATEGY_SCHEDULE.thresholds[2], slots(1, 2, 1, 2), [
     effect("EXPERIENCE_GAIN", 1.2),
     effect("GOLD_GAIN", 1.2),
     effect("ROGUE_POINT_GAIN", 1.2),
     effect("HATCH_COUNT", 0.9),
   ]),
-  new TrainerStrategy(TrainerStrategyId.PERSUADER, 2, 250, slots(1, 1, 2, 2), [
+  new TrainerStrategy(TrainerStrategyId.PERSUADER, 2, STANDARD_STRATEGY_SCHEDULE.thresholds[2], slots(1, 1, 2, 2), [
     effect("CAPTURE_RATE", 2),
     effect("RECRUIT_RATE", 2),
     effect("BALL_RECYCLE_CHANCE", 0.4),
   ]),
-  new TrainerStrategy(TrainerStrategyId.VETERAN, 3, 1000, slots(3, 1, 1, 3), [
+  new TrainerStrategy(TrainerStrategyId.VETERAN, 3, STANDARD_STRATEGY_SCHEDULE.thresholds[3], slots(3, 1, 1, 3), [
     effect("PARTY_STATS", 1.5),
     effect("RESISTED_MOVE_POWER", 2),
     effect("DOUBLE_RESISTED_MOVE_POWER", 4),
     effect("SUPER_EFFECTIVE_MOVE_POWER", 1.5),
   ]),
-  new TrainerStrategy(TrainerStrategyId.MEDIC, 3, 1000, slots(1, 3, 1, 3), [
+  new TrainerStrategy(TrainerStrategyId.MEDIC, 3, STANDARD_STRATEGY_SCHEDULE.thresholds[3], slots(1, 3, 1, 3), [
     effect("CANDY_GAIN", 2),
     effect("EXPERIENCE_GAIN", 1.5),
     effect("GOLD_GAIN", 1.5),
     effect("ROGUE_POINT_GAIN", 1.5),
     effect("LOW_BST_STATS", 1.3, 580, "BST < 580"),
   ]),
-  new TrainerStrategy(TrainerStrategyId.LEADER, 3, 1000, slots(1, 1, 3, 3), [
+  new TrainerStrategy(TrainerStrategyId.LEADER, 3, STANDARD_STRATEGY_SCHEDULE.thresholds[3], slots(1, 1, 3, 3), [
     effect("CAPTURE_RATE", 3),
     effect("RECRUIT_RATE", 3),
     effect("BALL_RECYCLE_CHANCE", 0.5),
@@ -155,7 +176,7 @@ export const allTrainerStrategies: readonly TrainerStrategy[] = [
     effect("END_TURN_STATUS_CURE", 1),
     effect("END_TURN_PP_RECOVERY", 0, undefined, "Recovery amount not finalized"),
   ]),
-  new TrainerStrategy(TrainerStrategyId.BATTLE_MASTER, 4, 2000, slots(4, 2, 2, 4), [
+  new TrainerStrategy(TrainerStrategyId.BATTLE_MASTER, 4, STANDARD_STRATEGY_SCHEDULE.thresholds[4], slots(4, 2, 2, 4), [
     effect("PARTY_STATS", 2),
     effect("MOVE_POWER", 1.5),
     effect("RESISTED_MOVE_POWER", 2),
@@ -165,7 +186,7 @@ export const allTrainerStrategies: readonly TrainerStrategy[] = [
     effect("CAPTURE_RATE", 0.5, undefined, "Except Master Ball"),
     effect("RECRUIT_RATE", 0.5),
   ]),
-  new TrainerStrategy(TrainerStrategyId.GROWTH_MASTER, 4, 2000, slots(2, 4, 2, 4), [
+  new TrainerStrategy(TrainerStrategyId.GROWTH_MASTER, 4, STANDARD_STRATEGY_SCHEDULE.thresholds[4], slots(2, 4, 2, 4), [
     effect("CANDY_GAIN", 4),
     effect("EXPERIENCE_GAIN", 3),
     effect("GOLD_GAIN", 3),
@@ -174,7 +195,7 @@ export const allTrainerStrategies: readonly TrainerStrategy[] = [
     effect("FRIENDSHIP_EFFECT", 1.5),
     effect("MOVE_POWER", 0.5, undefined, "Direct attack moves only; reflected damage excluded"),
   ]),
-  new TrainerStrategy(TrainerStrategyId.MASTER_LEADER, 4, 2000, slots(2, 2, 4, 4), [
+  new TrainerStrategy(TrainerStrategyId.MASTER_LEADER, 4, STANDARD_STRATEGY_SCHEDULE.thresholds[4], slots(2, 2, 4, 4), [
     effect("GUARANTEED_LOW_CATCH_RATE", 1, 45, "Base catch rate <= 45; capture restrictions need validation"),
     effect("GUARANTEED_LOW_RECRUIT_RATE", 1, 0.5),
     effect("END_TURN_HP_RECOVERY", 4 / 16),
@@ -191,9 +212,10 @@ export function getTrainerStrategy(id: TrainerStrategyId): TrainerStrategy | und
   return allTrainerStrategies.find(strategy => strategy.id === id);
 }
 
-export function getAvailableTrainerStrategies(wave: number, slotCount?: number): TrainerStrategy[] {
+export function getAvailableTrainerStrategies(wave: number, slotCount?: number, mode?: GameModes): TrainerStrategy[] {
+  const { thresholds } = getStrategySchedule(mode);
   return allTrainerStrategies.filter(
-    strategy => wave >= strategy.requiredWave && (slotCount === undefined || strategy.slotCount === slotCount),
+    strategy => wave >= thresholds[strategy.tier] && (slotCount === undefined || strategy.slotCount === slotCount),
   );
 }
 

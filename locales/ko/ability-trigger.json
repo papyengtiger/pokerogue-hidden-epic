@@ -66,5 +66,6 @@
   "preventBerryUse": "{{pokemonNameWithAffix}}[[는]] 긴장해서\n나무열매를 먹을 수 없게 되었다!",
   "passiveRegen": "{{pokemonNameWithAffix}}[[는]] 치유의마음으로 체력을 회복했다!",
   "postSummonAngeAura": "{{pokemonNameWithAffix}}[[는]]\n앙쥬오라를 발산하고 있다!",
-  "postSummonNullify": "{{pokemonNameWithAffix}}[[는]]\n관통태세를 갖추고 있다!"
+  "postSummonNullify": "{{pokemonNameWithAffix}}[[는]]\n관통태세를 갖추고 있다!",
+  "postSummonImpregnable": "{{pokemonNameWithAffix}}[[는]]\n 난공불략이다!"
 }

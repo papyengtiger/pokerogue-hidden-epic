@@ -1,42 +1,12 @@
 import { globalScene } from "#app/global-scene";
+import { commitPriorityBerryPlan } from "#data/berry";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
 import type { BattlerIndex } from "#enums/battler-index";
-import { BerryType } from "#enums/berry-type";
 import { Command } from "#enums/command";
-import { MoveId } from "#enums/move-id";
 import { SwitchType } from "#enums/switch-type";
-import type { Pokemon } from "#field/pokemon";
 import { PokemonMove } from "#moves/pokemon-move";
 import { FieldPhase } from "#phases/field-phase";
-
-function tryReservePriorityBerry(pokemon: Pokemon, pMove: PokemonMove, useMode: MoveUseMode) {
-  const user: any = pokemon;
-  user.turnData ??= new PokemonTurnData(); // ✅ 절대 {} 쓰지 말기
-  const td: any = user.turnData;
-
-  if (td.priorityBerryReserved != null) {
-    return;
-  }
-
-  const move = pMove.getMove();
-  if (typeof (move as any).getPriority === "function") {
-    (move as any).getPriority(pokemon, false); // simulated=false → 여기서 예약 찍혀야 함
-  }
-
-  console.log(
-    "[PRIORITY_BERRY][TCE] after reserve",
-    "user=",
-    pokemon.name,
-    "move=",
-    MoveId[pMove.moveId as any] ?? pMove.moveId,
-    "reserved=",
-    td.priorityBerryReserved != null ? BerryType[td.priorityBerryReserved] : "none",
-    "reservedMoveId=",
-    td.priorityBerryReservedMoveId != null
-      ? (MoveId[td.priorityBerryReservedMoveId] ?? td.priorityBerryReservedMoveId)
-      : "none",
-  );
-}
+import { getOrderedPriorityBerryPlan, isOrderedCommandOwner, refreshTrickRoomOrder } from "#phases/turn-start-phase";
 
 export class TurnCommandExecutionPhase extends FieldPhase {
   public readonly phaseName = "TurnCommandExecutionPhase";
@@ -51,23 +21,24 @@ export class TurnCommandExecutionPhase extends FieldPhase {
   start() {
     super.start();
     const phaseManager = globalScene.phaseManager;
-
-    // ✅ battlerIndex -> active pokemon map
-    const active = globalScene.getField(true).filter(p => p?.isActive());
-    const battlerToPokemon = new Map<number, Pokemon>();
-    for (const p of active) {
-      battlerToPokemon.set(p.getBattlerIndex(), p);
-    }
+    refreshTrickRoomOrder(this.moveOrder, this.index);
 
     while (this.index < this.moveOrder.length) {
       const o = this.moveOrder[this.index++];
 
-      const cmd = globalScene.currentBattle.turnCommands[o];
       const pokemon = globalScene.getField(true).find(p => p?.isActive() && p.getBattlerIndex() === o);
       // ✅ 여기!
       const turnCommand = globalScene.currentBattle.turnCommands[o];
 
       if (!pokemon || !turnCommand || turnCommand.skip) {
+        continue;
+      }
+
+      // The slot may now contain a reserve Pokemon after a KO, a voluntary
+      // switch, or a forced switch. It must not inherit the old command.
+      if (!isOrderedCommandOwner(this.moveOrder, o, pokemon)) {
+        turnCommand.skip = true;
+        console.debug("[TURN_COMMAND_OWNER_CHANGED]", { battlerIndex: o, pokemonId: pokemon.id });
         continue;
       }
 
@@ -83,12 +54,15 @@ export class TurnCommandExecutionPhase extends FieldPhase {
         case Command.FIGHT: {
           const queuedMove = turnCommand.move;
           if (!queuedMove) {
-            return this.end();
+            continue;
           }
 
           const pokemonMove =
             pokemon.getMoveset().find(m => m.moveId === queuedMove.move && m.ppUsed < m.getMovePp())
             ?? new PokemonMove(queuedMove.move);
+
+          // Commit exactly the plan used to choose this command.
+          commitPriorityBerryPlan(pokemon, pokemonMove.getMove(), getOrderedPriorityBerryPlan(this.moveOrder, o));
 
           // ✅ MovePhase/헤더를 먼저
           phaseManager.unshiftNew(
@@ -103,11 +77,9 @@ export class TurnCommandExecutionPhase extends FieldPhase {
             phaseManager.unshiftNew("MoveHeaderPhase", pokemon, pokemonMove);
           }
 
-          // 예약만
-          tryReservePriorityBerry(pokemon, pokemonMove, queuedMove.useMode);
-
-          // ✅ 다음 TCE는 push로 (덮어쓰기 방지)
-          phaseManager.pushNew("TurnCommandExecutionPhase", this.moveOrder, this.index);
+          // Preserve root priority (MoveEnd and deferred effects settle first),
+          // but never let an already queued turn-end phase overtake this action.
+          phaseManager.pushBeforeTurnEnd("TurnCommandExecutionPhase", this.moveOrder, this.index);
 
           return this.end();
         }
@@ -154,8 +126,8 @@ export class TurnCommandExecutionPhase extends FieldPhase {
             pokemon.isPlayer(),
           );
 
-          // ✅ 교체 이후 이어서 처리: push 유지 OK
-          phaseManager.pushNew("TurnCommandExecutionPhase", this.moveOrder, this.index);
+          // Recall, summon and entry effects must settle before the next command.
+          phaseManager.pushBeforeTurnEnd("TurnCommandExecutionPhase", this.moveOrder, this.index);
 
           return this.end();
         }
@@ -174,12 +146,19 @@ export class TurnCommandExecutionPhase extends FieldPhase {
     // MonsterHouseVirtualActionPhase 내부에서 다음 가상 행동을
     // unshiftNew으로 이어 붙이므로, 아래 턴 종료 페이즈들보다
     // 모든 소굴 추가 행동이 먼저 처리된다.
-    if (monsterHouseManager.isActive()) {
-      phaseManager.pushNew("MonsterHouseVirtualActionPhase");
+    if (monsterHouseManager.isActive() && !phaseManager.hasPhaseOfType("MonsterHouseVirtualActionPhase")) {
+      phaseManager.pushBeforeTurnEnd("MonsterHouseVirtualActionPhase");
     }
 
     // ✅ 모든 행동 끝 → 턴 종료 페이즈 1회만
-    phaseManager.pushNew("CheckInterludePhase");
+    if (!phaseManager.hasPhaseOfType("CheckInterludePhase")) {
+      phaseManager.pushBeforeTurnEnd("CheckInterludePhase");
+    }
+    // A legacy caller may have already queued the residual sequence for this turn.
+    // Do not append a second sequence (and increment the turn twice).
+    if (phaseManager.hasPhaseOfType("TurnEndPhase")) {
+      return this.end();
+    }
     phaseManager.pushNew("WeatherEffectPhase");
     phaseManager.pushNew("BerryPhase");
     phaseManager.pushNew("CheckStatusEffectPhase", this.moveOrder);

@@ -18,8 +18,10 @@ export class SwitchBiomePhase extends BattlePhase {
     const mode = globalScene.gameMode?.modeId;
     const forceTheOther = mode === GameModes.THEOTHER && wave >= 289 && wave <= 300;
     const forceAnother = mode === GameModes.ANOTHER && wave >= 390 && wave <= 400;
+    // 현재 층에서 다음 층 전환을 예약하므로 390층 종료 시점부터 적용한다.
+    const forceGenesis = mode === GameModes.GENESIS && wave >= 390 && wave <= 400;
 
-    this.nextBiome = forceTheOther || forceAnother ? BiomeId.OTHER : nextBiome;
+    this.nextBiome = forceTheOther || forceAnother || forceGenesis ? BiomeId.OTHER : nextBiome;
 
     if (forceAnother && nextBiome !== BiomeId.OTHER) {
       console.log("[ANOTHER_OTHER_SWITCH_BIOME_FORCED]", {

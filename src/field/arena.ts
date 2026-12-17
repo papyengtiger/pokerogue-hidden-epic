@@ -58,6 +58,8 @@ export class Arena {
   public bgm: string;
   public ignoreAbilities: boolean;
   public ignoringEffectSource: BattlerIndex | null;
+  public ignoringEffectMove?: Move;
+  public ignoringEffectFollowUp = false;
   public playerTerasUsed = 0;
   /**
    * Saves the number of times a party pokemon faints during a arena encounter.
@@ -71,6 +73,27 @@ export class Arena {
   private trainerPool: BiomeTierTrainerPools;
 
   public readonly eventTarget: EventTarget = new EventTarget();
+
+  /** Lowest matching rarity in the current time-of-day encounter pool. */
+  public getSpeciesBallRarity(species: SpeciesId): number {
+    const tiers = [
+      BiomePoolTier.COMMON,
+      BiomePoolTier.UNCOMMON,
+      BiomePoolTier.RARE,
+      BiomePoolTier.SUPER_RARE,
+      BiomePoolTier.ULTRA_RARE,
+    ];
+    for (let i = 0; i < tiers.length; i++) {
+      if (
+        (this.pokemonPool?.[tiers[i]] ?? []).some(entry =>
+          typeof entry === "number" ? entry === species : Object.values(entry).some(ids => ids.includes(species)),
+        )
+      ) {
+        return [1, 2, 4, 6, 8][i];
+      }
+    }
+    return 1;
+  }
 
   constructor(biome: BiomeId, playerFaints = 0) {
     this.biomeType = isValidBiomeId(biome) ? biome : BiomeId.TOWN;
@@ -875,9 +898,16 @@ export class Arena {
     }
   }
 
-  setIgnoreAbilities(ignoreAbilities: boolean, ignoringEffectSource: BattlerIndex | null = null): void {
+  setIgnoreAbilities(
+    ignoreAbilities: boolean,
+    ignoringEffectSource: BattlerIndex | null = null,
+    move?: Move,
+    isFollowUp = false,
+  ): void {
     this.ignoreAbilities = ignoreAbilities;
     this.ignoringEffectSource = ignoreAbilities ? ignoringEffectSource : null;
+    this.ignoringEffectMove = ignoreAbilities ? move : undefined;
+    this.ignoringEffectFollowUp = ignoreAbilities && isFollowUp;
   }
 
   /**

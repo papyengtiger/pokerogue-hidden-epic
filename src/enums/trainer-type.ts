@@ -385,4 +385,15 @@ export enum TrainerType {
   MFO_55 = 652, // 디 아더 55층 로보키드 6대 (MFO와 스프라이트 공유)
   GREEN_GENTLEMAN = 653, // 어나더 녹색신사
   // #endregion The Other story trainers
+
+  // Genesis legion (append only; preserve old save IDs)
+  GENESIS_8 = 654,
+  GENESIS_25 = 655,
+  GENESIS_55 = 656,
+  GENESIS_95 = 657,
+  GENESIS_145 = 658,
+  GENESIS_185 = 659,
+  GENESIS_245 = 660,
+  GENESIS_345 = 661,
+  GENESIS_395 = 662,
 }

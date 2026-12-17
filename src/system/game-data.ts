@@ -5,21 +5,30 @@ import { getGameMode } from "#app/game-mode";
 import { globalScene } from "#app/global-scene";
 import Overrides from "#app/overrides";
 import { Tutorial } from "#app/tutorial";
-import { speciesEggMoves } from "#balance/egg-moves";
+import { getEggMoveOwner, getSpeciesEggMoveSlots, unlockEggMoveSlot } from "#balance/egg-moves";
 import { pokemonPrevolutions } from "#balance/pokemon-evolutions";
 import { speciesStarterCosts } from "#balance/starters";
 import { bypassLogin, isBeta, isDev } from "#constants/app-constants";
 import { EntryHazardTag } from "#data/arena-tag";
 import { allMoves, allSpecies } from "#data/data-lists";
-import { markData } from "#data/mark";
 import type { Egg } from "#data/egg";
+import { getGenesisBattleParty, matchesGenesisSavedParty } from "#data/genesis/genesis-battles";
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
+import { getMaxMarkLuck, markData } from "#data/mark";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
 import { mysteryTimeManager } from "#data/mystery-time/mystery-time-manager";
 import { pokemonFormChanges } from "#data/pokemon-forms";
 import type { PokemonSpecies } from "#data/pokemon-species";
 import { loadPositionalTag } from "#data/positional-tags/load-positional-tag";
 import { TerrainType } from "#data/terrain";
+import {
+  getTrapDexEntries,
+  normalizeTrapDex,
+  recordTrapDex,
+  type TrapDexData,
+  type TrapDexEvent,
+} from "#data/trap/trap-dex";
+import { exportTrapSession, resetTrapRunState, restoreTrapSession } from "#data/trap/trap-session";
 import { AbilityAttr } from "#enums/ability-attr";
 import { BankCurrencyType } from "#enums/bank-currency-type";
 import { BattleType } from "#enums/battle-type";
@@ -44,6 +53,7 @@ import { SpeciesFormKey } from "#enums/species-form-key";
 import { SpeciesId } from "#enums/species-id";
 import { StatusEffect } from "#enums/status-effect";
 import { TrainerVariant } from "#enums/trainer-variant";
+import type { TrapType } from "#enums/trap-type";
 import { UiMode } from "#enums/ui-mode";
 import { Unlockables } from "#enums/unlockables";
 import { WeatherType } from "#enums/weather-type";
@@ -90,6 +100,7 @@ import type {
   ResourceInventoryData,
   RunHistoryData,
   RunItemData,
+  SameSpeciesEggPity,
   SeenDialogues,
   SessionSaveData,
   Starter,
@@ -160,6 +171,13 @@ export class GameData {
   public gender: PlayerGender;
 
   public dexData: DexData;
+  public trapDex: TrapDexData = {};
+  public recordTrapDexEvent(type: TrapType, variant: number, event: TrapDexEvent): void {
+    recordTrapDex(this.trapDex, type, variant, event);
+  }
+  public getTrapDexEntries() {
+    return getTrapDexEntries(this.trapDex);
+  }
   private defaultDexData: DexData | null;
 
   public starterData: StarterData;
@@ -177,13 +195,14 @@ export class GameData {
   public eggs: Egg[];
   public eggPity: number[];
   public unlockPity: number[];
+  public sameSpeciesEggPity: Record<number, SameSpeciesEggPity> = {};
   public roguePoints: number;
   public lastAttendanceDate: string;
   public attendanceCount: number;
 
   private battleRpRemainder = 0;
 
-  // Serialize online system saves; a later snapshot must not reach the server before an older one.
+  // Serialize system and combined session saves in a single request queue.
   private systemSaveQueue: Promise<boolean> = Promise.resolve(true);
   // A failed account load must never be followed by an implicit overwrite with empty defaults.
   private systemLoadBlocked = false;
@@ -244,6 +263,7 @@ export class GameData {
       [Unlockables.WEEKLY_MODE]: false,
       [Unlockables.MONTHLY_MODE]: false,
       [Unlockables.ANOTHER_GATE_MODE]: false,
+      [Unlockables.GENESIS_MODE]: false,
     };
 
     this.achvUnlocks = {};
@@ -749,6 +769,20 @@ export class GameData {
     return true;
   }
 
+  /** Reserve a trainer item in the system save, without duplicating it in the run-storage ledger.
+   *  Once applied, the actual trainer modifier is recovered by the existing clear reward logic.
+   */
+  public reserveTrainerStorageItems(itemId: string, amount: number): boolean {
+    if (!Number.isSafeInteger(amount) || amount <= 0 || !this.removeFromStorage(itemId, amount)) {
+      return false;
+    }
+    this.pendingRunItems ??= [];
+    for (let i = 0; i < amount; i++) {
+      this.pendingRunItems.push(itemId);
+    }
+    return true;
+  }
+
   public moveStorageItemToRun(itemId: string, amount: number): boolean {
     if (!this.removeFromStorage(itemId, amount)) {
       return false;
@@ -779,6 +813,10 @@ export class GameData {
     for (const listing of buildRogueShopListings()) {
       if (listing.id) {
         sellableItemIds.add(listing.id);
+        const ballType = PokeballType[listing.id as keyof typeof PokeballType];
+        if (typeof ballType === "number") {
+          sellableItemIds.add(`BALL_${ballType}`);
+        }
       }
       if (listing.option?.type?.id) {
         sellableItemIds.add(listing.option.type.id);
@@ -852,13 +890,9 @@ export class GameData {
     };
 
     // 남은 몬스터볼류도 창고로 회수
-    const pokeballTypes = [
-      PokeballType.POKEBALL,
-      PokeballType.GREAT_BALL,
-      PokeballType.ULTRA_BALL,
-      PokeballType.ROGUE_BALL,
-      PokeballType.MASTER_BALL,
-    ];
+    const pokeballTypes = Object.values(PokeballType).filter(
+      (value): value is PokeballType => typeof value === "number",
+    );
 
     for (const ballType of pokeballTypes) {
       const count = Math.max(0, Math.floor(globalScene.pokeballCounts?.[ballType] ?? 0));
@@ -974,6 +1008,7 @@ export class GameData {
       secretId: this.secretId,
       gender: this.gender,
       dexData: this.dexData,
+      trapDex: normalizeTrapDex(this.trapDex),
       clearVoucherRewards: this.clearVoucherRewards,
       starterData: this.starterData,
       gameStats: this.gameStats,
@@ -998,6 +1033,9 @@ export class GameData {
       timestamp: Date.now(),
       eggPity: this.eggPity.slice(0),
       unlockPity: this.unlockPity.slice(0),
+      sameSpeciesEggPity: Object.fromEntries(
+        Object.entries(this.sameSpeciesEggPity).map(([id, pity]) => [id, { ...pity }]),
+      ),
       practiceDummyConfig: this.practiceDummyConfig,
       practicePresets: this.practicePresets,
       pendingRunItems: this.pendingRunItems,
@@ -1031,6 +1069,23 @@ export class GameData {
       console.error("[ANOTHER_GATE_UNLOCK_SAVE_FAILED]");
     }
     return saved;
+  }
+
+  /** 어나더 400층 최종 형태 격파 후에만 호출. 저장 실패 시 다음 재시도까지 런 보존. */
+  public async unlockGenesisOnAnotherClear(): Promise<boolean> {
+    if (this.unlocks[Unlockables.GENESIS_MODE] === true) {
+      return true;
+    }
+    this.unlocks[Unlockables.GENESIS_MODE] = true;
+    try {
+      if (await this.saveSystem()) {
+        return true;
+      }
+    } catch (error) {
+      console.error("[GENESIS_UNLOCK_SAVE_FAILED]", error);
+    }
+    this.unlocks[Unlockables.GENESIS_MODE] = false;
+    return false;
   }
 
   public async unlockTutorialCompletion(): Promise<boolean> {
@@ -1068,15 +1123,23 @@ export class GameData {
     }
     const data = value as Record<string, unknown>;
     return (
-      typeof data.trainerId === "number" && Number.isFinite(data.trainerId)
-      && typeof data.secretId === "number" && Number.isFinite(data.secretId)
-      && data.dexData != null && typeof data.dexData === "object"
-      && data.starterData != null && typeof data.starterData === "object"
-      && typeof data.roguePoints === "number" && Number.isFinite(data.roguePoints) && (data.roguePoints as number) >= 0
+      typeof data.trainerId === "number"
+      && Number.isFinite(data.trainerId)
+      && typeof data.secretId === "number"
+      && Number.isFinite(data.secretId)
+      && data.dexData != null
+      && typeof data.dexData === "object"
+      && data.starterData != null
+      && typeof data.starterData === "object"
+      && typeof data.roguePoints === "number"
+      && Number.isFinite(data.roguePoints)
+      && (data.roguePoints as number) >= 0
       && Array.isArray(data.storageItems)
       && Array.isArray(data.questList)
-      && typeof data.bankMoney === "number" && Number.isFinite(data.bankMoney)
-      && typeof data.bankRoguePoints === "number" && Number.isFinite(data.bankRoguePoints)
+      && typeof data.bankMoney === "number"
+      && Number.isFinite(data.bankMoney)
+      && typeof data.bankRoguePoints === "number"
+      && Number.isFinite(data.bankRoguePoints)
     );
   }
 
@@ -1092,11 +1155,18 @@ export class GameData {
 
     const data = value as Record<string, unknown>;
     if (
-      typeof data.trainerId !== "number" || !Number.isFinite(data.trainerId)
-      || typeof data.secretId !== "number" || !Number.isFinite(data.secretId)
-      || !data.dexData || typeof data.dexData !== "object" || Array.isArray(data.dexData)
-      || !data.starterData || typeof data.starterData !== "object" || Array.isArray(data.starterData)
-      || !data.gameStats || typeof data.gameStats !== "object"
+      typeof data.trainerId !== "number"
+      || !Number.isFinite(data.trainerId)
+      || typeof data.secretId !== "number"
+      || !Number.isFinite(data.secretId)
+      || !data.dexData
+      || typeof data.dexData !== "object"
+      || Array.isArray(data.dexData)
+      || !data.starterData
+      || typeof data.starterData !== "object"
+      || Array.isArray(data.starterData)
+      || !data.gameStats
+      || typeof data.gameStats !== "object"
     ) {
       return null;
     }
@@ -1155,21 +1225,24 @@ export class GameData {
       }
       const value = server as Record<string, unknown>;
       const missing = ["roguePoints", "bankMoney", "bankRoguePoints", "questList", "storageItems"];
-      console.table([{
-        blocked: this.systemLoadBlocked,
-        legacyIdentityPresent: !!identity,
-        trainerMatches: identity ? value.trainerId === identity.trainerId : false,
-        secretMatches: identity ? value.secretId === identity.secretId : false,
-        serverTimestamp: value.timestamp,
-        expectedTimestamp: identity?.timestamp,
-        timestampMatches: identity ? value.timestamp === identity.timestamp : false,
-        dexValid: !!value.dexData && typeof value.dexData === "object" && !Array.isArray(value.dexData),
-        startersValid: !!value.starterData && typeof value.starterData === "object" && !Array.isArray(value.starterData),
-        statsValid: !!value.gameStats && typeof value.gameStats === "object" && !Array.isArray(value.gameStats),
-        missingFields: missing.filter(key => GameData.isUnsetLegacySystemField(value, key)).join(", "),
-        currentRoguePoints: this.roguePoints,
-        currentStorageCount: this.storageItems?.length ?? 0,
-      }]);
+      console.table([
+        {
+          blocked: this.systemLoadBlocked,
+          legacyIdentityPresent: !!identity,
+          trainerMatches: identity ? value.trainerId === identity.trainerId : false,
+          secretMatches: identity ? value.secretId === identity.secretId : false,
+          serverTimestamp: value.timestamp,
+          expectedTimestamp: identity?.timestamp,
+          timestampMatches: identity ? value.timestamp === identity.timestamp : false,
+          dexValid: !!value.dexData && typeof value.dexData === "object" && !Array.isArray(value.dexData),
+          startersValid:
+            !!value.starterData && typeof value.starterData === "object" && !Array.isArray(value.starterData),
+          statsValid: !!value.gameStats && typeof value.gameStats === "object" && !Array.isArray(value.gameStats),
+          missingFields: missing.filter(key => GameData.isUnsetLegacySystemField(value, key)).join(", "),
+          currentRoguePoints: this.roguePoints,
+          currentStorageCount: this.storageItems?.length ?? 0,
+        },
+      ]);
     } catch (error) {
       console.error("[SYSTEM_RECOVERY_DIAG_FAILED]", error);
     }
@@ -1197,27 +1270,37 @@ export class GameData {
         return false;
       }
       const server = parsed as Record<string, unknown>;
-      const missingFields = ["roguePoints", "bankMoney", "bankRoguePoints", "questList", "storageItems"]
-        .filter(key => GameData.isUnsetLegacySystemField(server, key));
-      const validCore = server.trainerId === identity.trainerId
+      const missingFields = ["roguePoints", "bankMoney", "bankRoguePoints", "questList", "storageItems"].filter(key =>
+        GameData.isUnsetLegacySystemField(server, key),
+      );
+      const validCore =
+        server.trainerId === identity.trainerId
         && server.secretId === identity.secretId
         && server.timestamp === identity.timestamp
-        && !!server.dexData && typeof server.dexData === "object" && !Array.isArray(server.dexData)
-        && !!server.starterData && typeof server.starterData === "object" && !Array.isArray(server.starterData)
-        && !!server.gameStats && typeof server.gameStats === "object" && !Array.isArray(server.gameStats);
+        && !!server.dexData
+        && typeof server.dexData === "object"
+        && !Array.isArray(server.dexData)
+        && !!server.starterData
+        && typeof server.starterData === "object"
+        && !Array.isArray(server.starterData)
+        && !!server.gameStats
+        && typeof server.gameStats === "object"
+        && !Array.isArray(server.gameStats);
       const canRecover = validCore && missingFields.length === 5;
 
-      console.table([{
-        canRecover,
-        expectedTimestamp: identity.timestamp,
-        serverTimestamp: server.timestamp,
-        missingFields: missingFields.join(", "),
-        currentRoguePoints: this.roguePoints,
-        currentBankMoney: this.bankMoney,
-        currentBankRoguePoints: this.bankRoguePoints,
-        currentQuestCount: this.questList?.length ?? 0,
-        currentStorageCount: this.storageItems?.length ?? 0,
-      }]);
+      console.table([
+        {
+          canRecover,
+          expectedTimestamp: identity.timestamp,
+          serverTimestamp: server.timestamp,
+          missingFields: missingFields.join(", "),
+          currentRoguePoints: this.roguePoints,
+          currentBankMoney: this.bankMoney,
+          currentBankRoguePoints: this.bankRoguePoints,
+          currentQuestCount: this.questList?.length ?? 0,
+          currentStorageCount: this.storageItems?.length ?? 0,
+        },
+      ]);
       if (!canRecover) {
         console.warn("[SYSTEM_RECOVERY_PREVIEW_BLOCKED] The server no longer matches the loaded legacy snapshot");
       }
@@ -1252,13 +1335,16 @@ export class GameData {
     }
 
     if (
-      !Number.isSafeInteger(recovery.roguePoints) || recovery.roguePoints < 0
-      || !Number.isSafeInteger(recovery.bankMoney) || recovery.bankMoney < 0
-      || !Number.isSafeInteger(recovery.bankRoguePoints) || recovery.bankRoguePoints < 0
+      !Number.isSafeInteger(recovery.roguePoints)
+      || recovery.roguePoints < 0
+      || !Number.isSafeInteger(recovery.bankMoney)
+      || recovery.bankMoney < 0
+      || !Number.isSafeInteger(recovery.bankRoguePoints)
+      || recovery.bankRoguePoints < 0
       || !Array.isArray(recovery.questList)
       || !Array.isArray(recovery.storageItems)
-      || !recovery.storageItems.every(item =>
-        item && typeof item.itemId === "string" && Number.isSafeInteger(item.quantity) && item.quantity > 0
+      || !recovery.storageItems.every(
+        item => item && typeof item.itemId === "string" && Number.isSafeInteger(item.quantity) && item.quantity > 0,
       )
     ) {
       console.error("[SYSTEM_RECOVERY_REJECTED] Invalid explicitly supplied recovery values");
@@ -1269,10 +1355,13 @@ export class GameData {
     // command copied from an earlier title screen must not silently discard them.
     // Never mutate any account/server data on this rejection path.
     if (this.storageItems?.length && JSON.stringify(this.storageItems) !== JSON.stringify(recovery.storageItems)) {
-      console.error("[SYSTEM_RECOVERY_REJECTED] Live storage differs from approved recovery storage; export and reconcile run rewards first", {
-        liveCount: this.storageItems.length,
-        approvedCount: recovery.storageItems.length,
-      });
+      console.error(
+        "[SYSTEM_RECOVERY_REJECTED] Live storage differs from approved recovery storage; export and reconcile run rewards first",
+        {
+          liveCount: this.storageItems.length,
+          approvedCount: recovery.storageItems.length,
+        },
+      );
       return false;
     }
     if (this.questList?.length && JSON.stringify(this.questList) !== JSON.stringify(recovery.questList)) {
@@ -1299,9 +1388,15 @@ export class GameData {
         || server.secretId !== identity.secretId
         || server.timestamp !== identity.timestamp
         || server.timestamp !== expectedTimestamp
-        || !server.dexData || typeof server.dexData !== "object" || Array.isArray(server.dexData)
-        || !server.starterData || typeof server.starterData !== "object" || Array.isArray(server.starterData)
-        || !server.gameStats || typeof server.gameStats !== "object" || Array.isArray(server.gameStats)
+        || !server.dexData
+        || typeof server.dexData !== "object"
+        || Array.isArray(server.dexData)
+        || !server.starterData
+        || typeof server.starterData !== "object"
+        || Array.isArray(server.starterData)
+        || !server.gameStats
+        || typeof server.gameStats !== "object"
+        || Array.isArray(server.gameStats)
       ) {
         console.error("[SYSTEM_RECOVERY_ABORTED] Server identity/timestamp changed or core data is invalid", {
           expectedTimestamp,
@@ -1316,7 +1411,10 @@ export class GameData {
         console.error("[SYSTEM_RECOVERY_ABORTED] Fields have changed since the legacy backup", missing);
         return false;
       }
-      if (!GameData.isUnsetLegacySystemField(server, "achvPointsGranted") && typeof server.achvPointsGranted !== "boolean") {
+      if (
+        !GameData.isUnsetLegacySystemField(server, "achvPointsGranted")
+        && typeof server.achvPointsGranted !== "boolean"
+      ) {
         console.error("[SYSTEM_RECOVERY_ABORTED] Existing achievement settlement flag is invalid");
         return false;
       }
@@ -1367,7 +1465,9 @@ export class GameData {
         || JSON.stringify(persisted.questList) !== JSON.stringify(recovery.questList)
         || JSON.stringify(persisted.storageItems) !== JSON.stringify(recovery.storageItems)
       ) {
-        console.error("[SYSTEM_RECOVERY_VERIFY_FAILED] Server did not retain the approved recovery fields; saving remains blocked");
+        console.error(
+          "[SYSTEM_RECOVERY_VERIFY_FAILED] Server did not retain the approved recovery fields; saving remains blocked",
+        );
         return false;
       }
       localStorage.setItem(`data_${loggedInUser?.username}`, encrypt(upgradedRaw, bypassLogin));
@@ -1469,7 +1569,9 @@ export class GameData {
         // If a cache exists, this could be a temporary server error affecting an existing account.
         if (cachedSystem) {
           this.systemLoadBlocked = true;
-          console.error("[SYSTEM_LOAD_404_EXISTING_CACHE] Account data missing; saves are blocked to protect previous data");
+          console.error(
+            "[SYSTEM_LOAD_404_EXISTING_CACHE] Account data missing; saves are blocked to protect previous data",
+          );
           globalScene.phaseManager.queueMessage(
             "Account save data could not be found. Saving has been disabled to protect existing progress. Please try reconnecting.",
             null,
@@ -1581,6 +1683,7 @@ export class GameData {
    */
   private initParsedSystem(systemData: SystemSaveData): void {
     applySystemVersionMigration(systemData);
+    this.trapDex = normalizeTrapDex(systemData.trapDex);
 
     companionManager.importSaveData(systemData.companionData);
     // Ignore legacy account-wide trainer-card/strategy fields.
@@ -1864,6 +1967,21 @@ export class GameData {
     this.eggPity = systemData.eggPity ? systemData.eggPity.slice(0) : [0, 0, 0, 0];
     this.unlockPity = systemData.unlockPity ? systemData.unlockPity.slice(0) : [0, 0, 0, 0];
 
+    // Older saves have no species-specific pity data.
+    this.sameSpeciesEggPity = {};
+    const normalizePityCount = (value: number | undefined): number =>
+      typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+    for (const [id, pity] of Object.entries(systemData.sameSpeciesEggPity ?? {})) {
+      const speciesId = Number(id);
+      if (!Number.isInteger(speciesId) || speciesId <= 0 || !pity || typeof pity !== "object") {
+        continue;
+      }
+      this.sameSpeciesEggPity[speciesId] = {
+        shinyMisses: normalizePityCount(pity.shinyMisses),
+        variantMisses: normalizePityCount(pity.variantMisses),
+      };
+    }
+
     this.dexData = Object.assign(this.dexData, systemData.dexData);
     this.consolidateDexData(this.dexData);
     this.defaultDexData = null;
@@ -1904,9 +2022,11 @@ export class GameData {
       if (cachedSystemDataStr) {
         const cachedSystemData = GameData.parseSystemData(cachedSystemDataStr);
 
-        if (GameData.isValidSystemSnapshot(cachedSystemData)
+        if (
+          GameData.isValidSystemSnapshot(cachedSystemData)
           && Number.isFinite(cachedSystemData.timestamp)
-          && cachedSystemData.timestamp >= systemData.timestamp) {
+          && cachedSystemData.timestamp >= systemData.timestamp
+        ) {
           console.debug("Use cached system");
           systemData = cachedSystemData;
           systemDataStr = cachedSystemDataStr;
@@ -2357,19 +2477,21 @@ export class GameData {
       playTime: globalScene.sessionPlayTime,
       gameMode: globalScene.gameMode.modeId,
       difficulty: globalScene.gameMode.difficulty,
-      extremeRun: globalScene.gameMode.difficulty === GameDifficulty.EXTREME
-        ? structuredClone(globalScene.gameMode.extremeRun ?? { choices: {}, badges: [] })
-        : undefined,
-      extremeRematchCount: globalScene.gameMode.difficulty === GameDifficulty.EXTREME
-        ? globalScene.gameMode.extremeRematchCount
-        : undefined,
+      extremeRun:
+        globalScene.gameMode.difficulty === GameDifficulty.EXTREME
+          ? structuredClone(globalScene.gameMode.extremeRun ?? { choices: {}, badges: [] })
+          : undefined,
+      extremeRematchCount:
+        globalScene.gameMode.difficulty === GameDifficulty.EXTREME
+          ? globalScene.gameMode.extremeRematchCount
+          : undefined,
       party: globalScene.getPlayerParty().map(p => new PokemonData(p)),
       enemyParty: globalScene.getEnemyParty().map(p => new PokemonData(p)),
       // 어나더 400층 연속전 전용: 적 포켓몬 데이터와 단계 번호를 함께 저장한다.
-      another400Stage: globalScene.gameMode.modeId === GameModes.ANOTHER
-        && globalScene.currentBattle.waveIndex === 400
-        ? globalScene.another400Stage
-        : undefined,
+      another400Stage:
+        globalScene.gameMode.modeId === GameModes.ANOTHER && globalScene.currentBattle.waveIndex === 400
+          ? globalScene.another400Stage
+          : undefined,
       modifiers: globalScene.findModifiers(() => true).map(m => new PersistentModifierData(m, true)),
       enemyModifiers: globalScene.findModifiers(() => true, false).map(m => new PersistentModifierData(m, false)),
       arena: new ArenaData(globalScene.arena),
@@ -2397,6 +2519,7 @@ export class GameData {
 
       monsterHouse: monsterHouseManager.isActive() ? monsterHouseManager.getSaveData() : undefined,
       mysteryTime: mysteryTimeManager.getSaveData(),
+      trapSession: exportTrapSession(),
     } as SessionSaveData;
   }
 
@@ -2430,7 +2553,8 @@ export class GameData {
               || !session.trainerCardData
               || !session.kecleonShop
               || (session.kecleonShop.active && !session.kecleonShop.items?.length)
-              || session.enemyParty?.length === 0)
+              || session.enemyParty?.length === 0
+              || session.monsterHouse == null)
           ) {
             try {
               const localSession = this.parseSessionData(decrypt(cached, bypassLogin));
@@ -2455,6 +2579,33 @@ export class GameData {
                     wave: session.waveIndex,
                     enemyCount: localSession.enemyParty.length,
                     species: localSession.enemyParty.map(p => p.species),
+                  });
+                }
+                // Hidden Epic 소굴 정보가 서버에서 누락된 경우에만 같은 런/층의
+                // 로컬 캐시로 복구한다. 명시적으로 비활성화된 소굴은 되살리지 않는다.
+                // 적 목록의 개체 ID가 다르면 다른 전투일 수 있으므로 복구하지 않는다.
+                if (
+                  session.monsterHouse == null
+                  && localSession.monsterHouse?.active === true
+                  && localSession.monsterHouse.waveIndex === session.waveIndex
+                  && localSession.waveIndex === session.waveIndex
+                  && session.battleType === localSession.battleType
+                  && Array.isArray(session.enemyParty)
+                  && Array.isArray(localSession.enemyParty)
+                  && session.enemyParty.length > 0
+                  && session.enemyParty.length === localSession.enemyParty.length
+                  && session.enemyParty.every(
+                    (enemy, i) =>
+                      enemy?.id != null
+                      && enemy.id === localSession.enemyParty[i]?.id
+                      && enemy.species === localSession.enemyParty[i]?.species,
+                  )
+                ) {
+                  session.monsterHouse = localSession.monsterHouse;
+                  console.warn("[MONSTER_HOUSE_SESSION_LOCAL_RECOVERY]", {
+                    slotId,
+                    wave: session.waveIndex,
+                    enemyCount: session.enemyParty.length,
                   });
                 }
                 if (!session.trainerStrategy && localSession.trainerStrategy) {
@@ -2561,6 +2712,7 @@ export class GameData {
     const { promise, resolve, reject } = Promise.withResolvers<boolean>();
     try {
       const initSessionFromData = (fromSession: SessionSaveData) => {
+        resetTrapRunState();
         if (isBeta || isDev) {
           try {
             console.debug(
@@ -2576,7 +2728,11 @@ export class GameData {
         // ========================================
         // 트레이닝 전략 세션 복구
         // ========================================
-        trainerStrategyManager.importSaveData(fromSession.trainerStrategy, fromSession.waveIndex);
+        trainerStrategyManager.importSaveData(
+          fromSession.trainerStrategy,
+          fromSession.waveIndex,
+          fromSession.gameMode ?? GameModes.CLASSIC,
+        );
 
         // Restore exactly this session's card ownership and equipment.
         // Never merge with cards from another run or an account-wide cache.
@@ -2601,12 +2757,28 @@ export class GameData {
           wave: fromSession.waveIndex,
           kecleonShop: fromSession.kecleonShop,
         });
-        kecleonShopManager.loadSaveData(fromSession.kecleonShop);
+        globalScene.gameMode = getGameMode(fromSession.gameMode ?? GameModes.CLASSIC);
+        const genesisParty =
+          globalScene.gameMode.modeId === GameModes.GENESIS ? getGenesisBattleParty(fromSession.waveIndex) : undefined;
+        if (genesisParty) {
+          const expectedType = genesisParty.length === 1 ? BattleType.WILD : BattleType.TRAINER;
+          if (
+            fromSession.battleType !== expectedType
+            || (expectedType === BattleType.TRAINER && !fromSession.trainer)
+            || !matchesGenesisSavedParty(
+              fromSession.waveIndex,
+              fromSession.enemyParty.map(p => p.mysteryMonsterId),
+            )
+          ) {
+            throw new Error(`[GENESIS_INVALID_STORY_SAVE] ${fromSession.waveIndex}`);
+          }
+        }
+        kecleonShopManager.loadSaveData(genesisParty ? undefined : fromSession.kecleonShop);
 
         // ========================================
         // 미스터리타임 세션 복구
         // ========================================
-        if (fromSession.mysteryTime) {
+        if (fromSession.mysteryTime && !genesisParty) {
           mysteryTimeManager.restore(fromSession.mysteryTime);
 
           console.log("[LOAD_SESSION_MYSTERY_TIME]", {
@@ -2621,7 +2793,6 @@ export class GameData {
             wave: fromSession.waveIndex,
           });
         }
-        globalScene.gameMode = getGameMode(fromSession.gameMode ?? GameModes.CLASSIC);
 
         // 저장된 난이도 복원
         // 구버전 세이브에는 난이도 정보가 없으므로
@@ -2709,14 +2880,18 @@ export class GameData {
 
         globalScene.mysteryEncounterSaveData = new MysteryEncounterSaveData(fromSession.mysteryEncounterSaveData);
 
-        globalScene.newArena(fromSession.arena.biome, fromSession.playerFaints);
+        // 저장된 층수를 사용한다. 이 시점에는 newBattle()이 아직 호출되지 않았다.
+        globalScene.newArena(fromSession.arena.biome, fromSession.playerFaints, fromSession.waveIndex);
 
         let battleType = fromSession.battleType ?? BattleType.WILD;
 
         const savedMysteryTime = fromSession.mysteryTime;
 
         const isSavedMysteryTimeWave =
-          !!savedMysteryTime?.active
+          !genesisParty
+          && (globalScene.gameMode.modeId !== GameModes.GENESIS
+            || mysteryTimeManager.isMysteryTimeWave(fromSession.waveIndex))
+          && !!savedMysteryTime?.active
           && savedMysteryTime.startWave !== null
           && savedMysteryTime.endWave !== null
           && fromSession.waveIndex >= savedMysteryTime.startWave
@@ -2771,7 +2946,7 @@ export class GameData {
         const mysteryEncounterType =
           fromSession.mysteryEncounterType !== -1 ? fromSession.mysteryEncounterType : undefined;
 
-        const isMonsterHouseLoad = !!fromSession.monsterHouse?.active;
+        const isMonsterHouseLoad = !genesisParty && !!fromSession.monsterHouse?.active;
 
         // 디 아더 300층의 레쿠쟈 전투에서 재접속한 경우에는
         // 저장된 레쿠쟈 1마리 대신 피아나의 원래 트레이너 파티를 다시 만든다.
@@ -2812,14 +2987,13 @@ export class GameData {
           const savedEnemy = fromSession.enemyParty.find(p => p.species === SpeciesId.NECROZMA);
           const necrozmaForms = getPokemonSpecies(SpeciesId.NECROZMA).forms;
           const savedFormKey = savedEnemy ? necrozmaForms[savedEnemy.formIndex]?.formKey : undefined;
-          const inferredStage: 0 | 1 | 2 = savedFormKey === "ultra" ? 2
-            : savedFormKey === "dusk-mane" || savedFormKey === "dawn-wings" ? 1 : 0;
+          const inferredStage: 0 | 1 | 2 =
+            savedFormKey === "ultra" ? 2 : savedFormKey === "dusk-mane" || savedFormKey === "dawn-wings" ? 1 : 0;
           const storedStage = fromSession.another400Stage;
           const validStoredStage = storedStage === 0 || storedStage === 1 || storedStage === 2;
           // 저장된 적의 폼을 우선한다. 단계와 실제 적이 어긋나면 폼에 맞게 복원해야 한다.
-          globalScene.another400Stage = savedEnemy && savedFormKey !== undefined
-            ? inferredStage
-            : validStoredStage ? storedStage : 0;
+          globalScene.another400Stage =
+            savedEnemy && savedFormKey !== undefined ? inferredStage : validStoredStage ? storedStage : 0;
           console.log("[ANOTHER_400_STAGE_RESTORED]", {
             savedStage: storedStage,
             restoredStage: globalScene.another400Stage,
@@ -2927,13 +3101,16 @@ export class GameData {
         }
 
         const shouldRestoreMonsterHouse =
-          !!fromSession.monsterHouse?.active
+          !genesisParty
+          && !!fromSession.monsterHouse?.active
           && fromSession.monsterHouse.waveIndex === fromSession.waveIndex
           && globalScene.arena.biomeType !== BiomeId.END
-          && fromSession.monsterHouse.totalEnemies
+          && (fromSession.monsterHouse.totalEnemies
             - fromSession.monsterHouse.defeatedEnemies
             - fromSession.monsterHouse.capturedEnemies
-            > 0;
+            - (fromSession.monsterHouse.dispersedEnemies ?? 0)
+            > 0
+            || battle.enemyParty.some(p => p && !p.isFainted()));
 
         if (shouldRestoreMonsterHouse && fromSession.monsterHouse) {
           monsterHouseManager.restore(fromSession.monsterHouse, battle.enemyParty);
@@ -2948,6 +3125,7 @@ export class GameData {
               ? fromSession.monsterHouse.totalEnemies
                 - fromSession.monsterHouse.defeatedEnemies
                 - fromSession.monsterHouse.capturedEnemies
+                - (fromSession.monsterHouse.dispersedEnemies ?? 0)
               : null,
           });
         }
@@ -2996,6 +3174,19 @@ export class GameData {
           console.warn("Existing modifiers not cleared on session load, deleting...");
           globalScene.modifiers = [];
         }
+        // Repair legacy Simple Band stacks without converting duplicates into reward items.
+        // Keep one per Pokémon, independently for each side; storage inventory is untouched.
+        const normalizeLoadedSimpleBand = (modifier: Modifier.PersistentModifier, player: boolean): boolean => {
+          if (!(modifier instanceof Modifier.StatStageChangeBoostModifier)) {
+            return true;
+          }
+          if (modifier.stackCount <= 0 || !Number.isFinite(modifier.stackCount)) {
+            return false;
+          }
+          modifier.stackCount = 1;
+          modifier.virtualStackCount = 0;
+          return !globalScene.findModifier(existing => modifier.match(existing), player);
+        };
         for (const modifierData of fromSession.modifiers) {
           if (
             !modifierData.typeId
@@ -3026,7 +3217,7 @@ export class GameData {
             console.warn("[LOAD][DROP_NO_CTOR]", modifierData.className, modifierData.typeId, modifierData);
           }
 
-          if (modifier) {
+          if (modifier && normalizeLoadedSimpleBand(modifier, true)) {
             globalScene.addModifier(modifier, true);
           }
         }
@@ -3035,16 +3226,23 @@ export class GameData {
         // 레쿠쟈 전용 적 도구가 피아나 파티에 넘어가지 않도록 제외한다.
         for (const enemyModifierData of restartTheOther300Zinnia ? [] : fromSession.enemyModifiers) {
           const modifier = enemyModifierData.toModifier(Modifier[enemyModifierData.className]);
-          if (modifier) {
+          if (modifier && normalizeLoadedSimpleBand(modifier, false)) {
             globalScene.addEnemyModifier(modifier, true);
           }
         }
 
         globalScene.updateModifiers(false);
 
-        Promise.all(loadPokemonAssets).then(() => {
-          resolve(true);
-        });
+        Promise.all(loadPokemonAssets)
+          .then(async () => {
+            if (restartTheOther300Zinnia) {
+              resetTrapRunState();
+            } else {
+              await restoreTrapSession(fromSession.trapSession);
+            }
+            resolve(true);
+          })
+          .catch(reject);
       };
       if (sessionData) {
         initSessionFromData(sessionData);
@@ -3281,76 +3479,108 @@ export class GameData {
   }
 
   saveAll(skipVerification = false, sync = false, useCachedSession = false, useCachedSystem = false): Promise<boolean> {
-    return new Promise<boolean>(resolve => {
-      executeIf(!skipVerification, updateUserInfo).then(success => {
-        if (success !== null && !success) {
-          return resolve(false);
+    if (this.systemLoadBlocked) {
+      console.error("[SESSION_SAVE_BLOCKED] Account save data is read-only; reconnect before saving");
+      return Promise.resolve(false);
+    }
+
+    // Both saveSystem and saveAll write account data. Capture independent snapshots
+    // before entering their shared queue so neither a later wave nor a newer account
+    // mutation can alter a request that is already waiting to be sent.
+    const username = loggedInUser?.username;
+    const slotId = globalScene.sessionSlotId;
+    const systemKey = `data_${username}`;
+    const sessionKey = `sessionData${slotId ? slotId : ""}_${username}`;
+    const battle = globalScene.currentBattle;
+    let systemJson: string;
+    let sessionJson: string;
+    let wave: number;
+    try {
+      const sessionData = useCachedSession
+        ? this.parseSessionData(decrypt(localStorage.getItem(sessionKey)!, bypassLogin))
+        : this.getSessionSaveData();
+      const systemData = useCachedSystem
+        ? GameData.parseSystemData(decrypt(localStorage.getItem(systemKey)!, bypassLogin))
+        : this.getSystemSaveData();
+      if (!GameData.isValidSystemSnapshot(systemData)) {
+        console.error("[SESSION_SAVE_BLOCKED] Incomplete account snapshot");
+        return Promise.resolve(false);
+      }
+      const maxIntAttrValue = 0x80000000;
+      systemJson = JSON.stringify(systemData, (_k: string, v: any) =>
+        typeof v === "bigint" ? (v <= maxIntAttrValue ? Number(v) : v.toString()) : v,
+      );
+      sessionJson = JSON.stringify(sessionData);
+      wave = sessionData.waveIndex;
+    } catch (error) {
+      console.error("[SESSION_SAVE_SERIALIZE_FAILED]", { slotId, error });
+      return Promise.resolve(false);
+    }
+
+    const stillCurrent = () =>
+      globalScene.gameData === this
+      && loggedInUser?.username === username
+      && globalScene.sessionSlotId === slotId
+      && globalScene.currentBattle === battle;
+
+    const write = async (): Promise<boolean> => {
+      if (this.systemLoadBlocked || !stillCurrent()) {
+        console.warn("[SESSION_SAVE_STALE_OR_BLOCKED]", { slotId, wave });
+        return false;
+      }
+      try {
+        const success = await executeIf(!skipVerification, updateUserInfo);
+        if ((success !== null && !success) || !stillCurrent() || this.systemLoadBlocked) {
+          return false;
         }
         if (sync) {
           globalScene.ui.savingIcon.show();
         }
-        const sessionData = useCachedSession
-          ? this.parseSessionData(
-              decrypt(
-                localStorage.getItem(
-                  `sessionData${globalScene.sessionSlotId ? globalScene.sessionSlotId : ""}_${loggedInUser?.username}`,
-                )!,
-                bypassLogin,
-              ),
-            ) // TODO: is this bang correct?
-          : this.getSessionSaveData();
-        const maxIntAttrValue = 0x80000000;
-        const systemData = useCachedSystem
-          ? GameData.parseSystemData(decrypt(localStorage.getItem(`data_${loggedInUser?.username}`)!, bypassLogin))
-          : this.getSystemSaveData(); // TODO: is this bang correct?
-
-        const request = {
-          system: systemData,
-          session: sessionData,
-          sessionSlotId: globalScene.sessionSlotId,
-          clientSessionId,
-        };
-
-        localStorage.setItem(
-          `data_${loggedInUser?.username}`,
-          encrypt(
-            JSON.stringify(systemData, (_k: any, v: any) =>
-              typeof v === "bigint" ? (v <= maxIntAttrValue ? Number(v) : v.toString()) : v,
-            ),
-            bypassLogin,
-          ),
-        );
-        localStorage.setItem(
-          `sessionData${globalScene.sessionSlotId ? globalScene.sessionSlotId : ""}_${loggedInUser?.username}`,
-          encrypt(JSON.stringify(sessionData), bypassLogin),
-        );
-
-        console.debug("Session data saved!");
-
+        // Preserve the original local checkpoint and payload format. JSON values
+        // are the same wire representation that updateAll already serializes.
+        localStorage.setItem(systemKey, encrypt(systemJson, bypassLogin));
+        localStorage.setItem(sessionKey, encrypt(sessionJson, bypassLogin));
         if (!bypassLogin && sync) {
-          pokerogueApi.savedata.updateAll(request).then(error => {
-            if (sync) {
-              globalScene.lastSavePlayTime = 0;
-              globalScene.ui.savingIcon.hide();
+          const request = {
+            system: JSON.parse(systemJson) as SystemSaveData,
+            session: JSON.parse(sessionJson) as SessionSaveData,
+            sessionSlotId: slotId,
+            clientSessionId,
+          };
+          const error = await pokerogueApi.savedata.updateAll(request);
+          if (error) {
+            console.error("[SESSION_SAVE_SYNC_FAILED]", { slotId, wave, error });
+            if (typeof error === "string" && error.startsWith("session out of date") && stillCurrent()) {
+              this.systemLoadBlocked = true;
+              globalScene.phaseManager.clearPhaseQueue();
+              globalScene.phaseManager.unshiftNew("ReloadSessionPhase");
             }
-            if (error) {
-              if (error.startsWith("session out of date")) {
-                globalScene.phaseManager.clearPhaseQueue();
-                globalScene.phaseManager.unshiftNew("ReloadSessionPhase");
-              }
-              console.error(error);
-              return resolve(false);
-            }
-            resolve(true);
-          });
-        } else {
-          this.verify().then(success => {
-            globalScene.ui.savingIcon.hide();
-            resolve(success);
-          });
+            return false;
+          }
+          if (stillCurrent()) {
+            globalScene.lastSavePlayTime = 0;
+          }
+          console.debug("[SESSION_SAVE_SYNC_OK]", { slotId, wave });
+          return true;
         }
-      });
-    });
+        const verified = await this.verify();
+        if (!verified) {
+          console.warn("[SESSION_SAVE_VERIFY_FAILED]", { slotId, wave });
+        }
+        return verified;
+      } catch (error) {
+        console.error("[SESSION_SAVE_EXCEPTION]", { slotId, wave, error });
+        return false;
+      } finally {
+        if (stillCurrent()) {
+          globalScene.ui.savingIcon.hide();
+        }
+      }
+    };
+
+    const pending = this.systemSaveQueue.then(write, write);
+    this.systemSaveQueue = pending;
+    return pending;
   }
 
   public tryExportData(dataType: GameDataType, slotId = 0): Promise<boolean> {
@@ -3792,15 +4022,13 @@ export class GameData {
         if (!hasPrevolution && (!globalScene.gameMode.isDaily || hasNewAttr || fromEgg)) {
           // 기존 이로치(5/10/20개) 및 알/보스(2배) 보상은 유지한다.
           const baseCandy =
-            (pokemon.isShiny() ? 5 * (1 << (pokemon.variant ?? 0)) : 1)
-            * (fromEgg || pokemon.isBoss() ? 2 : 1);
-          // 증표 포획 알사탕: COMMON 3개부터 등급별 차등 지급.
+            (pokemon.isShiny() ? 5 * (1 << (pokemon.variant ?? 0)) : 1) * (fromEgg || pokemon.isBoss() ? 2 : 1);
+          // 증표 포획/부화 알사탕: COMMON 3개부터 등급별 차등 지급.
           // SPECIAL 및 MYSTERY는 보상 계산에서 ROGUE와 동일하게 취급한다.
           // 기존 증표 등급(enum)과 증표 정의 자체는 변경하지 않는다.
-          // 부화 보상에는 적용하지 않고, 기존 이로치/보스 배율과 별도로 더한다.
-          const markTier = !fromEgg && pokemon.mark != null && pokemon.mark !== MarkId.NONE
-            ? markData[pokemon.mark]?.tier
-            : undefined;
+          // 포획 및 부화 모두 기존 이로치/보스/부화 배율과 별도로 더한다.
+          const markTier =
+            pokemon.mark != null && pokemon.mark !== MarkId.NONE ? markData[pokemon.mark]?.tier : undefined;
           const markBonusCandyByTier: Partial<Record<MarkTier, number>> = {
             [MarkTier.COMMON]: 3,
             [MarkTier.RARE]: 5,
@@ -3814,7 +4042,7 @@ export class GameData {
           this.addStarterCandy(species, baseCandy + markBonusCandy);
 
           if (markBonusCandy > 0) {
-            console.log("[MARK_CAPTURE_BONUS_CANDY]", {
+            console.log(fromEgg ? "[MARK_HATCH_BONUS_CANDY]" : "[MARK_CAPTURE_BONUS_CANDY]", {
               pokemon: pokemon.getName(),
               mark: pokemon.mark,
               markTier: MarkTier[markTier!],
@@ -3924,29 +4152,26 @@ export class GameData {
   ): Promise<boolean> {
     return new Promise<boolean>(resolve => {
       const speciesId = species.speciesId;
-      if (!speciesEggMoves.hasOwnProperty(speciesId) || !speciesEggMoves[speciesId][eggMoveIndex]) {
+      const owner = getEggMoveOwner(speciesId);
+      const entry = this.starterData[owner];
+      // Existing Egg.rollEggMoveIndex() supplies an index in the default-form
+      // list, not necessarily the stable save slot (e.g. Indeedee).
+      const eggMove = getSpeciesEggMoveSlots(speciesId, 0, entry)[eggMoveIndex];
+      if (!entry || !eggMove || !allMoves[eggMove.move]) {
         resolve(false);
         return;
       }
 
-      if (!this.starterData[speciesId].eggMoves) {
-        this.starterData[speciesId].eggMoves = 0;
-      }
-
-      const value = 1 << eggMoveIndex;
-
-      if (this.starterData[speciesId].eggMoves & value) {
+      if (!unlockEggMoveSlot(entry, eggMove.slot)) {
         resolve(false);
         return;
       }
-
-      this.starterData[speciesId].eggMoves |= value;
       if (!showMessage) {
         resolve(true);
         return;
       }
       globalScene.playSound("level_up_fanfare");
-      const moveName = allMoves[speciesEggMoves[speciesId][eggMoveIndex]].name;
+      const moveName = allMoves[eggMove.move].name;
       let message = prependSpeciesToMessage ? species.getName() + " " : "";
 
       message += i18next.t("egg:eggMoveUnlock", { moveName });
@@ -4136,6 +4361,11 @@ export class GameData {
 
   getSpeciesDefaultNatureAttr(species: PokemonSpecies): number {
     return 1 << this.getSpeciesDefaultNature(species);
+  }
+
+  /** Like shiny dex luck, use the highest unlocked mark score of the selected starter. */
+  getStarterMarkLuck(speciesId: SpeciesId): number {
+    return getMaxMarkLuck(this.starterData?.[speciesId]?.marks);
   }
 
   getDexAttrLuck(dexAttr: bigint): number {

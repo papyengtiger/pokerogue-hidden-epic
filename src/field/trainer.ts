@@ -4,8 +4,8 @@ import { signatureSpecies } from "#balance/signature-species";
 import { EntryHazardTag } from "#data/arena-tag";
 import type { PokemonSpecies } from "#data/pokemon-species";
 import { ArenaTagSide } from "#enums/arena-tag-side";
-import { GameModes } from "#enums/game-modes";
 import { GameDifficulty } from "#enums/game-difficulty";
+import { GameModes } from "#enums/game-modes";
 import { PartyMemberStrength } from "#enums/party-member-strength";
 import { SpeciesId } from "#enums/species-id";
 import { TeraAIMode } from "#enums/tera-ai-mode";
@@ -30,7 +30,7 @@ import i18next from "i18next";
  */
 export function levelFloor80(values: readonly number[]): number {
   const levels = values.filter(level => Number.isFinite(level) && level > 0);
-  if (!levels.length) {
+  if (levels.length === 0) {
     return 0;
   }
   const average = levels.reduce((sum, level) => sum + level, 0) / levels.length;
@@ -46,8 +46,10 @@ export function levelFloor80(values: readonly number[]): number {
  * 배율이 포함된 레벨이므로 Battle 쪽의 난이도 배율 중복 적용을 방지한다.
  */
 export function setExtremeGymLevels(trainer: Trainer, multiplier = 2): Trainer {
-  if (globalScene.gameMode?.modeId !== GameModes.CLASSIC
-      || globalScene.gameMode.difficulty !== GameDifficulty.EXTREME) {
+  if (
+    globalScene.gameMode?.modeId !== GameModes.CLASSIC
+    || globalScene.gameMode.difficulty !== GameDifficulty.EXTREME
+  ) {
     return trainer;
   }
   if (trainer.extremeGymLevelScaled) {
@@ -57,10 +59,11 @@ export function setExtremeGymLevels(trainer: Trainer, multiplier = 2): Trainer {
   trainer.extremeGymLevelScaled = true;
   trainer.getPartyLevels = (wave: number): number[] => {
     const levels = getBaseLevels(wave);
-    const partyLevels = globalScene.getPlayerParty()
+    const partyLevels = globalScene
+      .getPlayerParty()
       .map(pokemon => pokemon.level)
       .filter(level => Number.isFinite(level) && level > 0);
-    if (!partyLevels.length) {
+    if (partyLevels.length === 0) {
       return levels.map(level => Math.max(1, Math.floor(level * globalScene.gameMode.getEnemyLevelMultiplier())));
     }
     const level = Math.max(1, Math.round(multiplier * levelFloor80(partyLevels)));
@@ -204,41 +207,29 @@ export class Trainer extends Phaser.GameObjects.Container {
    * @returns - The formatted name of the trainer
    */
   getName(trainerSlot: TrainerSlot = TrainerSlot.NONE, includeTitle = false): string {
-    // Get the base title based on the trainer slot and variant.
+    // Named trainers use their configured role; generic trainers use their class.
     let name = this.config.getTitle(trainerSlot, this.variant);
-
-    // Determine the title to include based on the configuration and includeTitle flag.
     let title = includeTitle && this.config.title ? this.config.title : null;
-    const evilTeamTitles = ["grunt"];
-    if (this.name === "" && evilTeamTitles.some(t => name.toLocaleLowerCase().includes(t))) {
-      // This is a evil team grunt so we localize it by only using the "name" as the title
-      title = i18next.t(`trainerClasses:${toCamelCase(name)}`);
-      console.log("Localized grunt name: " + title);
-      // Since grunts are not named we can just return the title
-      return title;
+    const classKey = `trainerClasses:${toCamelCase(name)}`;
+    const localizedClass = i18next.exists(classKey) ? i18next.t(classKey) : null;
+
+    // Unnamed classes (including evil-team grunts) still need a localized label.
+    if (!this.name && !this.config.title && !this.config.titleDouble && localizedClass) {
+      return localizedClass;
     }
 
-    // If the trainer has a name (not null or undefined).
     if (this.name) {
-      // If the title should be included.
-      if (includeTitle) {
-        // Get the localized trainer class name from the i18n file and set it as the title.
-        // This is used for trainer class names, not titles like "Elite Four, Champion, etc."
-        title = i18next.t(`trainerClasses:${toCamelCase(name)}`);
+      // Do not overwrite a configured Captain/Kahuna/Elite Four/etc. title.
+      if (includeTitle && !title) {
+        title = localizedClass ?? name;
       }
 
-      // If no specific trainer slot is set.
       if (!trainerSlot) {
-        // Use the trainer's name.
         name = this.name;
-        // If there is a partner name, concatenate it with the trainer's name using "&".
         if (this.partnerName) {
           name = `${name} & ${this.partnerName}`;
         }
       } else {
-        // Assign the name based on the trainer slot:
-        // Use 'this.name' if 'trainerSlot' is TRAINER.
-        // Otherwise, use 'this.partnerName' if it exists, or 'this.name' if it doesn't.
         name = trainerSlot === TrainerSlot.TRAINER ? this.name : this.partnerName || this.name;
       }
     }
@@ -377,18 +368,21 @@ export class Trainer extends Phaser.GameObjects.Container {
       extremeKind?: string;
       hard300Ordered?: boolean;
     };
-    if (globalScene.gameMode.modeId === GameModes.CLASSIC
+    if (
+      globalScene.gameMode.modeId === GameModes.CLASSIC
       && globalScene.gameMode.difficulty === GameDifficulty.EXTREME
       && !config.isBoss
       && !config.hasStaticParty
       && !config.extremeKind
       && !config.hard300Ordered
       && !this.extremeGymLevelScaled
-      && !(this as Trainer & { isMysteryAbyssTrainer?: boolean }).isMysteryAbyssTrainer) {
-      const partyLevels = globalScene.getPlayerParty()
+      && !(this as Trainer & { isMysteryAbyssTrainer?: boolean }).isMysteryAbyssTrainer
+    ) {
+      const partyLevels = globalScene
+        .getPlayerParty()
         .map(pokemon => pokemon.level)
         .filter(level => Number.isFinite(level) && level > 0);
-      if (partyLevels.length) {
+      if (partyLevels.length > 0) {
         const level = Math.max(1, Math.round(levelFloor80(partyLevels) * 1.5));
         return ret.map(() => level);
       }

@@ -1,20 +1,24 @@
 import { globalScene } from "#app/global-scene";
 import { Phase } from "#app/phase";
-import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
 import { getMarkTier } from "#data/mark";
+import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
+import { getRogueScannerDexBadge } from "#data/monster-house/rogue-scanner";
+import { getPokeballEffectDescription, getPokeballName, getPokeballPreviewLines } from "#data/pokeball";
 import { MarkId } from "#enums/mark-id";
 import { MarkTier } from "#enums/mark-tier";
+import type { PokeballType } from "#enums/pokeball";
 import { UiMode } from "#enums/ui-mode";
 import { VariantTier } from "#enums/variant-tier";
 import type { Pokemon } from "#field/pokemon";
+import type { OptionSelectConfig, OptionSelectItem } from "#ui/abstract-option-select-ui-handler";
 
 /**
  * 몬스터소굴에서 포획할 일반 개체를 고르는 Phase.
  *
  * 역할:
  * 1. MonsterHouseManager가 보관 중인 원래 members를 기준으로 후보를 만든다.
- * 2. 기절한 개체와 우두머리는 제외한다.
- * 3. 후보를 하나씩 보여 주며 YES / NO 방식으로 선택한다.
+ * 2. 기절한 개체와 아직 잠겨 있는 우두머리는 제외한다.
+ * 3. 후보를 스크롤 목록에서 선택한다.
  * 4. 선택된 개체의 고유 Pokemon ID를 콜백으로 전달한다.
  *
  * 주의:
@@ -33,7 +37,11 @@ export class MonsterHouseCaptureSelectPhase extends Phase {
   private candidates: Pokemon[] = [];
   private finished = false;
 
-  constructor(onSelected: (pokemonId: number) => void, onCancel?: () => void) {
+  constructor(
+    onSelected: (pokemonId: number) => void,
+    onCancel?: () => void,
+    private readonly ballType?: PokeballType,
+  ) {
     super();
 
     this.onSelected = onSelected;
@@ -59,7 +67,7 @@ export class MonsterHouseCaptureSelectPhase extends Phase {
         return false;
       }
 
-      if (monsterHouseManager.isBossPokemon(pokemon)) {
+      if (monsterHouseManager.isLockedBoss(pokemon)) {
         return false;
       }
 
@@ -67,7 +75,7 @@ export class MonsterHouseCaptureSelectPhase extends Phase {
     });
 
     if (this.candidates.length === 0) {
-      globalScene.ui.showText("포획할 수 있는 소굴의 일반 개체가 없다!", null, () => this.finishCancel(), 1200, true);
+      globalScene.ui.showText("포획할 수 있는 소굴 개체가 없다!", null, () => this.finishCancel(), 1200, true);
 
       return;
     }
@@ -103,9 +111,24 @@ export class MonsterHouseCaptureSelectPhase extends Phase {
       return;
     }
 
-    const options = this.candidates.map(pokemon => {
+    const options: OptionSelectItem[] = this.candidates.map(pokemon => {
       return {
         label: this.getCandidateLabel(pokemon),
+        hpRatio: this.getHpRatio(pokemon),
+        detail:
+          this.ballType === undefined
+            ? undefined
+            : {
+                title: getPokeballName(this.ballType),
+                description: getPokeballEffectDescription(this.ballType),
+                lines: [
+                  ...getPokeballPreviewLines(this.ballType, pokemon),
+                  { text: `HP: ${Math.ceil(this.getHpRatio(pokemon) * 100)}%`, color: "#ffffff" },
+                  ...(monsterHouseManager.getMembers().some(p => monsterHouseManager.isLockedBoss(p))
+                    ? [{ text: "소굴 안내: 우두머리는 아직 포획 불가", color: "#ff9292" }]
+                    : []),
+                ],
+              },
 
         handler: () => {
           this.selectCandidate(pokemon);
@@ -125,50 +148,48 @@ export class MonsterHouseCaptureSelectPhase extends Phase {
       keepOpen: true,
     });
 
-    globalScene.ui.setOverlayMode(UiMode.MENU_OPTION_SELECT, {
+    const config: OptionSelectConfig = {
       options,
-
-      /*
-       * 로그센터의 여러 선택 메뉴처럼
-       * 긴 목록은 maxOptions를 기준으로 스크롤된다.
-       */
       maxOptions: 8,
-
-      /*
-       * 화면 우측에 너무 붙지 않도록
-       * 전투 화면 중앙 부근에 배치.
-       * 실제 UI에서 필요하면 이 두 값만 조절.
-       */
-      xOffset: 72,
+      xOffset: 8,
       yOffset: 24,
-    });
+      fitToScreen: true,
+      showScrollbar: true,
+      fixedDetails: this.ballType !== undefined,
+      fixedDetailsListFraction: 0.58,
+    };
+    globalScene.ui.setOverlayMode(UiMode.MENU_OPTION_SELECT, config);
   }
 
-  /**
-   * 목록 한 줄에 표시될 텍스트.
-   *
-   * 예:
-   * ★ 개무소  HP 18/18
-   * ★★ 랄토스 (H)  HP 14/20
-   * ★★★ 나옹  HP 8/22  [전투중]
-   */
+  private getHpRatio(pokemon: Pokemon): number {
+    const maxHp = Math.max(1, pokemon.getMaxHp?.() ?? pokemon.hp ?? 1);
+    const hp = Math.max(0, Math.min(pokemon.hp ?? 0, maxHp));
+    return hp / maxHp;
+  }
+
+  /** Keep rarity/hidden-ability/boss and new-dex information, but shorten HP and status. */
   private getCandidateLabel(pokemon: Pokemon): string {
     const name = pokemon.getName?.() ?? pokemon.name ?? "알 수 없는 포켓몬";
-
     const shinyMark = this.getShinyMark(pokemon);
     const tierMark = this.getMarkTierBadge(pokemon);
-
-    const hiddenMark = this.hasHiddenAbility(pokemon) ? " (H)" : "";
-
-    const maxHp = Math.max(1, pokemon.getMaxHp?.() ?? pokemon.hp ?? 1);
-
-    const hp = Math.max(0, Math.min(pokemon.hp ?? 0, maxHp));
-
-    const fieldMark = pokemon.isOnField?.() ? " [전투중]" : "";
-
-    const prefix = [shinyMark, tierMark].filter(Boolean).join(" ");
-
-    return `${prefix ? `${prefix} ` : ""}${name}${hiddenMark}` + `  HP ${hp}/${maxHp}` + fieldMark;
+    const hiddenMark = this.hasHiddenAbility(pokemon) ? "(H)" : "";
+    const ratio = this.getHpRatio(pokemon);
+    const percent = ratio > 0 && ratio < 0.01 ? "<1%" : `${Math.floor(ratio * 100)}%`;
+    const displayName = pokemon.isOnField?.() ? `[color=#85e7a0]${name}[/color]` : name;
+    const bossMark = monsterHouseManager.isBossPokemon(pokemon) ? "[우두머리]" : "";
+    // Do not discard other scanner badges, especially [신규] and [미등록].
+    const dexBadge = (getRogueScannerDexBadge(pokemon) ?? "").replace(/\[등록\]/g, "").trim();
+    return [
+      shinyMark,
+      tierMark,
+      displayName,
+      hiddenMark,
+      dexBadge,
+      bossMark,
+      this.ballType === undefined ? `HP ${percent}` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
   }
 
   /**
@@ -257,7 +278,7 @@ export class MonsterHouseCaptureSelectPhase extends Phase {
       return;
     }
 
-    if (pokemon.isFainted()) {
+    if (pokemon.isFainted() || monsterHouseManager.isEnemyProcessed(pokemon.id)) {
       console.warn("[MONSTER_HOUSE_CAPTURE_SELECT_FAINTED]", {
         pokemonId: pokemon.id,
         pokemon: pokemon.name,
@@ -267,7 +288,7 @@ export class MonsterHouseCaptureSelectPhase extends Phase {
       return;
     }
 
-    if (monsterHouseManager.isBossPokemon(pokemon)) {
+    if (monsterHouseManager.isLockedBoss(pokemon)) {
       console.warn("[MONSTER_HOUSE_CAPTURE_SELECT_BOSS_BLOCKED]", {
         pokemonId: pokemon.id,
         pokemon: pokemon.name,

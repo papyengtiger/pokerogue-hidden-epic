@@ -4,11 +4,14 @@ import { getGameMode } from "#app/game-mode";
 import { globalScene } from "#app/global-scene";
 import { pokemonEvolutions } from "#balance/pokemon-evolutions";
 import { bypassLogin } from "#constants/app-constants";
+import { anotherStory } from "#data/another/another-story";
 import { modifierTypes } from "#data/data-lists";
 import { getCharVariantFromDialogue } from "#data/dialogue";
+import { GENESIS_PUBLIC_ENABLED } from "#data/genesis/genesis-battles";
+import { getGenesisEnding } from "#data/genesis/genesis-story";
 import type { PokemonSpecies } from "#data/pokemon-species";
 import { theOther300Story } from "#data/theother/theother-300-story";
-import { anotherStory } from "#data/another/another-story";
+import { resetTrapRunState } from "#data/trap/trap-session";
 import { BattleType } from "#enums/battle-type";
 import { GameDifficulty } from "#enums/game-difficulty";
 import { GameModes } from "#enums/game-modes";
@@ -278,10 +281,22 @@ export class GameOverPhase extends BattlePhase {
 
   handleGameOver(): void {
     const isQuestClear = this.clearType === "QUEST";
+    if (this.isVictory && globalScene.gameMode.modeId === GameModes.THEOTHER) {
+      console.log("[THEOTHER_CLEAR_UNLOCK_CHECK]", {
+        wave: globalScene.currentBattle.waveIndex,
+        stage: globalScene.theOther300Stage,
+        isQuestClear,
+      });
+    }
     // 네크로즈마 1·2페이즈에서 승리 처리로 잘못 진입하면 세션 클리어를 막습니다.
     // 전투 전환 로직 자체는 앞서 제공한 네크로즈마 패치가 담당합니다.
-    if (this.isVictory && !isQuestClear && globalScene.gameMode.modeId === GameModes.ANOTHER
-      && globalScene.currentBattle.waveIndex === 400 && globalScene.another400Stage !== 2) {
+    if (
+      this.isVictory
+      && !isQuestClear
+      && globalScene.gameMode.modeId === GameModes.ANOTHER
+      && globalScene.currentBattle.waveIndex === 400
+      && globalScene.another400Stage !== 2
+    ) {
       console.error("[ANOTHER_400_EARLY_GAMEOVER_BLOCKED]", globalScene.another400Stage);
       globalScene.ui.showText("네크로즈마의 마지막 형태까지 쓰러뜨려야 클리어할 수 있습니다.");
       return;
@@ -384,16 +399,37 @@ export class GameOverPhase extends BattlePhase {
                 // 레쿠쟈 최종 2차전까지 모두 승리했을 때만 어나더 게이트 해금.
                 // 디 아더 중간 전투나 300층의 앞선 단계에서는 실행되지 않습니다.
                 try {
+                  const wasUnlocked = globalScene.gameData.unlocks[Unlockables.ANOTHER_GATE_MODE] === true;
                   const unlocked = await globalScene.gameData.unlockAnotherGateOnTheOtherClear();
                   if (!unlocked) {
                     console.error("[ANOTHER_GATE_UNLOCK_FAILED] Clear finalization postponed");
                     globalScene.ui.showText("어나더 게이트 해금 저장에 실패했습니다. 저장 상태를 확인해 주세요.");
                     return;
                   }
+                  if (!wasUnlocked) {
+                    globalScene.phaseManager.unshiftNew("UnlockPhase", Unlockables.ANOTHER_GATE_MODE);
+                  }
                 } catch (error) {
                   console.error("[ANOTHER_GATE_UNLOCK_EXCEPTION] Clear finalization postponed", error);
                   globalScene.ui.showText("어나더 게이트 해금 저장에 실패했습니다. 저장 상태를 확인해 주세요.");
                   return;
+                }
+              }
+
+              // Only actual Another final victory can unlock Genesis (not an intermediate form or quest clear).
+              if (
+                !isQuestClear
+                && globalScene.gameMode.modeId === GameModes.ANOTHER
+                && globalScene.currentBattle.waveIndex === 400
+                && globalScene.another400Stage === 2
+              ) {
+                const wasUnlocked = globalScene.gameData.unlocks[Unlockables.GENESIS_MODE] === true;
+                if (!(await globalScene.gameData.unlockGenesisOnAnotherClear())) {
+                  globalScene.ui.showText("제네시스 해금 저장에 실패했습니다. 저장 상태를 확인해 주세요.");
+                  return;
+                }
+                if (GENESIS_PUBLIC_ENABLED && !wasUnlocked) {
+                  globalScene.phaseManager.unshiftNew("UnlockPhase", Unlockables.GENESIS_MODE);
                 }
               }
 
@@ -440,7 +476,9 @@ export class GameOverPhase extends BattlePhase {
                   data.runStorageItems = beforeRunStorage;
                   console.error("[GAME_OVER_SAVE_BLOCKED] 시스템 저장 실패로 종료를 중단했습니다.");
                   globalScene.ui.fadeIn(250).then(() => {
-                    globalScene.ui.showText("시스템 저장에 실패하여 종료를 중단했습니다. 새로고침하지 말고 관리자에게 알려 주세요.");
+                    globalScene.ui.showText(
+                      "시스템 저장에 실패하여 종료를 중단했습니다. 새로고침하지 말고 관리자에게 알려 주세요.",
+                    );
                   });
                   return;
                 }
@@ -471,6 +509,7 @@ export class GameOverPhase extends BattlePhase {
 
             this.getRunHistoryEntry().then(runHistoryEntry => {
               globalScene.gameData.saveRunHistory(runHistoryEntry, this.isVictory && !isQuestClear);
+              resetTrapRunState();
 
               globalScene.phaseManager.pushNew("PostGameOverPhase", globalScene.sessionSlotId, endCardPhase);
 
@@ -560,6 +599,26 @@ export class GameOverPhase extends BattlePhase {
             };
 
             globalScene.ui.fadeIn(500).then(() => showEndingLine(0));
+          } else if (
+            this.isVictory
+            && !isQuestClear
+            && globalScene.gameMode.modeId === GameModes.GENESIS
+            && globalScene.currentBattle.waveIndex === 400
+          ) {
+            const lines = getGenesisEnding(i18next.language);
+            const advance = (index: number): void => {
+              if (index >= lines.length) {
+                globalScene.ui.fadeOut(500).then(() => {
+                  const endCardPhase = globalScene.phaseManager.create("EndCardPhase");
+                  globalScene.phaseManager.unshiftPhase(endCardPhase);
+                  void clear(endCardPhase);
+                });
+                return;
+              }
+              const [speaker, message] = lines[index];
+              globalScene.ui.showDialogue(message, speaker, null, () => advance(index + 1));
+            };
+            globalScene.ui.fadeIn(500).then(() => advance(0));
           } else if (
             this.isVictory
             && !isQuestClear

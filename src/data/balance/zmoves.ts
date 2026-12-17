@@ -1,6 +1,5 @@
 import { MoveId } from "#enums/move-id";
 import { SpeciesId } from "#enums/species-id";
-import { globalScene } from "#app/global-scene";
 
 export interface ZmovesSpecies {
   [key: number]: Array<Species | Array<Species | string>>;
@@ -89,14 +88,14 @@ let speciesZMoves: SpeciesZMoves | null = null;
 export function getCompatibleZMovesForPokemon(pokemon: PlayerPokemon): Moves[] {
   try {
     const speciesZMoves = getSpeciesZMoves();
-    const entries = speciesZMoves[pokemon.id];
-    if (!entries || entries.length === 0) return [];
+    const entries = speciesZMoves[pokemon.species.speciesId];
+    if (!entries || entries.length === 0) { return []; }
 
     return entries
       .map(entry => {
         if (Array.isArray(entry) && typeof entry[1] === 'number') {
           return entry[1] as Moves;
-        } else if (typeof entry === 'number') {
+        }if (typeof entry === 'number') {
           return entry as Moves;
         }
         return null;
@@ -113,36 +112,6 @@ export function initSpeciesZMoves() {
     speciesZMoves = transposeZmovesSpecies();
     console.log("SpeciesZMoves initialized");
   }
-}
-
-console.log("globalScene:", typeof globalScene !== "undefined" ? globalScene : "globalScene is undefined");
-
-if (globalScene) {
-  console.log("globalScene.party:", globalScene.party ?? "party is undefined");
-  
-  if (Array.isArray(globalScene.party)) {
-    console.log("파티 멤버 수:", globalScene.party.length);
-    const solgaleo = globalScene.party.find(p => p.species?.name === "솔가레오");
-    if (solgaleo) {
-      console.log("솔가레오 찾음:", solgaleo);
-    } else {
-      console.warn("파티에 솔가레오가 없습니다.");
-    }
-  } else {
-    console.warn("globalScene.party가 배열이 아닙니다.");
-  }
-} else {
-  console.warn("globalScene이 정의되어 있지 않습니다.");
-}
-
-if (!speciesZMoves) {
-  console.warn("speciesZMoves가 아직 초기화되지 않았습니다.");
-} else if (!solgaleo) {
-  console.warn("solgaleo 객체가 없습니다.");
-} else {
-  console.log("speciesZMoves keys:", Object.keys(speciesZMoves));
-  console.log("solgaleo.species:", solgaleo.species);
-  console.log("solgaleo speciesZMoves:", speciesZMoves[solgaleo.species]);
 }
 
 export function getSpeciesZMoves(): SpeciesZMoves {
@@ -165,14 +134,14 @@ export function transposeZmovesSpecies(): SpeciesZMoves {
         const [baseSpecies, ...forms] = species;
         const speciesKey = Number(baseSpecies);
 
-        if (!flipped[speciesKey]) flipped[speciesKey] = [];
+        if (!flipped[speciesKey]) { flipped[speciesKey] = []; }
 
         for (const form of forms) {
           flipped[speciesKey].push([form, moveKey]);
         }
       } else {
         const speciesKey = Number(species);
-        if (!flipped[speciesKey]) flipped[speciesKey] = [];
+        if (!flipped[speciesKey]) { flipped[speciesKey] = []; }
         flipped[speciesKey].push(moveKey);
       }
     }

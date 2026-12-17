@@ -1,9 +1,10 @@
 import { globalScene } from "#app/global-scene";
 import { allMoves } from "#data/data-lists";
+import { AbilityId } from "#enums/ability-id";
 import type { BattlerIndex } from "#enums/battler-index";
 import { BattlerTagType } from "#enums/battler-tag-type";
 import { MoveCategory, type MoveDamageCategory } from "#enums/move-category";
-import type { MoveId } from "#enums/move-id";
+import { MoveId } from "#enums/move-id";
 import { MoveTarget } from "#enums/move-target";
 import { PokemonType } from "#enums/pokemon-type";
 import type { Pokemon } from "#field/pokemon";
@@ -52,6 +53,37 @@ export function isSpreadMove(move: Move): boolean {
   return false;
 }
 
+/** Dual Rink only converts ordinary single-target damaging moves. */
+export function isDualRinkConverted(user: Pokemon, move: Move): boolean {
+  return (
+    !!move
+    && user.hasAbility(AbilityId.DUAL_RINK)
+    && move.category !== MoveCategory.STATUS
+    && !move.hasAttr("FixedDamageAttr")
+    && !move.hasAttr("OneHitKOAttr")
+    && !move.hasAttr("VariableTargetAttr")
+    && ![
+      MoveId.STRUGGLE,
+      MoveId.PURSUIT,
+      MoveId.DRAGON_DARTS,
+      MoveId.FLING,
+      MoveId.BIDE,
+      MoveId.COUNTER,
+      MoveId.MIRROR_COAT,
+      MoveId.METAL_BURST,
+      MoveId.ENDEAVOR,
+      MoveId.NATURAL_GIFT,
+    ].includes(move.id)
+    && [MoveTarget.NEAR_OTHER, MoveTarget.OTHER, MoveTarget.NEAR_ENEMY, MoveTarget.RANDOM_NEAR_ENEMY].includes(
+      move.moveTarget,
+    )
+  );
+}
+
+export function getEffectiveSpreadTarget(user: Pokemon, move: Move): MoveTarget {
+  return isDualRinkConverted(user, move) ? MoveTarget.ALL_NEAR_ENEMIES : move.moveTarget;
+}
+
 export function getMoveTargets(user: Pokemon, move: MoveId, replaceTarget?: MoveTarget): MoveTargetSet {
   const variableTarget = new NumberHolder(0);
   user.getOpponents(false).forEach(p => applyMoveAttrs("VariableTargetAttr", user, p, allMoves[move], variableTarget));
@@ -66,9 +98,12 @@ export function getMoveTargets(user: Pokemon, move: MoveId, replaceTarget?: Move
   } else if (move === undefined) {
     moveTarget = MoveTarget.NEAR_ENEMY;
   }
+  if (replaceTarget === undefined && isDualRinkConverted(user, allMoves[move])) {
+    moveTarget = MoveTarget.ALL_NEAR_ENEMIES;
+  }
   let opponents = user.getOpponents(false);
 
-  if ((globalScene.currentBattle as any)?.isPracticeBattle) {
+  if ((globalScene.currentBattle as any)?.isPracticeBattle && !isDualRinkConverted(user, allMoves[move])) {
     opponents = globalScene.getEnemyField().filter(p => p?.isActive?.(true));
   }
 

@@ -55,6 +55,7 @@ import { blocksNonDirectDamage } from "#abilities/block-non-direct-damage";
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
 import Overrides from "#app/overrides";
+import { isMaxMove } from "#balance/trs";
 import { CommonBattleAnim, MoveChargeAnim } from "#data/battle-anims";
 import { allAbilities, allMoves } from "#data/data-lists";
 import { SpeciesFormChangeAbilityTrigger } from "#data/form-change-triggers";
@@ -80,6 +81,7 @@ import { WeatherType } from "#enums/weather-type";
 import type { Pokemon } from "#field/pokemon";
 import { applyMoveAttrs } from "#moves/apply-attrs";
 import type { Move } from "#moves/move";
+import { getMoveTargets } from "#moves/move-utils";
 import type { MoveEffectPhase } from "#phases/move-effect-phase";
 import type { MovePhase } from "#phases/move-phase";
 import type { StatStageChangeCallback } from "#phases/stat-stage-change-phase";
@@ -240,7 +242,7 @@ export class SerializableBattlerTag extends BattlerTag {
    * @remarks
    * Does not exist at runtime, so must not be used!
    */
-  private declare __SerializableBattlerTag: never;
+  declare private __SerializableBattlerTag: never;
 }
 
 /**
@@ -266,7 +268,7 @@ interface GenericSerializableBattlerTag<T extends BattlerTagType> extends Serial
  * @todo Require descendant subclasses to inherit a `PRE_MOVE` lapse type
  */
 export abstract class MoveRestrictionBattlerTag extends SerializableBattlerTag {
-  public declare readonly tagType: MoveRestrictionBattlerTagType;
+  declare public readonly tagType: MoveRestrictionBattlerTagType;
   override lapse(pokemon: Pokemon, lapseType: BattlerTagLapseType): boolean {
     if (lapseType !== BattlerTagLapseType.PRE_MOVE) {
       return super.lapse(pokemon, lapseType);
@@ -624,6 +626,28 @@ export class BideTag extends SerializableBattlerTag {
  *
  * @sealed
  */
+export class TrapMoveSealTag extends MoveRestrictionBattlerTag {
+  public readonly moveId: MoveId;
+  public override readonly tagType = BattlerTagType.TRAP_MOVE_SEAL;
+  constructor(moveId: MoveId = MoveId.NONE) {
+    super(BattlerTagType.TRAP_MOVE_SEAL, BattlerTagLapseType.PRE_MOVE, 0);
+    this.moveId = moveId;
+  }
+  override isMoveRestricted(moveId: MoveId): boolean {
+    return moveId !== MoveId.NONE && moveId === this.moveId;
+  }
+  override selectionDeniedText(_pokemon: Pokemon, moveId: MoveId): string {
+    return `${allMoves[moveId]?.name ?? "기술"}은(는) 함정에 의해 봉인되어 있다!`;
+  }
+  override interruptedText(pokemon: Pokemon, moveId: MoveId): string {
+    return this.selectionDeniedText(pokemon, moveId);
+  }
+  override loadTag(source: BaseBattlerTag & Pick<TrapMoveSealTag, "tagType" | "moveId">): void {
+    super.loadTag(source);
+    (this as Mutable<this>).moveId = source.moveId;
+  }
+}
+
 export class DisabledTag extends MoveRestrictionBattlerTag {
   private moveId: Moves = MoveId.NONE;
 
@@ -840,7 +864,7 @@ export class RechargingTag extends SerializableBattlerTag {
  */
 export class BeakBlastChargingTag extends BattlerTag {
   public override readonly tagType = BattlerTagType.BEAK_BLAST_CHARGING;
-  public declare readonly sourceMove: MoveId.BEAK_BLAST;
+  declare public readonly sourceMove: MoveId.BEAK_BLAST;
   constructor() {
     super(
       BattlerTagType.BEAK_BLAST_CHARGING,
@@ -932,18 +956,26 @@ export class ShellTrapTag extends BattlerTag {
 }
 
 export class TrappedTag extends SerializableBattlerTag {
-  public declare readonly tagType: TrappingBattlerTagType;
+  declare public readonly tagType: TrappingBattlerTagType | BattlerTagType.TRAPPED;
   constructor(
     tagType: BattlerTagType,
     lapseType: BattlerTagLapseType,
     turnCount: number,
-    sourceMove: MoveId,
-    sourceId: number,
+    sourceMove?: MoveId,
+    sourceId?: number,
   ) {
-    super(tagType, lapseType, turnCount, sourceMove, sourceId, true);
+    const natural = tagType === BattlerTagType.TRAPPED && !sourceMove && sourceId == null;
+    super(tagType, lapseType, turnCount, sourceMove, sourceId, !natural);
+  }
+
+  public get isNaturalTrap(): boolean {
+    return this.tagType === BattlerTagType.TRAPPED && !this.sourceMove && this.sourceId == null;
   }
 
   canAdd(pokemon: Pokemon): boolean {
+    if (this.isNaturalTrap) {
+      return !pokemon.getTag(TrappedTag) && !pokemon.isOfType(PokemonType.GHOST);
+    }
     const source = this.getSourcePokemon();
     if (!source) {
       console.warn(`Failed to get source Pokemon for TrappedTag canAdd; id: ${this.sourceId}`);
@@ -966,6 +998,10 @@ export class TrappedTag extends SerializableBattlerTag {
 
   onRemove(pokemon: Pokemon): void {
     super.onRemove(pokemon);
+    if (this.isNaturalTrap) {
+      globalScene.phaseManager.queueMessage(`${getPokemonNameWithAffix(pokemon)}의 구속함정 효과가 풀렸다!`);
+      return;
+    }
 
     globalScene.phaseManager.queueMessage(
       i18next.t("battlerTags:trappedOnRemove", {
@@ -980,10 +1016,13 @@ export class TrappedTag extends SerializableBattlerTag {
   }
 
   isSourceLinked(): boolean {
-    return true;
+    return !this.isNaturalTrap;
   }
 
   getTrapMessage(pokemon: Pokemon): string {
+    if (this.isNaturalTrap) {
+      return `${getPokemonNameWithAffix(pokemon)}은(는) 구속함정에 걸려 교체하거나 도망칠 수 없다!`;
+    }
     return i18next.t("battlerTags:trappedOnAdd", {
       pokemonNameWithAffix: getPokemonNameWithAffix(pokemon),
     });
@@ -1014,8 +1053,9 @@ export class FlinchedTag extends BattlerTag {
   public override readonly tagType = BattlerTagType.FLINCHED;
 
   constructor(sourceMove: MoveId) {
-    // ✅ PRE_MOVE로 변경
-    super(BattlerTagType.FLINCHED, BattlerTagLapseType.TURN_END, 1, sourceMove);
+    // 자연함정처럼 선제적으로 부여되는 풀죽음도 행동 직전에 처리하고,
+    // 행동하지 않은 포켓몬의 태그는 턴 종료 시 소멸시킵니다.
+    super(BattlerTagType.FLINCHED, [BattlerTagLapseType.PRE_MOVE, BattlerTagLapseType.TURN_END], 1, sourceMove);
   }
 
   lapse(pokemon: Pokemon, lapseType: BattlerTagLapseType): boolean {
@@ -1697,6 +1737,135 @@ export class NightmareTag extends SerializableBattlerTag {
   }
 }
 
+/** Forces the affected, poisoned Pokemon to select its own moves for three subsequent turns. */
+export class MochiMochiParadeTag extends SerializableBattlerTag {
+  public override readonly tagType = BattlerTagType.MOCHI_MOCHI_PARADE;
+  public usedMoves: MoveId[] = [];
+  public queuedMove?: MoveId;
+  // The application turn does not count as one of the three forced turns.
+  public started = false;
+
+  constructor(turnCount: number, sourceMove: MoveId, sourceId: number) {
+    super(BattlerTagType.MOCHI_MOCHI_PARADE, BattlerTagLapseType.TURN_END, turnCount, sourceMove, sourceId);
+  }
+
+  override loadTag(
+    source: BaseBattlerTag & Pick<MochiMochiParadeTag, "tagType" | "usedMoves" | "queuedMove" | "started">,
+  ): void {
+    super.loadTag(source);
+    this.usedMoves = [...(source.usedMoves ?? [])];
+    this.queuedMove = source.queuedMove;
+    this.started = source.started ?? false;
+  }
+
+  private isPoisoned(pokemon: Pokemon): boolean {
+    return pokemon.status?.effect === StatusEffect.POISON || pokemon.status?.effect === StatusEffect.TOXIC;
+  }
+
+  override canAdd(pokemon: Pokemon): boolean {
+    return !pokemon.isFainted() && this.isPoisoned(pokemon);
+  }
+
+  private clearReservation(pokemon: Pokemon): void {
+    if (this.queuedMove === undefined) {
+      return;
+    }
+    const queue = pokemon.getMoveQueue();
+    const index = queue.findIndex(entry => entry.move === this.queuedMove && entry.useMode === MoveUseMode.IGNORE_PP);
+    if (index >= 0) {
+      queue.splice(index, 1);
+    }
+    this.queuedMove = undefined;
+  }
+
+  override lapse(pokemon: Pokemon, lapseType: BattlerTagLapseType): boolean {
+    if (lapseType !== BattlerTagLapseType.TURN_END) {
+      return true;
+    }
+    // Remove a reservation that was not consumed (for example, a skipped turn).
+    this.clearReservation(pokemon);
+    if (pokemon.isFainted() || !this.isPoisoned(pokemon)) {
+      return false;
+    }
+    if (this.started) {
+      if (!super.lapse(pokemon, lapseType)) {
+        return false;
+      }
+    } else {
+      this.started = true;
+    }
+
+    // Do not overwrite an unrelated, already pending two-turn action.
+    if (pokemon.getMoveQueue().length > 0) {
+      return false;
+    }
+
+    // Only the affected Pokemon's currently equipped moves are eligible.
+    const candidates = pokemon
+      .getMoveset()
+      .filter(slot => {
+        const move = slot.getMove();
+        return (
+          !!move
+          && move.id !== MoveId.NONE
+          && move.id !== MoveId.STRUGGLE
+          && move.id !== MoveId.MOCHI_MOCHI_PARADE
+          && !move.name.endsWith(" (N)")
+          && !move.isChargingMove()
+          && !isMaxMove(move.id)
+          && !move.attrs.some(attr => attr.constructor.name === "ZMoveAttr")
+          && !move.hasAttr("OverrideMoveEffectAttr")
+          && !move.hasAttr("FrenzyAttr")
+          && !move.hasAttr("UproarAttr")
+          && !move.hasAttr("RolloutAttr")
+          && !move.hasAttr("RechargeAttr")
+          && !move.hasAttr("ForceSwitchOutAttr")
+          && !move.hasAttr("SacrificialAttr")
+          && !move.hasAttr("SacrificialAttrOnHit")
+          && !move.hasAttr("BideStartAttr")
+          && slot.isUsable(pokemon, true, true)
+        );
+      })
+      .flatMap(slot => {
+        const targetSet = getMoveTargets(pokemon, slot.moveId);
+        return targetSet.targets.length > 0 ? [{ id: slot.moveId, targetSet }] : [];
+      });
+    if (candidates.length === 0) {
+      return false;
+    }
+    let available = candidates.filter(candidate => !this.usedMoves.includes(candidate.id));
+    // With fewer than three usable moves, cycle through the eligible moves again.
+    if (available.length === 0) {
+      this.usedMoves = [];
+      available = candidates;
+    }
+    const selected = available[pokemon.randBattleSeedInt(available.length)];
+    const { targets, multiple } = selected.targetSet;
+    const sourceIndex = this.getSourcePokemon()?.getBattlerIndex();
+    const chosenTargets =
+      multiple || targets.length === 1
+        ? targets
+        : [
+            sourceIndex !== undefined && targets.includes(sourceIndex)
+              ? sourceIndex
+              : targets[pokemon.randBattleSeedInt(targets.length)],
+          ];
+    pokemon.pushMoveQueue({ move: selected.id, targets: chosenTargets, useMode: MoveUseMode.IGNORE_PP });
+    this.queuedMove = selected.id;
+    this.usedMoves.push(selected.id);
+    return true;
+  }
+
+  override onRemove(pokemon: Pokemon): void {
+    super.onRemove(pokemon);
+    this.clearReservation(pokemon);
+    if (this.started && this.turnCount === 0 && !pokemon.isFainted()) {
+      // Confusion belongs to the victim, and the source is the original move user.
+      pokemon.addTag(BattlerTagType.CONFUSED, pokemon.randBattleSeedIntRange(2, 4), this.sourceMove, this.sourceId);
+    }
+  }
+}
+
 export class FrenzyTag extends SerializableBattlerTag {
   public override readonly tagType = BattlerTagType.FRENZY;
   constructor(turnCount: number, sourceMove: MoveId, sourceId: number) {
@@ -2082,7 +2251,7 @@ export class DrowsyTag extends SerializableBattlerTag {
 }
 
 export abstract class DamagingTrapTag extends TrappedTag {
-  public declare readonly tagType: TrappingBattlerTagType;
+  declare public readonly tagType: TrappingBattlerTagType;
   #commonAnim: CommonAnim;
 
   constructor(
@@ -2357,6 +2526,37 @@ export class ProtectedTag extends BattlerTag {
   }
 }
 
+/** Wave Guard uses normal Protect rules and rewards the first successful enemy block. */
+export class WaveGuardProtectedTag extends ProtectedTag {
+  #boosted = false;
+
+  constructor(sourceMove: MoveId = MoveId.WAVE_GUARD) {
+    super(sourceMove, BattlerTagType.WAVE_GUARD);
+  }
+
+  override lapse(pokemon: Pokemon, lapseType: BattlerTagLapseType): boolean {
+    const keep = super.lapse(pokemon, lapseType);
+    if (lapseType !== BattlerTagLapseType.CUSTOM || !keep || this.#boosted) {
+      return keep;
+    }
+
+    const phase = globalScene.phaseManager.getCurrentPhase();
+    const attacker = phase?.is("MoveEffectPhase") ? phase.getUserPokemon() : undefined;
+    if (attacker?.isOpponent(pokemon)) {
+      // Multiple opponents or repeated hit checks must not grant multiple boosts per use.
+      this.#boosted = true;
+      globalScene.phaseManager.unshiftNew(
+        "StatStageChangePhase",
+        pokemon.getBattlerIndex(),
+        true,
+        [Stat.DEF, Stat.SPDEF],
+        1,
+      );
+    }
+    return keep;
+  }
+}
+
 export class MaxGuardProtectedTag extends ProtectedTag {
   constructor(sourceMove: Moves) {
     super(sourceMove, BattlerTagType.MAX_GUARD_PROTECTED);
@@ -2449,11 +2649,11 @@ export class ContactDamageProtectedTag extends ContactProtectedTag {
 
 /** Base class for `BattlerTag`s that block damaging moves but not status moves */
 export abstract class DamageProtectedTag extends ContactProtectedTag {
-  public declare readonly tagType: DamageProtectedTagType;
+  declare public readonly tagType: DamageProtectedTagType;
 }
 
 export class ContactSetStatusProtectedTag extends DamageProtectedTag {
-  public declare readonly tagType: ContactSetStatusProtectedTagType;
+  declare public readonly tagType: ContactSetStatusProtectedTagType;
   /** The status effect applied to attackers */
   #statusEffect: StatusEffect;
   /**
@@ -2481,7 +2681,7 @@ export class ContactSetStatusProtectedTag extends DamageProtectedTag {
  * Used by {@linkcode MoveId.KINGS_SHIELD}, {@linkcode MoveId.OBSTRUCT}, {@linkcode MoveId.SILK_TRAP}
  */
 export class ContactStatStageChangeProtectedTag extends DamageProtectedTag {
-  public declare readonly tagType: ContactStatStageChangeProtectedTagType;
+  declare public readonly tagType: ContactStatStageChangeProtectedTagType;
   #stat: BattleStat;
   #levels: number;
 
@@ -2513,7 +2713,7 @@ export class ContactStatStageChangeProtectedTag extends DamageProtectedTag {
  * Used for {@link https://bulbapedia.bulbagarden.net/wiki/Endure_(move) | Endure} and endure tokens.
  */
 export class EnduringTag extends BattlerTag {
-  public declare readonly tagType: EndureTagType;
+  declare public readonly tagType: EndureTagType;
   constructor(tagType: EndureTagType, lapseType: BattlerTagLapseType, sourceMove: MoveId) {
     super(tagType, lapseType, 0, sourceMove);
   }
@@ -2696,7 +2896,7 @@ export class ZCenterOfAttentionTag extends BattlerTag {
 }
 
 export class AbilityBattlerTag extends SerializableBattlerTag {
-  public declare readonly tagType: AbilityBattlerTagType;
+  declare public readonly tagType: AbilityBattlerTagType;
   #ability: AbilityId;
   /** The ability that the tag corresponds to */
   public get ability(): AbilityId {
@@ -2820,7 +3020,7 @@ export class SlowStartTag extends AbilityBattlerTag {
 }
 
 export class HighestStatBoostTag extends AbilityBattlerTag {
-  public declare readonly tagType: HighestStatBoostTagType;
+  declare public readonly tagType: HighestStatBoostTagType;
   public stat: EffectiveStat = Stat.ATK;
   public multiplier = 1.3;
 
@@ -2905,7 +3105,7 @@ export class TerrainHighestStatBoostTag extends HighestStatBoostTag {
 }
 
 export class SemiInvulnerableTag extends SerializableBattlerTag {
-  public declare readonly tagType: SemiInvulnerableTagType;
+  declare public readonly tagType: SemiInvulnerableTagType;
   constructor(tagType: BattlerTagType, turnCount: number, sourceMove: MoveId) {
     super(tagType, BattlerTagLapseType.MOVE_EFFECT, turnCount, sourceMove);
   }
@@ -3051,7 +3251,7 @@ export class FloatingTag extends TypeImmuneTag {
 }
 
 export class TypeBoostTag extends SerializableBattlerTag {
-  public declare readonly tagType: TypeBoostTagType;
+  declare public readonly tagType: TypeBoostTagType;
   #boostedType: PokemonType;
   #boostValue: number;
   #oneUse: boolean;
@@ -3101,7 +3301,7 @@ export class TypeBoostTag extends SerializableBattlerTag {
 }
 
 export class CritBoostTag extends SerializableBattlerTag {
-  public declare readonly tagType: CritStageBoostTagType;
+  declare public readonly tagType: CritStageBoostTagType;
   /** The number of stages boosted by this tag */
   public readonly critStages: number = 1;
 
@@ -3283,13 +3483,18 @@ export class SplashZCritBoostTag extends BattlerTag {
 
 export class SaltCuredTag extends SerializableBattlerTag {
   public override readonly tagType = BattlerTagType.SALT_CURED;
-  constructor(sourceId: number) {
-    super(BattlerTagType.SALT_CURED, BattlerTagLapseType.TURN_END, 1, MoveId.SALT_CURE, sourceId);
+  constructor(sourceId?: number) {
+    super(
+      BattlerTagType.SALT_CURED,
+      BattlerTagLapseType.TURN_END,
+      1,
+      sourceId == null ? undefined : MoveId.SALT_CURE,
+      sourceId,
+    );
   }
 
   onAdd(pokemon: Pokemon): void {
-    const source = this.getSourcePokemon();
-    if (!source) {
+    if (this.sourceId != null && !this.getSourcePokemon()) {
       console.warn(`Failed to get source Pokemon for SaltCureTag onAdd; id: ${this.sourceId}`);
       return;
     }
@@ -3300,6 +3505,10 @@ export class SaltCuredTag extends SerializableBattlerTag {
         pokemonNameWithAffix: getPokemonNameWithAffix(pokemon),
       }),
     );
+  }
+
+  override getMoveName(): string | null {
+    return super.getMoveName() ?? allMoves[MoveId.SALT_CURE].name;
   }
 
   lapse(pokemon: Pokemon, lapseType: BattlerTagLapseType): boolean {
@@ -4003,18 +4212,27 @@ export class GMaxVolcalithTag extends BattlerTag {
 
 export class CursedTag extends SerializableBattlerTag {
   public override readonly tagType = BattlerTagType.CURSED;
-  constructor(sourceId: number) {
-    super(BattlerTagType.CURSED, BattlerTagLapseType.TURN_END, 1, MoveId.CURSE, sourceId, true);
+  constructor(sourceId?: number) {
+    super(
+      BattlerTagType.CURSED,
+      BattlerTagLapseType.TURN_END,
+      1,
+      sourceId == null ? undefined : MoveId.CURSE,
+      sourceId,
+      sourceId != null,
+    );
   }
 
   onAdd(pokemon: Pokemon): void {
-    const source = this.getSourcePokemon();
-    if (!source) {
+    if (this.sourceId != null && !this.getSourcePokemon()) {
       console.warn(`Failed to get source Pokemon for CursedTag onAdd; id: ${this.sourceId}`);
       return;
     }
 
     super.onAdd(pokemon);
+    if (this.sourceId == null) {
+      globalScene.phaseManager.queueMessage(`${getPokemonNameWithAffix(pokemon)}은(는) 저주에 걸렸다!`);
+    }
   }
 
   lapse(pokemon: Pokemon, lapseType: BattlerTagLapseType): boolean {
@@ -4048,7 +4266,7 @@ export class CursedTag extends SerializableBattlerTag {
  * Battler tag for attacks that remove a type post use.
  */
 export class RemovedTypeTag extends SerializableBattlerTag {
-  public declare readonly tagType: RemovedTypeTagType;
+  declare public readonly tagType: RemovedTypeTagType;
   constructor(tagType: RemovedTypeTagType, lapseType: BattlerTagLapseType, sourceMove: MoveId) {
     super(tagType, lapseType, 1, sourceMove);
   }
@@ -4111,7 +4329,7 @@ export class RoostedTag extends BattlerTag {
       let modifiedTypes: PokemonType[];
       if (this.isBasePureFlying && !isCurrentlyDualType) {
         modifiedTypes = [PokemonType.NORMAL];
-      } else if (!!pokemon.getTag(RemovedTypeTag) && isOriginallyDualType && !isCurrentlyDualType) {
+      } else if (pokemon.getTag(RemovedTypeTag) && isOriginallyDualType && !isCurrentlyDualType) {
         modifiedTypes = [PokemonType.UNKNOWN];
       } else {
         modifiedTypes = currentTypes.filter(type => type !== PokemonType.FLYING);
@@ -4124,7 +4342,7 @@ export class RoostedTag extends BattlerTag {
 
 /** Common attributes of form change abilities that block damage */
 export class FormBlockDamageTag extends SerializableBattlerTag {
-  public declare readonly tagType: BattlerTagType.ICE_FACE | BattlerTagType.DISGUISE;
+  declare public readonly tagType: BattlerTagType.ICE_FACE | BattlerTagType.DISGUISE;
   constructor(tagType: BattlerTagType.ICE_FACE | BattlerTagType.DISGUISE) {
     super(tagType, BattlerTagLapseType.CUSTOM, 1);
   }
@@ -4343,7 +4561,7 @@ export class StockpilingTag extends SerializableBattlerTag {
  * Battler tag for Gulp Missile used by Cramorant.
  */
 export class GulpMissileTag extends SerializableBattlerTag {
-  public declare readonly tagType: BattlerTagType.GULP_MISSILE_ARROKUDA | BattlerTagType.GULP_MISSILE_PIKACHU;
+  declare public readonly tagType: BattlerTagType.GULP_MISSILE_ARROKUDA | BattlerTagType.GULP_MISSILE_PIKACHU;
   constructor(tagType: BattlerTagType.GULP_MISSILE_ARROKUDA | BattlerTagType.GULP_MISSILE_PIKACHU, sourceMove: MoveId) {
     super(tagType, BattlerTagLapseType.HIT, 0, sourceMove);
   }
@@ -4413,7 +4631,7 @@ export class GulpMissileTag extends SerializableBattlerTag {
  * @see {@linkcode ignoreImmunity}
  */
 export class ExposedTag extends SerializableBattlerTag {
-  public declare readonly tagType: BattlerTagType.IGNORE_DARK | BattlerTagType.IGNORE_GHOST;
+  declare public readonly tagType: BattlerTagType.IGNORE_DARK | BattlerTagType.IGNORE_GHOST;
   #defenderType: PokemonType;
   #allowedTypes: readonly PokemonType[];
 
@@ -4445,7 +4663,7 @@ export class ExposedTag extends SerializableBattlerTag {
 export class HealBlockTag extends MoveRestrictionBattlerTag {
   public override readonly tagType = BattlerTagType.HEAL_BLOCK;
 
-  constructor(turnCount: number, sourceMove: MoveId) {
+  constructor(turnCount: number, sourceMove?: MoveId) {
     super(
       BattlerTagType.HEAL_BLOCK,
       [BattlerTagLapseType.PRE_MOVE, BattlerTagLapseType.TURN_END],
@@ -4897,8 +5115,13 @@ export class TormentTag extends MoveRestrictionBattlerTag {
  * The tag is removed after 4 turns.
  */
 export class TauntTag extends MoveRestrictionBattlerTag {
-  constructor() {
-    super(BattlerTagType.TAUNT, [BattlerTagLapseType.PRE_MOVE, BattlerTagLapseType.AFTER_MOVE], 4, MoveId.TAUNT);
+  constructor(naturalTrap = false) {
+    super(
+      BattlerTagType.TAUNT,
+      [BattlerTagLapseType.PRE_MOVE, naturalTrap ? BattlerTagLapseType.TURN_END : BattlerTagLapseType.AFTER_MOVE],
+      naturalTrap ? 3 : 4,
+      naturalTrap ? undefined : MoveId.TAUNT,
+    );
   }
 
   override canAdd(pokemon: Pokemon): boolean {
@@ -5348,6 +5571,8 @@ export function getBattlerTag(
       return new PowderTag();
     case BattlerTagType.NIGHTMARE:
       return new NightmareTag();
+    case BattlerTagType.MOCHI_MOCHI_PARADE:
+      return new MochiMochiParadeTag(turnCount, sourceMove, sourceId);
     case BattlerTagType.FRENZY:
       return new FrenzyTag(turnCount, sourceMove, sourceId);
     case BattlerTagType.UPROAR:
@@ -5404,6 +5629,8 @@ export function getBattlerTag(
       return new InfestationTag(turnCount, sourceId);
     case BattlerTagType.PROTECTED:
       return new ProtectedTag(sourceMove);
+    case BattlerTagType.WAVE_GUARD:
+      return new WaveGuardProtectedTag(sourceMove);
     case BattlerTagType.MAX_GUARD_PROTECTED:
       return new MaxGuardProtectedTag(sourceMove);
     case BattlerTagType.G_MAX_VINE_LASH:
@@ -5533,6 +5760,8 @@ export function getBattlerTag(
       return new OctolockTag(sourceId);
     case BattlerTagType.DISABLED:
       return new DisabledTag(sourceId);
+    case BattlerTagType.TRAP_MOVE_SEAL:
+      return new TrapMoveSealTag(sourceMove);
     case BattlerTagType.BIDE:
       return new BideTag(sourceMove!, sourceId!);
     case BattlerTagType.IGNORE_GHOST:
@@ -5563,7 +5792,7 @@ export function getBattlerTag(
     case BattlerTagType.TORMENT:
       return new TormentTag(sourceId);
     case BattlerTagType.TAUNT:
-      return new TauntTag();
+      return new TauntTag(!sourceMove && sourceId == null);
     case BattlerTagType.IMPRISON:
       return new ImprisonTag(sourceId);
     case BattlerTagType.SYRUP_BOMB:
@@ -5582,6 +5811,23 @@ export function getBattlerTag(
       return new SupremeOverlordTag();
     case BattlerTagType.BYPASS_SPEED:
       return new BypassSpeedTag();
+  }
+}
+
+/** 이번 웨이브의 자연함정에서 생성된 전투용 태그만 정리합니다. */
+export function isNaturalCombatTrapTag(tag: BattlerTag): boolean {
+  if (tag.sourceMove || tag.sourceId != null) {
+    return false;
+  }
+  switch (tag.tagType) {
+    case BattlerTagType.TRAPPED:
+    case BattlerTagType.HEAL_BLOCK:
+    case BattlerTagType.SALT_CURED:
+    case BattlerTagType.CURSED:
+    case BattlerTagType.TAUNT:
+      return true;
+    default:
+      return false;
   }
 }
 
@@ -5632,6 +5878,7 @@ export type BattlerTagTypeMap = {
   [BattlerTagType.SEEDED]: SeedTag;
   [BattlerTagType.POWDER]: PowderTag;
   [BattlerTagType.NIGHTMARE]: NightmareTag;
+  [BattlerTagType.MOCHI_MOCHI_PARADE]: MochiMochiParadeTag;
   [BattlerTagType.FRENZY]: FrenzyTag;
   [BattlerTagType.UPROAR]: UproarTag;
   [BattlerTagType.ROLLOUT]: RolloutTag;
@@ -5656,6 +5903,7 @@ export type BattlerTagTypeMap = {
   [BattlerTagType.THUNDER_CAGE]: ThunderCageTag;
   [BattlerTagType.INFESTATION]: InfestationTag;
   [BattlerTagType.PROTECTED]: ProtectedTag;
+  [BattlerTagType.WAVE_GUARD]: WaveGuardProtectedTag;
   [BattlerTagType.SPIKY_SHIELD]: ContactDamageProtectedTag;
   [BattlerTagType.KINGS_SHIELD]: ContactStatStageChangeProtectedTag;
   [BattlerTagType.OBSTRUCT]: ContactStatStageChangeProtectedTag;
@@ -5722,6 +5970,7 @@ export type BattlerTagTypeMap = {
   [BattlerTagType.STOCKPILING]: StockpilingTag;
   [BattlerTagType.OCTOLOCK]: OctolockTag;
   [BattlerTagType.DISABLED]: DisabledTag;
+  [BattlerTagType.TRAP_MOVE_SEAL]: TrapMoveSealTag;
   [BattlerTagType.BIDE]: BideTag;
   [BattlerTagType.IGNORE_GHOST]: ExposedTag;
   [BattlerTagType.IGNORE_DARK]: ExposedTag;

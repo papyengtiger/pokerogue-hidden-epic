@@ -9,25 +9,30 @@ import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
 import type { EntryHazardTag, SuppressAbilitiesTag } from "#data/arena-tag";
 import type { BattlerTag } from "#data/battler-tags";
-import { GroundedTag } from "#data/battler-tags";
+import { GroundedTag, TrappedTag } from "#data/battler-tags";
 import { getBerryEffectFunc } from "#data/berry";
 import { allAbilities, allMoves } from "#data/data-lists";
 import { SpeciesFormChangeAbilityTrigger, SpeciesFormChangeWeatherTrigger } from "#data/form-change-triggers";
 import { Gender } from "#data/gender";
+import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
 import { getPokeballName } from "#data/pokeball";
 import { pokemonFormChanges } from "#data/pokemon-forms";
 import type { PokemonSpecies } from "#data/pokemon-species";
 import { getNonVolatileStatusEffects, getStatusEffectDescriptor, getStatusEffectHealText } from "#data/status-effect";
 import { TerrainType } from "#data/terrain";
+import { getTypeDamageMultiplier } from "#data/type";
 import type { Weather } from "#data/weather";
 import { AbilityId } from "#enums/ability-id";
 import { ArenaTagSide } from "#enums/arena-tag-side";
 import { ArenaTagType } from "#enums/arena-tag-type";
+import { BattleSpec } from "#enums/battle-spec";
 import { BattleType } from "#enums/battle-type";
 import { BattlerIndex } from "#enums/battler-index";
 import { BattlerTagLapseType } from "#enums/battler-tag-lapse-type";
 import { BattlerTagType } from "#enums/battler-tag-type";
 import type { BerryType } from "#enums/berry-type";
+import { BiomeId } from "#enums/biome-id";
+import { ChallengeType } from "#enums/challenge-type";
 import { Command } from "#enums/command";
 import { HitResult } from "#enums/hit-result";
 import { CommonAnim } from "#enums/move-anims-common";
@@ -38,6 +43,7 @@ import { MoveId } from "#enums/move-id";
 import { MoveResult } from "#enums/move-result";
 import { MoveTarget } from "#enums/move-target";
 import { MoveUseMode } from "#enums/move-use-mode";
+import { MysteryEncounterMode } from "#enums/mystery-encounter-mode";
 import { PokemonAnimType } from "#enums/pokemon-anim-type";
 import { PokemonType } from "#enums/pokemon-type";
 import { SpeciesId } from "#enums/species-id";
@@ -66,8 +72,10 @@ import {
 import { BerryModifierType, ModifierType } from "#modifiers/modifier-type";
 import { applyMoveAttrs } from "#moves/apply-attrs";
 import type { Move } from "#moves/move";
+import { getMoveTargets } from "#moves/move-utils";
 import type { PokemonMove } from "#moves/pokemon-move";
 import type { StatStageChangePhase } from "#phases/stat-stage-change-phase";
+import { questManager } from "#system/quest-manager";
 import type {
   AbAttrCondition,
   AbAttrMap,
@@ -78,6 +86,7 @@ import type {
 } from "#types/ability-types";
 import type { Localizable } from "#types/locales";
 import type { Closed, Exact } from "#types/type-helpers";
+import { applyChallenges } from "#utils/challenge-utils";
 import type { Constructor } from "#utils/common";
 import {
   BooleanHolder,
@@ -412,7 +421,7 @@ export abstract class AbAttr {
 }
 
 export class BlockRecoilDamageAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
   constructor() {
     super(false);
   }
@@ -433,7 +442,7 @@ export interface DoubleBattleChanceAbAttrParams extends AbAttrBaseParams {
  * @see {@linkcode apply}
  */
 export class DoubleBattleChanceAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
   constructor() {
     super(false);
   }
@@ -468,7 +477,7 @@ export interface ShinyChanceAbAttrParams extends AbAttrBaseParams {
  * Example: x2, x4, etc.
  */
 export class ShinyChanceAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
 
   constructor(
     private readonly multiplier: number = 2,
@@ -499,7 +508,7 @@ export class ShinyChanceAbAttr extends AbAttr {
 }
 
 export class PostBattleInitAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
 }
 
 export class PostBattleInitFormChangeAbAttr extends PostBattleInitAbAttr {
@@ -634,7 +643,7 @@ export interface PreDefendModifyDamageAbAttrParams extends AugmentMoveInteractio
  * ⚠️ This attribute must not be called via `applyAbAttrs` as its subclasses violate the Liskov Substitution Principle.
  */
 export abstract class PreDefendAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
 }
 
 export class AbilityGuardPreDefendAbAttr extends PreDefendAbAttr {
@@ -647,7 +656,9 @@ export class AbilityGuardPreDefendAbAttr extends PreDefendAbAttr {
     cancelled: BooleanHolder | null,
     args: any[],
   ): boolean {
-    return globalScene.arena.ignoreAbilities && pokemon.getHeldItems().some(i => i instanceof AbilityGuardItemModifier);
+    return (
+      globalScene.arena.ignoreAbilities && pokemon.getActiveHeldItems().some(i => i instanceof AbilityGuardItemModifier)
+    );
   }
 
   override applyPreDefend(
@@ -770,6 +781,37 @@ export interface TypeMultiplierAbAttrParams extends AugmentMoveInteractionAbAttr
 }
 
 /**
+ * Extra defensive matchup contributed by an ability; never changes actual typing.
+ * Apply after the real type chart (and its immunity-piercing rules), but before
+ * ability-based immunities and other damage effects.
+ */
+export interface DefenseTypeAffinityAbAttrParams extends TypeMultiplierAbAttrParams {
+  readonly moveType: PokemonType;
+}
+
+export class DefenseTypeAffinityAbAttr extends AbAttr {
+  constructor(private readonly defenseType: PokemonType) {
+    super(false);
+  }
+
+  override canApply({ pokemon, opponent, move, moveType }: DefenseTypeAffinityAbAttrParams): boolean {
+    return (
+      pokemon !== opponent
+      && move.category !== MoveCategory.STATUS
+      && moveType !== PokemonType.STELLAR
+      && !move.hasAttr("TypelessAttr")
+    );
+  }
+
+  override apply({ moveType, typeMultiplier }: DefenseTypeAffinityAbAttrParams): void {
+    // Honor both Original and Hidden Epic matchup tables and type-effectiveness challenges.
+    const affinity = new NumberHolder(getTypeDamageMultiplier(moveType, this.defenseType));
+    applyChallenges(ChallengeType.TYPE_EFFECTIVENESS, affinity);
+    typeMultiplier.value *= affinity.value;
+  }
+}
+
+/**
  * Determines whether a Pokemon is immune to a move because of an ability.
  * @see {@linkcode applyPreDefend}
  * @see {@linkcode getCondition}
@@ -820,6 +862,12 @@ export class AttackTypeImmunityAbAttr extends TypeImmunityAbAttr {
       && !move.hasAttr("NeutralDamageAgainstFlyingTypeMultiplierAttr")
       && super.canApply(params)
     );
+  }
+}
+
+export class LevitateImmunityAbAttr extends AttackTypeImmunityAbAttr {
+  override canApply(params: TypeMultiplierAbAttrParams): boolean {
+    return !canShootingDown(params.opponent, params.pokemon, params.move) && super.canApply(params);
   }
 }
 
@@ -1070,7 +1118,7 @@ export interface PostMoveInteractionAbAttrParams extends AugmentMoveInteractionA
 }
 
 export class PostDefendAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
   override canApply(_params: PostMoveInteractionAbAttrParams): boolean {
     return true;
   }
@@ -1312,6 +1360,32 @@ export class PostDefendTerrainChangeAbAttr extends PostDefendAbAttr {
   }
 }
 
+export class SpicySprayAbAttr extends PostDefendAbAttr {
+  override canApply({
+    pokemon,
+    opponent: attacker,
+    move,
+    damage,
+    simulated,
+  }: PostMoveInteractionAbAttrParams): boolean {
+    return (
+      !simulated
+      && attacker !== pokemon
+      && !attacker.isFainted()
+      && move.category !== MoveCategory.STATUS
+      && damage > 0
+      && !attacker.status
+      && attacker.canSetStatus(StatusEffect.BURN, true, false, pokemon)
+    );
+  }
+
+  override apply({ pokemon, opponent: attacker, simulated }: PostMoveInteractionAbAttrParams): void {
+    if (!simulated) {
+      attacker.trySetStatus(StatusEffect.BURN, pokemon);
+    }
+  }
+}
+
 export class PostDefendContactApplyStatusEffectAbAttr extends PostDefendContactAbAttr {
   private chance: number;
   private effects: StatusEffect[];
@@ -1425,6 +1499,96 @@ export class PostReceiveCritStatStageChangeAbAttr extends AbAttr {
         this.stages,
       );
     }
+  }
+}
+
+/** Reflect half of the actual HP damage from an opponent's damaging move. */
+export class RetaliationAbAttr extends PostDefendAbAttr {
+  override canApply({
+    pokemon,
+    opponent: attacker,
+    move,
+    hitResult,
+    damage,
+    simulated,
+  }: PostMoveInteractionAbAttrParams): boolean {
+    if (
+      simulated
+      || !pokemon.isOpponent(attacker)
+      || attacker.isFainted()
+      || attacker.switchOutStatus
+      || move.category === MoveCategory.STATUS
+      || !Number.isFinite(damage)
+      || damage <= 0
+    ) {
+      return false;
+    }
+
+    const damagingHits: HitResult[] = [
+      HitResult.EFFECTIVE,
+      HitResult.SUPER_EFFECTIVE,
+      HitResult.NOT_VERY_EFFECTIVE,
+      HitResult.EXTREMELY_EFFECTIVE,
+      HitResult.MOSTLY_INEFFECTIVE,
+      HitResult.ONE_HIT_KO,
+    ];
+    return damagingHits.includes(hitResult) && !blocksNonDirectDamage(attacker, simulated);
+  }
+
+  override apply(params: PostMoveInteractionAbAttrParams): void {
+    if (!this.canApply(params)) {
+      return;
+    }
+    const { opponent: attacker, damage } = params;
+    const reflectedDamage = Math.max(1, Math.floor(damage / 2));
+    // Indirect damage must not create an attack record or another direct-hit
+    // reaction. Do not supply a source or move, so reflections cannot recurse.
+    const applied = attacker.damageAndUpdate(reflectedDamage, {
+      result: HitResult.INDIRECT,
+      indirect: true,
+      recordAttacksReceived: false,
+      accumulateBide: false,
+      postDamageOncePerMove: false,
+    });
+    attacker.turnData.damageTaken += applied;
+  }
+}
+
+/** Triggered only when a damaging move fails its actual accuracy roll. */
+export class DodgeCounterAbAttr extends AbAttr {
+  override canApply({
+    pokemon,
+    opponent: attacker,
+    move,
+    hitResult,
+    damage,
+    simulated,
+  }: PostMoveInteractionAbAttrParams): boolean {
+    return (
+      !simulated
+      && hitResult === HitResult.MISS
+      && pokemon.isOpponent(attacker)
+      && !pokemon.isFainted()
+      && !attacker.isFainted()
+      && !attacker.switchOutStatus
+      && move.category !== MoveCategory.STATUS
+      && Number.isFinite(damage)
+      && damage > 0
+      && !move.hitsSubstitute(attacker, pokemon)
+      && !move.doesFlagEffectApply({ flag: MoveFlags.IGNORE_ABILITIES, user: attacker, target: pokemon })
+      && !blocksNonDirectDamage(attacker, simulated)
+    );
+  }
+
+  override apply({ opponent: attacker, damage }: PostMoveInteractionAbAttrParams): void {
+    const applied = attacker.damageAndUpdate(Math.max(1, Math.floor(damage)), {
+      result: HitResult.INDIRECT,
+      indirect: true,
+      recordAttacksReceived: false,
+      accumulateBide: false,
+      postDamageOncePerMove: false,
+    });
+    attacker.turnData.damageTaken += applied;
   }
 }
 
@@ -1654,7 +1818,7 @@ export interface PostStatStageChangeAbAttrParams extends AbAttrBaseParams {
 }
 
 export class PostStatStageChangeAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
 
   override canApply(_params: Closed<PostStatStageChangeAbAttrParams>) {
     return true;
@@ -1697,7 +1861,7 @@ export class PostStatStageChangeStatStageChangeAbAttr extends PostStatStageChang
 }
 
 export abstract class PreAttackAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
 }
 
 export interface ModifyMoveEffectChanceAbAttrParams extends AbAttrBaseParams {
@@ -2090,6 +2254,103 @@ export class DamageBoostAbAttr extends PreAttackAbAttr {
   }
 }
 
+/** Boosts direct move damage against a target with a non-volatile status. */
+export class WeaknessBreakAbAttr extends DamageBoostAbAttr {
+  constructor() {
+    super(2, (_user, target, move) => {
+      const effect = target?.status?.effect;
+      return (
+        move.category !== MoveCategory.STATUS
+        && (target?.hasAbility(AbilityId.COMATOSE)
+          || (effect != null
+            && [
+              StatusEffect.POISON,
+              StatusEffect.TOXIC,
+              StatusEffect.PARALYSIS,
+              StatusEffect.BURN,
+              StatusEffect.SLEEP,
+              StatusEffect.FREEZE,
+              StatusEffect.FROSTBITE,
+            ].includes(effect)))
+      );
+    });
+  }
+}
+
+/**
+ * A battle-level escape restriction is not a trapping effect inflicted by a battler.
+ * Match CommandPhase's global escape gates, with an explicit final-boss safeguard.
+ */
+export function isBattleEscapeRestricted(): boolean {
+  const { currentBattle: battle, arena } = globalScene;
+  if (!battle || !arena) {
+    return true;
+  }
+  if (
+    battle.battleSpec === BattleSpec.FINAL_BOSS
+    || arena.biomeType === BiomeId.END
+    || battle.battleType === BattleType.TRAINER
+    || battle.mysteryEncounter?.encounterMode === MysteryEncounterMode.TRAINER_BATTLE
+    || battle.mysteryEncounter?.fleeAllowed === false
+    || kecleonShopManager.isTheftBattleActive()
+  ) {
+    return true;
+  }
+
+  const enemy = globalScene.getEnemyPokemon(false);
+  return (
+    !!enemy
+    && (questManager.isActiveCatchQuestTarget(enemy.species.speciesId, battle.waveIndex)
+      || questManager.isActiveHeldItemQuestPokemon(enemy.id, battle.waveIndex))
+  );
+}
+
+/** Only a real opposing-side trap, not a self/field/system restriction, qualifies. */
+export function canTrapPunisher(source: Pokemon, target: Pokemon, move: Move): boolean {
+  if (
+    !target
+    || source === target
+    || source.isPlayer() === target.isPlayer()
+    || move.category === MoveCategory.STATUS
+    || move.hasAttr("FixedDamageAttr")
+    || move.hasAttr("OneHitKOAttr")
+    || typeof source.isTrapped !== "function"
+    || typeof target.isTrapped !== "function"
+    || isBattleEscapeRestricted()
+    || source.isTrapped()
+    || !target.isTrapped()
+  ) {
+    return false;
+  }
+
+  // Move-based trapping: Mean Look, Thousand Waves, binding moves, etc.
+  // No Retreat, Ingrain and other self-inflicted locks are not eligible.
+  const trap = target.getTag(TrappedTag);
+  const trapSource = trap?.getSourcePokemon();
+  if (trapSource && trapSource.isPlayer() === source.isPlayer()) {
+    return true;
+  }
+
+  // Ability-based trapping: use the same dispatcher/conditions as switching.
+  const trapped = new BooleanHolder(false);
+  const allies = source.isPlayer() ? globalScene.getPlayerField(true) : globalScene.getEnemyField(true);
+  for (const ally of allies) {
+    if (ally.isActive(true) && !ally.isFainted() && !ally.switchOutStatus) {
+      applyAbAttrs("CheckTrappedAbAttr", { pokemon: ally, opponent: target, trapped, simulated: true });
+      if (trapped.value) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export class TrapPunisherAbAttr extends DamageBoostAbAttr {
+  constructor() {
+    super(2, canTrapPunisher);
+  }
+}
+
 export interface PreAttackModifyPowerAbAttrParams extends AugmentMoveInteractionAbAttrParams {
   /** Holds the base power of the move, which may be modified after ability application */
   power: NumberHolder;
@@ -2219,12 +2480,9 @@ export class PreAttackFieldMoveTypePowerBoostAbAttr extends FieldMovePowerBoostA
    */
   constructor(boostedType: PokemonType, powerMultiplier?: number) {
     super(
-  (pokemon, _defender, move) =>
-    pokemon != null &&
-    move != null &&
-    pokemon.getMoveType(move) === boostedType,
-  powerMultiplier ?? 1.5,
-);
+      (pokemon, _defender, move) => pokemon != null && move != null && pokemon.getMoveType(move) === boostedType,
+      powerMultiplier ?? 1.5,
+    );
   }
 }
 
@@ -2310,7 +2568,7 @@ export interface StatMultiplierAbAttrParams extends AbAttrBaseParams {
 }
 
 export class StatMultiplierAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
 
   // ✅ 단일 또는 복수 스탯 지원 (BattleStat로 통일)
   private stats: BattleStat[];
@@ -2338,7 +2596,12 @@ export class StatMultiplierAbAttr extends AbAttr {
 
     (statVal as any).__practiceLabel = `${abilityName}(${statName})`;
 
-    statVal.value = Math.floor(statVal.value * this.multiplier);
+    // ACC and EVA hold fractional multipliers, not integer battle stats.
+    if (stat === Stat.ACC || stat === Stat.EVA) {
+      statVal.value *= this.multiplier;
+    } else {
+      statVal.value = Math.floor(statVal.value * this.multiplier);
+    }
 
     globalScene.applyModifiers(PowerUpDiskModifier, pokemon.isPlayer(), pokemon, stat, statVal);
 
@@ -2523,6 +2786,38 @@ export abstract class PostAttackAbAttr extends AbAttr {
   }
 
   override apply(_params: Closed<PostMoveInteractionAbAttrParams>): void {}
+}
+
+/** Restores half of the actual HP damage dealt by each successful attack hit. */
+export class InhaleAbAttr extends PostAttackAbAttr {
+  override canApply({ pokemon, opponent, move, damage, simulated }: PostMoveInteractionAbAttrParams): boolean {
+    return (
+      !simulated
+      && pokemon !== opponent
+      && !pokemon.isFainted()
+      && !pokemon.isFullHp()
+      && !pokemon.getTag(BattlerTagType.HEAL_BLOCK)
+      && move.category !== MoveCategory.STATUS
+      && Number.isFinite(damage)
+      && damage > 0
+    );
+  }
+
+  override apply(params: PostMoveInteractionAbAttrParams): void {
+    if (!this.canApply(params)) {
+      return;
+    }
+    const { pokemon, damage } = params;
+    const healAmount = toDmgValue(damage * 0.5);
+    globalScene.phaseManager.unshiftNew(
+      "PokemonHealPhase",
+      pokemon.getPhaseKey(),
+      healAmount,
+      i18next.t("battle:regainHealth", { pokemonName: getPokemonNameWithAffix(pokemon) }),
+      false,
+      true,
+    );
+  }
 }
 
 export class PostAttackStealHeldItemAbAttr extends PostAttackAbAttr {
@@ -2836,6 +3131,20 @@ export class PostVictoryStatStageChangeAbAttr extends PostVictoryAbAttr {
   }
 }
 
+/** Raises the user's critical-hit stage by one after directly knocking out an opponent. */
+export class CriticalChargeAbAttr extends PostVictoryAbAttr {
+  override canApply({ pokemon }: AbAttrBaseParams): boolean {
+    return pokemon.getCritStackStage() < 3;
+  }
+
+  override apply({ pokemon, simulated }: AbAttrBaseParams): void {
+    if (!simulated && pokemon.getCritStackStage() < 3) {
+      // Existing tag overlap adds one stack; getCritStage already counts these stacks.
+      pokemon.addTag(BattlerTagType.CRIT_STACKING_BOOST);
+    }
+  }
+}
+
 export class PostVictoryFormChangeAbAttr extends PostVictoryAbAttr {
   private formFunc: (p: Pokemon) => number;
 
@@ -2995,7 +3304,7 @@ export class PostIntimidateStatStageChangeAbAttr extends AbAttr {
         this.stages,
       );
     }
-    cancelled.value = this.overwrites;
+    cancelled.value ||= this.overwrites;
   }
 }
 
@@ -3003,6 +3312,114 @@ export class PostIntimidateStatStageChangeAbAttr extends AbAttr {
  * Base class for defining all {@linkcode Ability} Attributes post summon
  * @see {@linkcode applyPostSummon()}
  */
+/** Entry damage using the Hidden Epic confusion damage formula, without ability multipliers. */
+/** Grants Protect on actual entry, including a successful Protect history entry. */
+/** Recover HP on actual entry, without consuming a move or action. */
+export class EmergencyHealAbAttr extends AbAttr {
+  override canApply({ pokemon, simulated }: AbAttrBaseParams): boolean {
+    return (
+      !simulated
+      && pokemon.isActive(true)
+      && !pokemon.isFainted()
+      && !pokemon.isFullHp()
+      && !pokemon.getTag(BattlerTagType.HEAL_BLOCK)
+    );
+  }
+
+  override apply({ pokemon, simulated, passive }: AbAttrBaseParams): void {
+    if (
+      simulated
+      || !pokemon.isActive(true)
+      || pokemon.isFainted()
+      || pokemon.isFullHp()
+      || pokemon.getTag(BattlerTagType.HEAL_BLOCK)
+    ) {
+      return;
+    }
+    const abilityName = (passive ? pokemon.getPassiveAbility() : pokemon.getAbility()).name;
+    globalScene.phaseManager.unshiftNew(
+      "PokemonHealPhase",
+      pokemon.getPhaseKey(),
+      toDmgValue(pokemon.getMaxHp() * 0.33),
+      i18next.t("abilityTriggers:passiveRegen", {
+        pokemonNameWithAffix: getPokemonNameWithAffix(pokemon),
+        abilityName,
+      }),
+      true,
+    );
+  }
+}
+
+export class BattleBunkerAbAttr extends AbAttr {
+  override canApply({ pokemon, simulated }: AbAttrBaseParams): boolean {
+    return !simulated && pokemon.isActive(true) && !pokemon.isFainted() && !pokemon.getTag(BattlerTagType.PROTECTED);
+  }
+
+  override apply({ pokemon, simulated }: AbAttrBaseParams): void {
+    if (simulated || pokemon.isFainted() || !pokemon.isActive(true)) {
+      return;
+    }
+    if (pokemon.addTag(BattlerTagType.PROTECTED, 0, MoveId.PROTECT, pokemon.id)) {
+      // ProtectAttr reads successful move history, including indirect moves.
+      // Do not run MovePhase, spend PP or consume the selected action.
+      pokemon.pushMoveHistory({
+        move: MoveId.PROTECT,
+        targets: [pokemon.getBattlerIndex()],
+        result: MoveResult.SUCCESS,
+        useMode: MoveUseMode.INDIRECT,
+      });
+    }
+  }
+}
+
+export class BattleForceAbAttr extends AbAttr {
+  override canApply({ pokemon, simulated }: AbAttrBaseParams): boolean {
+    return (
+      !simulated
+      && pokemon.isActive(true)
+      && !pokemon.isFainted()
+      && pokemon.getOpponents().some(target => !target.isFainted())
+    );
+  }
+
+  override apply({ pokemon, simulated }: AbAttrBaseParams): void {
+    if (simulated || pokemon.isFainted()) {
+      return;
+    }
+
+    // Use stored stats and the existing stage formula, not the ability/item
+    // multiplier pipeline used by getEffectiveStat or normal attack damage.
+    const stat = (mon: Pokemon, kind: Stat.ATK | Stat.SPATK | Stat.DEF | Stat.SPDEF): number =>
+      Math.max(
+        1,
+        Math.floor(
+          mon.getStat(kind, false) * mon.getStatStageMultiplier(kind, undefined, undefined, true, false, true, true),
+        ),
+      );
+    const atk = stat(pokemon, Stat.ATK);
+    const spa = stat(pokemon, Stat.SPATK);
+    const physical = atk >= spa;
+    const offense = physical ? atk : spa;
+
+    for (const target of pokemon.getOpponents().filter(p => !p.isFainted())) {
+      const defense = stat(target, physical ? Stat.DEF : Stat.SPDEF);
+      const damage = Math.max(
+        1,
+        toDmgValue(
+          ((((2 * pokemon.level) / 5 + 2) * 40 * offense) / defense / 50 + 2)
+            * (pokemon.randBattleSeedIntRange(85, 100) / 100),
+        ),
+      );
+      target.damageAndUpdate(damage, {
+        result: HitResult.EFFECTIVE,
+        recordAttacksReceived: false,
+        accumulateBide: false,
+        postDamageOncePerMove: false,
+      });
+    }
+  }
+}
+
 export abstract class PostSummonAbAttr extends AbAttr {
   /** Should the ability activate when gained in battle? This will almost always be true */
   private activateOnGain: boolean;
@@ -3125,6 +3542,34 @@ export class PostSummonAddArenaTagAbAttr extends PostSummonAbAttr {
   }
 }
 
+/** Sets both defensive screens on the summoning Pokemon's side. */
+export class ScreenMakerAbAttr extends PostSummonAbAttr {
+  constructor() {
+    super(true);
+  }
+
+  override canApply({ pokemon }: AbAttrBaseParams): boolean {
+    const side = pokemon.isPlayer() ? ArenaTagSide.PLAYER : ArenaTagSide.ENEMY;
+    return (
+      !blocksFieldCreationByAbsoluteZone(pokemon)
+      && [ArenaTagType.REFLECT, ArenaTagType.LIGHT_SCREEN].some(tag => !globalScene.arena.getTagOnSide(tag, side))
+    );
+  }
+
+  override apply({ pokemon, simulated }: AbAttrBaseParams): void {
+    if (simulated || blocksFieldCreationByAbsoluteZone(pokemon)) {
+      return;
+    }
+
+    const side = pokemon.isPlayer() ? ArenaTagSide.PLAYER : ArenaTagSide.ENEMY;
+    for (const tag of [ArenaTagType.REFLECT, ArenaTagType.LIGHT_SCREEN]) {
+      if (!globalScene.arena.getTagOnSide(tag, side)) {
+        globalScene.arena.addTag(tag, 5, undefined, pokemon.id, side);
+      }
+    }
+  }
+}
+
 export class PostSummonMessageAbAttr extends PostSummonAbAttr {
   private messageFunc: (pokemon: Pokemon) => string;
 
@@ -3210,18 +3655,38 @@ export class PostSummonStatStageChangeAbAttr extends PostSummonAbAttr {
   private stages: number;
   private selfTarget: boolean;
   private intimidate: boolean;
+  // Ability attributes are shared by all Pokémon. Keep the guard per source Pokémon,
+  // battle and summon-data instance, not globally or by target battler slot.
+  private readonly lastOpponentDrop = new WeakMap<
+    Pokemon,
+    {
+      battle: typeof globalScene.currentBattle;
+      summonData: Pokemon["summonData"];
+    }
+  >();
 
   constructor(stats: BattleStat[], stages: number, selfTarget?: boolean, intimidate?: boolean) {
     super(true);
 
-    this.stats = stats;
+    this.stats = [...stats];
     this.stages = stages;
     this.selfTarget = !!selfTarget;
     this.intimidate = !!intimidate;
   }
 
+  override canApply({ pokemon, simulated }: AbAttrBaseParams): boolean {
+    if (this.selfTarget || this.stages >= 0 || simulated) {
+      return true;
+    }
+    if (pokemon.getOpponents().length === 0) {
+      return false;
+    }
+    const last = this.lastOpponentDrop.get(pokemon);
+    return !last || last.battle !== globalScene.currentBattle || last.summonData !== pokemon.summonData;
+  }
+
   override apply({ pokemon, simulated }: AbAttrBaseParams): void {
-    if (simulated) {
+    if (simulated || !this.canApply({ pokemon, simulated })) {
       return;
     }
 
@@ -3238,7 +3703,19 @@ export class PostSummonStatStageChangeAbAttr extends PostSummonAbAttr {
       return;
     }
 
+    if (this.stages < 0) {
+      // Mark before any nested ability/phase scheduling to prevent re-entrant application.
+      this.lastOpponentDrop.set(pokemon, {
+        battle: globalScene.currentBattle,
+        summonData: pokemon.summonData,
+      });
+    }
+    const seen = new Set<number>();
     for (const opponent of pokemon.getOpponents()) {
+      if (seen.has(opponent.id)) {
+        continue;
+      }
+      seen.add(opponent.id);
       const cancelled = new BooleanHolder(false);
       if (this.intimidate) {
         const params: AbAttrParamsWithCancel = { pokemon: opponent, cancelled, simulated };
@@ -3254,8 +3731,15 @@ export class PostSummonStatStageChangeAbAttr extends PostSummonAbAttr {
           "StatStageChangePhase",
           opponent.getBattlerIndex(),
           false,
-          this.stats,
+          [...this.stats],
           this.stages,
+          true,
+          false,
+          true,
+          null,
+          false,
+          false,
+          opponent.id,
         );
       }
     }
@@ -3729,7 +4213,7 @@ export class PostSummonFormChangeByWeatherAbAttr extends PostSummonAbAttr {
   override canApply({ pokemon }: AbAttrBaseParams): boolean {
     // 날씨 효과를 무시하는 아이템 확인 (예: Utility Umbrella)
     const ignoreWeather = globalScene
-      .getModifiers(IgnoreWeatherEffectsItemModifier)
+      .getActiveModifiers(IgnoreWeatherEffectsItemModifier)
       .some(mod => mod.pokemonId === pokemon.id);
 
     if (ignoreWeather) {
@@ -3888,14 +4372,17 @@ export class PreSwitchOutClearWeatherAbAttr extends PreSwitchOutAbAttr {
 
 export class PreSwitchOutHealAbAttr extends PreSwitchOutAbAttr {
   override canApply({ pokemon }: AbAttrBaseParams): boolean {
-    return !pokemon.isFullHp();
+    return !pokemon.isFainted() && !pokemon.isFullHp();
   }
 
   override apply({ pokemon, simulated }: AbAttrBaseParams): void {
-    if (!simulated) {
-      const healAmount = toDmgValue(pokemon.getMaxHp() * 0.33);
-      pokemon.heal(healAmount);
-      pokemon.updateInfo();
+    if (simulated || pokemon.isFainted()) {
+      return;
+    }
+    const healAmount = Math.max(1, Math.floor(pokemon.getMaxHp() / 3));
+    // Use the normal healing API so Hidden Epic's healing seal remains effective.
+    if (pokemon.heal(healAmount) > 0) {
+      void pokemon.updateInfo();
     }
   }
 }
@@ -4626,7 +5113,7 @@ export class ChangeMovePriorityAbAttr extends AbAttr {
 }
 
 export class IgnoreContactAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
 }
 
 /**
@@ -4982,7 +5469,7 @@ export class PostWeatherChangeAddBattlerTagAttr extends PostWeatherChangeAbAttr 
   override canApply({ weather, pokemon }: PostWeatherChangeAbAttrParams): boolean {
     // 날씨 효과를 무시하는 아이템 확인 (예: Utility Umbrella)
     const ignoreWeather = globalScene
-      .getModifiers(IgnoreWeatherEffectsItemModifier)
+      .getActiveModifiers(IgnoreWeatherEffectsItemModifier)
       .some(mod => mod.pokemonId === pokemon.id);
 
     if (ignoreWeather) {
@@ -5033,7 +5520,7 @@ export class PostWeatherLapseHealAbAttr extends PostWeatherLapseAbAttr {
   override canApply({ pokemon }: PostWeatherLapseAbAttrParams): boolean {
     // 날씨 효과를 무시하는 아이템 확인 (예: Utility Umbrella)
     const ignoreWeather = globalScene
-      .getModifiers(IgnoreWeatherEffectsItemModifier)
+      .getActiveModifiers(IgnoreWeatherEffectsItemModifier)
       .some(mod => mod.pokemonId === pokemon.id);
 
     if (ignoreWeather) {
@@ -5077,7 +5564,7 @@ export class PostWeatherLapseDamageAbAttr extends PostWeatherLapseAbAttr {
 
   override canApply({ pokemon, simulated }: PostWeatherLapseAbAttrParams): boolean {
     const ignoreWeather = globalScene
-      .getModifiers(IgnoreWeatherEffectsItemModifier)
+      .getActiveModifiers(IgnoreWeatherEffectsItemModifier)
       .some(mod => mod.pokemonId === pokemon.id);
 
     if (ignoreWeather) {
@@ -5164,7 +5651,7 @@ export class BoostEnergyTagAttr extends AbAttr {
     }
 
     const boostItem = globalScene
-      .getModifiers(BoostEnergyModifier, pokemon.isPlayer())
+      .getActiveModifiers(BoostEnergyModifier, pokemon.isPlayer())
       .find(mod => mod.pokemonId === pokemon.id);
 
     if (!boostItem) {
@@ -5207,6 +5694,28 @@ export class PostTurnAbAttr extends AbAttr {
   }
 
   apply(_params: Closed<AbAttrBaseParams>): void {}
+}
+
+/** Allows normal actions during sleep, at the cost of end-of-turn HP. */
+export class SomnambulismAbAttr extends PostTurnAbAttr {
+  override canApply({ pokemon, simulated }: AbAttrBaseParams): boolean {
+    return (
+      !simulated
+      && !pokemon.isFainted()
+      && pokemon.isActive(true)
+      && (pokemon.status?.effect === StatusEffect.SLEEP || pokemon.hasAbility(AbilityId.COMATOSE))
+      && !blocksNonDirectDamage(pokemon, false)
+    );
+  }
+
+  override apply(params: AbAttrBaseParams): void {
+    const { pokemon } = params;
+    if (!this.canApply(params)) {
+      return;
+    }
+    const damage = Math.max(1, Math.floor(pokemon.getMaxHp() / 8));
+    pokemon.damageAndUpdate(toDmgValue(damage), { result: HitResult.INDIRECT });
+  }
 }
 
 export class PassiveRegenAbAttr extends PostTurnAbAttr {
@@ -5590,7 +6099,10 @@ export class PostTurnHurtIfSleepingAbAttr extends PostTurnAbAttr {
     }
 
     // ✅ attacker(pokemon=다크라이) 기준: 실제 장착 모디파이어를 globalScene에서 직접 가져오기
-    const attackerHeldMods = globalScene.findModifiers(m => (m as any).pokemonId === pokemon.id);
+    const attackerHeldMods = globalScene.findActiveModifiers(
+      m => (m as any).pokemonId === pokemon.id,
+      pokemon.isPlayer(),
+    );
 
     // ✅ 키 정규화 (getKey가 undefined거나 prefix가 붙어도 OK)
     const normalizeKey = (raw: any): string | undefined => {
@@ -5686,7 +6198,7 @@ export class FetchBallAbAttr extends PostTurnAbAttr {
 }
 
 export class PostBiomeChangeAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
 }
 
 export class PostBiomeChangeWeatherChangeAbAttr extends PostBiomeChangeAbAttr {
@@ -5755,7 +6267,14 @@ export class PostMoveUsedAbAttr extends AbAttr {
  * @extends PostMoveUsedAbAttr
  */
 export class PostDancingMoveAbAttr extends PostMoveUsedAbAttr {
-  override canApply({ source, pokemon }: PostMoveUsedAbAttrParams): boolean {
+  constructor(private readonly triggerFlag: MoveFlags = MoveFlags.DANCE_MOVE) {
+    super();
+  }
+
+  override canApply({ source, pokemon, move }: PostMoveUsedAbAttrParams): boolean {
+    if (!move.getMove().hasFlag(this.triggerFlag)) {
+      return false;
+    }
     // List of tags that prevent the Dancer from replicating the move
     const forbiddenTags = [
       BattlerTagType.FLYING,
@@ -5779,7 +6298,14 @@ export class PostDancingMoveAbAttr extends PostMoveUsedAbAttr {
       pokemon.turnData.extraTurns++;
       // If the move is an AttackMove or a StatusMove the Dancer must replicate the move on the source of the Dance
       if (move.getMove().is("AttackMove") || move.getMove().is("StatusMove")) {
-        const target = this.getTarget(pokemon, source, targets);
+        const target =
+          this.triggerFlag === MoveFlags.SOUND_BASED
+            ? this.getEchoTargets(pokemon, source, move, targets)
+            : this.getTarget(pokemon, source, targets);
+        if (target.length === 0) {
+          pokemon.turnData.extraTurns--;
+          return;
+        }
         globalScene.phaseManager.unshiftNew("MovePhase", pokemon, target, move, MoveUseMode.INDIRECT);
       } else if (move.getMove().is("SelfStatusMove")) {
         // If the move is a SelfStatusMove (ie. Swords Dance) the Dancer should replicate it on itself
@@ -5792,6 +6318,23 @@ export class PostDancingMoveAbAttr extends PostMoveUsedAbAttr {
         );
       }
     }
+  }
+
+  private getEchoTargets(
+    pokemon: Pokemon,
+    source: Pokemon,
+    move: PokemonMove,
+    targets: BattlerIndex[],
+  ): BattlerIndex[] {
+    // Recompute spread, self, party and field move targets for the copying Pokemon.
+    const legal = getMoveTargets(pokemon, move.moveId);
+    if (legal.multiple || legal.targets.length <= 1) {
+      return legal.targets;
+    }
+
+    // Single-target move: prefer the original target for allies, or the original user for enemies.
+    const preferred = this.getTarget(pokemon, source, targets).find(target => legal.targets.includes(target));
+    return [preferred ?? legal.targets[0]];
   }
 
   /**
@@ -5888,7 +6431,7 @@ export class StatStageChangeCopyAbAttr extends AbAttr {
 }
 
 export class BypassBurnDamageReductionAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
   constructor() {
     super(false);
   }
@@ -5999,6 +6542,16 @@ export class RunSuccessAbAttr extends AbAttr {
   }
 }
 
+/** Allows a living party member to detect the presence of a natural trap before it activates.
+ * Detection does not reveal the trap's identity or destroy it.
+ * TrapManager queries this marker before summoning; no battle ability flyout is needed.
+ */
+export class TrapDetectionAbAttr extends AbAttr {
+  constructor() {
+    super(false);
+  }
+}
+
 type ArenaTrapCondition = (user: Pokemon, target: Pokemon) => boolean;
 
 /**
@@ -6037,7 +6590,7 @@ export class ArenaTrapAbAttr extends CheckTrappedAbAttr {
   override canApply({ pokemon, opponent }: CheckTrappedAbAttrParams): boolean {
     // 연막탄 소지자 또는 RunSuccessModifier 적용된 경우 트랩 무시
     const hasRunSuccess =
-      pokemon.hasHeldItemOfType(ModifierType.SMOKE_BALL) || globalScene?.hasModifier(RunSuccessModifier, pokemon);
+      pokemon.hasActiveHeldItemOfType(ModifierType.SMOKE_BALL) || globalScene?.hasModifier(RunSuccessModifier, pokemon);
 
     if (hasRunSuccess) {
       return false;
@@ -6087,7 +6640,7 @@ export interface PostBattleAbAttrParams extends AbAttrBaseParams {
 }
 
 export abstract class PostBattleAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
   constructor(showAbility = true) {
     super(showAbility);
   }
@@ -6441,7 +6994,7 @@ export class RedirectTypeMoveAbAttr extends RedirectMoveAbAttr {
 }
 
 export class BlockRedirectAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
 }
 
 export interface ReduceStatusEffectDurationAbAttrParams extends AbAttrBaseParams {
@@ -6521,7 +7074,7 @@ export class FlinchStatStageChangeAbAttr extends FlinchEffectAbAttr {
 }
 
 export class IncreasePpAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
 }
 
 /** @sealed */
@@ -6640,16 +7193,80 @@ export class HeldItemBypassAbAttr extends AbAttr {
 }
 
 export class AlwaysHitAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
 }
 
 /** Attribute for abilities that allow moves that make contact to ignore protection (i.e. Unseen Fist) */
 export class IgnoreProtectOnContactAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
+}
+
+/** Only aerial targets, not underground, underwater or other semi-invulnerable states. */
+export function canShootingDown(source: Pokemon, target: Pokemon, move: Move): boolean {
+  return (
+    source !== target
+    && move.category !== MoveCategory.STATUS
+    && !move.hasAttr("FixedDamageAttr")
+    && !move.hasAttr("OneHitKOAttr")
+    && !target.getTag(BattlerTagType.IGNORE_FLYING)
+    && !globalScene.arena.hasTag(ArenaTagType.GRAVITY)
+    && (target.isOfType(PokemonType.FLYING, true, true)
+      || target.hasAbility(AbilityId.LEVITATE)
+      || !!target.getTag(BattlerTagType.FLOATING)
+      || !!target.getTag(BattlerTagType.TELEKINESIS)
+      || !!target.getTag(BattlerTagType.FLYING))
+    && source.hasAbility(AbilityId.SHOOTING_DOWN)
+    && !blocksOffensiveAbility(target, source, move)
+  );
+}
+
+export class ShootingDownAbAttr extends PostAttackAbAttr {
+  override canApply({ pokemon, opponent, move, damage, simulated }: PostMoveInteractionAbAttrParams): boolean {
+    return !simulated && damage > 0 && !opponent.isFainted() && canShootingDown(pokemon, opponent, move);
+  }
+
+  override apply({ pokemon, opponent, move, simulated }: PostMoveInteractionAbAttrParams): void {
+    if (simulated || !opponent.addTag(BattlerTagType.IGNORE_FLYING, 1, move.id, pokemon.id)) {
+      return;
+    }
+    if (opponent.getTag(BattlerTagType.FLYING)) {
+      opponent.addTag(BattlerTagType.INTERRUPTED, 1, move.id, pokemon.id);
+    }
+    for (const tag of [BattlerTagType.FLYING, BattlerTagType.FLOATING, BattlerTagType.TELEKINESIS]) {
+      opponent.removeTag(tag);
+    }
+    globalScene.phaseManager.queueMessage(
+      i18next.t("moveTriggers:fallDown", {
+        targetPokemonName: getPokemonNameWithAffix(opponent),
+      }),
+    );
+  }
+}
+
+export class ImpregnableAbAttr extends AbAttr {}
+
+/** Target-local offensive ability suppression; never suppresses the attacker globally. */
+export function blocksOffensiveAbility(target: Pokemon | null | undefined, source: Pokemon, move: Move): boolean {
+  return (
+    !!target
+    && target !== source
+    && move.category !== MoveCategory.STATUS
+    && target.hasActiveImpregnable()
+    && !move.doesFlagEffectApply({ flag: MoveFlags.IGNORE_ABILITIES, user: source, target, skipAbilityBypass: true })
+  );
+}
+
+/** Stalwart bypasses Substitute and Disguise, but not other defenses. */
+export function canStalwartBypass(source: Pokemon, target: Pokemon, move: Move): boolean {
+  return source !== target && source.hasAbility(AbilityId.STALWART) && !blocksOffensiveAbility(target, source, move);
+}
+
+export class SiegeAssaultAbAttr extends AbAttr {
+  declare private readonly _: never;
 }
 
 export class IgnoreProtectOnDrillAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
 }
 
 export interface InfiltratorAbAttrParams extends AbAttrBaseParams {
@@ -6663,7 +7280,7 @@ export interface InfiltratorAbAttrParams extends AbAttrBaseParams {
  * @sealed
  */
 export class InfiltratorAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
   constructor() {
     super(false);
   }
@@ -6689,13 +7306,13 @@ export class InfiltratorAbAttr extends AbAttr {
  * @todo Make reflection a part of this ability's effects
  */
 export class ReflectStatusMoveAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
 }
 
 // TODO: Make these ability attributes be flags instead of dummy attributes
 /** @sealed */
 export class NoTransformAbilityAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
   constructor() {
     super(false);
   }
@@ -6703,7 +7320,7 @@ export class NoTransformAbilityAbAttr extends AbAttr {
 
 /** @sealed */
 export class NoFusionAbilityAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
   constructor() {
     super(false);
   }
@@ -6886,7 +7503,7 @@ export class FormBlockDamageAbAttr extends ReceivedMoveDamageMultiplierAbAttr {
  * @see {@linkcode applyPreSummon()}
  */
 export class PreSummonAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
   apply(_params: Closed<AbAttrBaseParams>): void {}
 
   canApply(_params: Closed<AbAttrBaseParams>): boolean {
@@ -6939,7 +7556,7 @@ export class IllusionPreSummonAbAttr extends PreSummonAbAttr {
 
 /** @sealed */
 export class IllusionBreakAbAttr extends AbAttr {
-  private declare readonly _: never;
+  declare private readonly _: never;
   // TODO: Consider adding a `canApply` method that checks if the pokemon has an active illusion
   override apply({ pokemon }: AbAttrBaseParams): void {
     pokemon.breakIllusion();
@@ -7305,7 +7922,7 @@ class ForceSwitchOutHelper {
  * @returns The amount of health recovered by Shell Bell.
  */
 function calculateShellBellRecovery(pokemon: Pokemon): number {
-  const shellBellModifier = pokemon.getHeldItems().find(m => m instanceof HitHealModifier);
+  const shellBellModifier = pokemon.getActiveHeldItems().find(m => m instanceof HitHealModifier);
   if (shellBellModifier) {
     return toDmgValue(pokemon.turnData.totalDamageDealt / 8) * shellBellModifier.stackCount;
   }
@@ -7455,8 +8072,10 @@ const AbilityAttrs = Object.freeze({
   ReceivedMoveDamageMultiplierAbAttr,
   AlliedFieldDamageReductionAbAttr,
   ReceivedTypeDamageMultiplierAbAttr,
+  DefenseTypeAffinityAbAttr,
   TypeImmunityAbAttr,
   AttackTypeImmunityAbAttr,
+  LevitateImmunityAbAttr,
   TypeImmunityHealAbAttr,
   NonSuperEffectiveImmunityAbAttr,
   FullHpResistTypeAbAttr,
@@ -7475,9 +8094,12 @@ const AbilityAttrs = Object.freeze({
   PostDefendTypeChangeAbAttr,
   PostDefendTerrainChangeAbAttr,
   PostDefendContactApplyStatusEffectAbAttr,
+  SpicySprayAbAttr,
   EffectSporeAbAttr,
   PostDefendContactApplyTagChanceAbAttr,
   PostReceiveCritStatStageChangeAbAttr,
+  RetaliationAbAttr,
+  DodgeCounterAbAttr,
   PostDefendContactDamageAbAttr,
   PostDefendPerishSongAbAttr,
   PostDefendWeatherChangeAbAttr,
@@ -7495,6 +8117,11 @@ const AbilityAttrs = Object.freeze({
   PokemonTypeChangeAbAttr,
   AddSecondStrikeAbAttr,
   DamageBoostAbAttr,
+  WeaknessBreakAbAttr,
+  TrapPunisherAbAttr,
+  BattleForceAbAttr,
+  BattleBunkerAbAttr,
+  EmergencyHealAbAttr,
   MovePowerBoostAbAttr,
   MoveTypePowerBoostAbAttr,
   LowHpMoveTypePowerBoostAbAttr,
@@ -7512,14 +8139,17 @@ const AbilityAttrs = Object.freeze({
   AllyStatMultiplierAbAttr,
   ExecutedMoveAbAttr,
   GorillaTacticsAbAttr,
+  InhaleAbAttr,
   PostAttackStealHeldItemAbAttr,
   PostAttackApplyStatusEffectAbAttr,
   PostAttackContactApplyStatusEffectAbAttr,
   PostAttackApplyBattlerTagAbAttr,
+  ShootingDownAbAttr,
   PostDefendStealHeldItemAbAttr,
   PostSetStatusAbAttr,
   SynchronizeStatusAbAttr,
   PostVictoryAbAttr,
+  CriticalChargeAbAttr,
   PostVictoryFormChangeAbAttr,
   PostKnockOutAbAttr,
   PostKnockOutStatStageChangeAbAttr,
@@ -7531,6 +8161,7 @@ const AbilityAttrs = Object.freeze({
   PostSummonRemoveEffectAbAttr,
   PostSummonRemoveArenaTagAbAttr,
   PostSummonAddArenaTagAbAttr,
+  ScreenMakerAbAttr,
   PostSummonMessageAbAttr,
   PostSummonUnnamedMessageAbAttr,
   PostSummonAddBattlerTagAbAttr,
@@ -7595,6 +8226,7 @@ const AbilityAttrs = Object.freeze({
   PostWeatherLapseDamageAbAttr,
   PostTerrainChangeAbAttr,
   PostTurnAbAttr,
+  SomnambulismAbAttr,
   PostTurnStatusHealAbAttr,
   PostTurnResetStatusAbAttr,
   PostTurnRestoreBerryAbAttr,
@@ -7621,6 +8253,7 @@ const AbilityAttrs = Object.freeze({
   PreventBerryUseAbAttr,
   HealFromBerryUseAbAttr,
   RunSuccessAbAttr,
+  TrapDetectionAbAttr,
   CheckTrappedAbAttr,
   ArenaTrapAbAttr,
   MaxMultiHitAbAttr,
@@ -7645,6 +8278,8 @@ const AbilityAttrs = Object.freeze({
   AlwaysHitAbAttr,
   IgnoreProtectOnContactAbAttr,
   IgnoreProtectOnDrillAbAttr,
+  ImpregnableAbAttr,
+  SiegeAssaultAbAttr,
   InfiltratorAbAttr,
   ReflectStatusMoveAbAttr,
   NoTransformAbilityAbAttr,
@@ -7768,6 +8403,42 @@ export function blocksAbilityByDistortedWorld(pokemon: Pokemon): boolean {
   return holder !== undefined && !isLawAbilityAlly(pokemon, holder);
 }
 
+// Ability Guard may itself be checked while evaluating an opponent's ability.
+// Break only recursive queries; ordinary checks always use current field state.
+const coerciveChecks = new WeakSet<Pokemon>();
+
+/** Whether an active opposing Coercive holder suppresses this battler's non-berry items. */
+export function blocksHeldItemsByCoercive(pokemon: Pokemon | null | undefined): boolean {
+  if (
+    !pokemon
+    || !globalScene?.currentBattle
+    || !globalScene.field
+    || !pokemon.isOnField?.()
+    || pokemon.isFainted?.()
+    || coerciveChecks.has(pokemon)
+  ) {
+    return false;
+  }
+
+  coerciveChecks.add(pokemon);
+  try {
+    return globalScene
+      .getField(true)
+      .some(
+        foe =>
+          foe !== pokemon
+          && foe.isPlayer() !== pokemon.isPlayer()
+          && foe.isActive(true)
+          && !foe.isFainted()
+          && !foe.switchOutStatus
+          && foe.hasAbility(AbilityId.COERCIVE, false)
+          && foe.hasAbility(AbilityId.COERCIVE),
+      );
+  } finally {
+    coerciveChecks.delete(pokemon);
+  }
+}
+
 // biome-ignore format: prevent biome from removing the newlines (e.g. prevent `new Ability(...).attr(...)`)
 export function initAbilities() {
   allAbilities.push(
@@ -7819,6 +8490,7 @@ export function initAbilities() {
       .attr(PostFaintUnsuppressedWeatherFormChangeAbAttr)
       .bypassFaint(),
     new Ability(AbilityId.COMPOUND_EYES, 3)
+      .attr(TrapDetectionAbAttr)
       .attr(StatMultiplierAbAttr, Stat.ACC, 1.3),
     new Ability(AbilityId.INSOMNIA, 3)
       .attr(StatusEffectImmunityAbAttr, StatusEffect.SLEEP)
@@ -7829,8 +8501,8 @@ export function initAbilities() {
       .attr(PostDefendTypeChangeAbAttr)
       .condition(getSheerForceHitDisableAbCondition()),
     new Ability(AbilityId.IMMUNITY, 3)
-      .attr(StatusEffectImmunityAbAttr, StatusEffect.POISON, StatusEffect.TOXIC)
-      .attr(PostSummonHealStatusAbAttr, StatusEffect.POISON, StatusEffect.TOXIC)
+      .attr(StatusEffectImmunityAbAttr, StatusEffect.POISON, StatusEffect.TOXIC, StatusEffect.SLEEP, StatusEffect.BURN, StatusEffect.FREEZE, StatusEffect.FROSTBITE, StatusEffect.PARALYSIS)
+      .attr(PostSummonHealStatusAbAttr, StatusEffect.POISON, StatusEffect.TOXIC, StatusEffect.SLEEP, StatusEffect.BURN, StatusEffect.FREEZE, StatusEffect.FROSTBITE, StatusEffect.PARALYSIS)
       .ignorable(),
     new Ability(AbilityId.FLASH_FIRE, 3)
       .attr(TypeImmunityAddBattlerTagAbAttr, PokemonType.FIRE, BattlerTagType.FIRE_BOOST, 1)
@@ -7859,11 +8531,12 @@ export function initAbilities() {
       .uncopiable()
       .ignorable(),
     new Ability(AbilityId.LEVITATE, 3)
-      .attr(AttackTypeImmunityAbAttr, PokemonType.GROUND, (pokemon: Pokemon) => !pokemon.getTag(GroundedTag) && !globalScene.arena.getTag(ArenaTagType.GRAVITY))
+      .attr(LevitateImmunityAbAttr, PokemonType.GROUND, (pokemon: Pokemon) => !pokemon.getTag(GroundedTag) && !globalScene.arena.getTag(ArenaTagType.GRAVITY))
       .ignorable(),
     new Ability(AbilityId.EFFECT_SPORE, 3)
       .attr(EffectSporeAbAttr),
     new Ability(AbilityId.SYNCHRONIZE, 3)
+      .attr(TrapDetectionAbAttr)
       .attr(SyncEncounterNatureAbAttr)
       .attr(SynchronizeStatusAbAttr),
     new Ability(AbilityId.CLEAR_BODY, 3)
@@ -7876,6 +8549,7 @@ export function initAbilities() {
       .attr(TypeImmunityStatStageChangeAbAttr, PokemonType.ELECTRIC, Stat.SPATK, 1)
       .ignorable(),
     new Ability(AbilityId.SERENE_GRACE, 3)
+      .attr(ShinyChanceAbAttr)
       .attr(MoveEffectChanceMultiplierAbAttr, 2),
     new Ability(AbilityId.SWIFT_SWIM, 3)
       .attr(StatMultiplierAbAttr, Stat.SPD, 2)
@@ -7884,6 +8558,7 @@ export function initAbilities() {
       .attr(StatMultiplierAbAttr, Stat.SPD, 2)
       .condition(getWeatherCondition(WeatherType.SUNNY, WeatherType.HARSH_SUN)),
     new Ability(AbilityId.ILLUMINATE, 3)
+      .attr(TrapDetectionAbAttr)
       .attr(ProtectStatAbAttr, Stat.ACC)
       .attr(DoubleBattleChanceAbAttr)
       .attr(IgnoreOpponentStatStagesAbAttr, [ Stat.EVA ])
@@ -7904,12 +8579,13 @@ export function initAbilities() {
       .attr(StatusEffectImmunityAbAttr, StatusEffect.FREEZE)
       .attr(StatusEffectImmunityAbAttr, StatusEffect.FROSTBITE)
       .attr(ReceivedTypeDamageMultiplierAbAttr, PokemonType.WATER, 0.5)
-      .attr(MoveTypePowerBoostAbAttr, PokemonType.FIRE, 1.5)
+      .attr(ReceivedTypeDamageMultiplierAbAttr, PokemonType.ICE, 0.5)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.FIRE, 2)
       .ignorable(),
     new Ability(AbilityId.WATER_VEIL, 3)
       .attr(StatusEffectImmunityAbAttr, StatusEffect.BURN)
       .attr(ReceivedTypeDamageMultiplierAbAttr, PokemonType.FIRE, 0.75)
-      .attr(MoveTypePowerBoostAbAttr, PokemonType.WATER, 1.5)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.WATER, 1.3)
       .ignorable(),
     new Ability(AbilityId.MAGNET_PULL, 3)
       .attr(ArenaTrapAbAttr, (_user, target) => {
@@ -7940,6 +8616,7 @@ export function initAbilities() {
     new Ability(AbilityId.RUN_AWAY, 3)
       .attr(RunSuccessAbAttr),
     new Ability(AbilityId.KEEN_EYE, 3)
+      .attr(TrapDetectionAbAttr)
       .attr(ProtectStatAbAttr, Stat.ACC)
       .ignorable(),
     new Ability(AbilityId.HYPER_CUTTER, 3)
@@ -7953,7 +8630,9 @@ export function initAbilities() {
       .attr(PostSummonAddBattlerTagAbAttr, BattlerTagType.TRUANT, 1, false),
     new Ability(AbilityId.HUSTLE, 3)
       .attr(StatMultiplierAbAttr, Stat.ATK, 1.5)
-      .attr(StatMultiplierAbAttr, Stat.ACC, 1, (_user, _target, move) => move.category === MoveCategory.PHYSICAL),
+      .attr(StatMultiplierAbAttr, Stat.SPATK, 1.5)
+      .attr(StatMultiplierAbAttr, Stat.ACC, 0.8, (_user, _target, move) => move.category === MoveCategory.PHYSICAL)
+      .attr(StatMultiplierAbAttr, Stat.ACC, 0.8, (_user, _target, move) => move.category === MoveCategory.SPECIAL),
     new Ability(AbilityId.CUTE_CHARM, 3)
       .attr(ShinyChanceAbAttr)
       .attr(PostDefendContactApplyTagChanceAbAttr, 30, BattlerTagType.INFATUATED),
@@ -8003,12 +8682,13 @@ export function initAbilities() {
       .attr(StatusEffectImmunityAbAttr, StatusEffect.SLEEP)
       .attr(PostSummonHealStatusAbAttr, StatusEffect.SLEEP)
       .attr(BattlerTagImmunityAbAttr, BattlerTagType.DROWSY)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.NORMAL, 2)
       .ignorable(),
     new Ability(AbilityId.WHITE_SMOKE, 3)
       .attr(ProtectStatAbAttr)
       .ignorable(),
     new Ability(AbilityId.PURE_POWER, 3)
-      .attr(StatMultiplierAbAttr, Stat.SPATK, 2),
+      .attr(MovePowerBoostAbAttr, (user, _target, move) => move.category === MoveCategory.PHYSICAL, 2),
     new Ability(AbilityId.SHELL_ARMOR, 3)
       .attr(BlockCritAbAttr)
       .attr(PostStatStageChangeStatStageChangeAbAttr, (target, statsChanged, stages) => stages < 0, [ Stat.SPDEF ], 1)
@@ -8029,6 +8709,7 @@ export function initAbilities() {
       .attr(MovePowerBoostAbAttr, (user, target, _move) => user?.gender !== Gender.GENDERLESS && target?.gender !== Gender.GENDERLESS && user?.gender === target?.gender, 1.25, true)
       .attr(MovePowerBoostAbAttr, (user, target, _move) => user?.gender !== Gender.GENDERLESS && target?.gender !== Gender.GENDERLESS && user?.gender !== target?.gender, 0.75),
     new Ability(AbilityId.STEADFAST, 4)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.FIGHTING, 2)
       .attr(FlinchStatStageChangeAbAttr, [ Stat.SPD ], 2),
     new Ability(AbilityId.SNOW_CLOAK, 4)
       .attr(StatMultiplierAbAttr, Stat.EVA, 1.2)
@@ -8113,6 +8794,7 @@ export function initAbilities() {
       .attr(PostFaintContactDamageAbAttr, 4)
       .bypassFaint(),
     new Ability(AbilityId.ANTICIPATION, 4)
+      .attr(TrapDetectionAbAttr)
       .conditionalAttr(getAnticipationCondition(), PostSummonMessageAbAttr, (pokemon: Pokemon) => i18next.t("abilityTriggers:postSummonAnticipation", { pokemonNameWithAffix: getPokemonNameWithAffix(pokemon) })),
     new Ability(AbilityId.FOREWARN, 4)
       .attr(ForewarnAbAttr),
@@ -8120,6 +8802,7 @@ export function initAbilities() {
       .attr(IgnoreOpponentStatStagesAbAttr, [ Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.ACC, Stat.EVA ])
       .ignorable(),
     new Ability(AbilityId.TINTED_LENS, 4)
+      .attr(TrapDetectionAbAttr)
       .attr(DamageBoostAbAttr, 2, (user, target, move) => (target?.getMoveEffectiveness(user!, move) ?? 1) <= 0.5),
     new Ability(AbilityId.FILTER, 4)
       .attr(ReceivedMoveDamageMultiplierAbAttr, (target, user, move) => target.getMoveEffectiveness(user, move) >= 2, 0.75)
@@ -8138,7 +8821,7 @@ export function initAbilities() {
       .attr(PostWeatherLapseHealAbAttr, 1, WeatherType.HAIL, WeatherType.SNOW),
     new Ability(AbilityId.SOLID_ROCK, 4)
       .attr(ReceivedMoveDamageMultiplierAbAttr, (target, user, move) => target.getMoveEffectiveness(user, move) >= 2, 0.75)
-      .attr(MoveTypePowerBoostAbAttr, PokemonType.ROCK, 1.2)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.ROCK, 2)
       .ignorable(),
     new Ability(AbilityId.SNOW_WARNING, 4)
       .attr(BlockWeatherDamageAttr, WeatherType.HAIL)
@@ -8148,6 +8831,7 @@ export function initAbilities() {
       .attr(MoneyAbAttr)
       .unsuppressable(),
     new Ability(AbilityId.FRISK, 4)
+      .attr(TrapDetectionAbAttr)
       .attr(FriskAbAttr),
     new Ability(AbilityId.RECKLESS, 4)
       .attr(MovePowerBoostAbAttr, (_user, _target, move) => move.hasFlag(MoveFlags.RECKLESS_MOVE), 1.3),
@@ -8171,6 +8855,7 @@ export function initAbilities() {
       .attr(PostTurnHurtIfSleepingAbAttr),
     new Ability(AbilityId.PICKPOCKET, 5)
       .attr(PostDefendStealHeldItemAbAttr, (target, user, move) => move.doesFlagEffectApply({flag: MoveFlags.MAKES_CONTACT, user, target}))
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.DARK, 2)
       .condition(getSheerForceHitDisableAbCondition()),
     new Ability(AbilityId.SHEER_FORCE, 5)
       .attr(MovePowerBoostAbAttr, (_user, _target, move) => move.chance >= 1, 1.3)
@@ -8189,6 +8874,7 @@ export function initAbilities() {
       .condition((pokemon) => pokemon.getHpRatio() <= 0.5),
     new Ability(AbilityId.CURSED_BODY, 5)
       .attr(PostDefendMoveDisableAbAttr, 30)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.GHOST, 2)
       .bypassFaint(),
     new Ability(AbilityId.HEALER, 5)
       .attr(PassiveRegenAbAttr, 1)
@@ -8201,17 +8887,19 @@ export function initAbilities() {
       .attr(PostDefendStatStageChangeAbAttr, (_target, _user, move) => move.category === MoveCategory.PHYSICAL, Stat.SPD, 2),
     new Ability(AbilityId.HEAVY_METAL, 5)
       .attr(WeightMultiplierAbAttr, 2)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.STEEL, 2)
       .ignorable(),
     new Ability(AbilityId.LIGHT_METAL, 5)
       .attr(WeightMultiplierAbAttr, 0.5)
+      .attr(ChangeMovePriorityAbAttr, (pokemon, move) => pokemon.getMoveType(move) === PokemonType.STEEL, 1)
       .ignorable(),
     new Ability(AbilityId.MULTISCALE, 5)
       .attr(ReceivedMoveDamageMultiplierAbAttr, (target, _user, _move) => target.isFullHp(), 0.5)
       .ignorable(),
     new Ability(AbilityId.TOXIC_BOOST, 5)
-      .attr(MovePowerBoostAbAttr, (user, _target, move) => move.category === MoveCategory.PHYSICAL && (user?.status?.effect === StatusEffect.POISON || user?.status?.effect === StatusEffect.TOXIC), 1.5),
+      .attr(MovePowerBoostAbAttr, (user, _target, move) => move.category === MoveCategory.PHYSICAL && (user?.status?.effect === StatusEffect.POISON || user?.status?.effect === StatusEffect.TOXIC), 2),
     new Ability(AbilityId.FLARE_BOOST, 5)
-      .attr(MovePowerBoostAbAttr, (user, _target, move) => move.category === MoveCategory.SPECIAL && user?.status?.effect === StatusEffect.BURN, 1.5),
+      .attr(MovePowerBoostAbAttr, (user, _target, move) => move.category === MoveCategory.SPECIAL && user?.status?.effect === StatusEffect.BURN, 2),
     new Ability(AbilityId.HARVEST, 5)
       .attr(
         PostTurnRestoreBerryAbAttr,
@@ -8220,6 +8908,7 @@ export function initAbilities() {
       )
       .edgeCase(), // Cannot recover berries used up by fling or natural gift (unimplemented)
     new Ability(AbilityId.TELEPATHY, 5)
+      .attr(TrapDetectionAbAttr)
       .attr(MoveImmunityAbAttr, (pokemon, attacker, move) => pokemon.getAlly() === attacker && move.is("AttackMove"))
       .attr(MoveTypePowerBoostAbAttr, PokemonType.PSYCHIC, 1.3)
       .ignorable(),
@@ -8244,6 +8933,7 @@ export function initAbilities() {
       .condition(getWeatherCondition(WeatherType.SANDSTORM)),
     new Ability(AbilityId.WONDER_SKIN, 5)
       .attr(WonderSkinAbAttr)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.PSYCHIC, 2)
       .ignorable(),
     new Ability(AbilityId.ANALYTIC, 5)
       .attr(MovePowerBoostAbAttr, (user) =>
@@ -8267,6 +8957,7 @@ export function initAbilities() {
       .uncopiable()
       .edgeCase(), // Should copy rage fist hit count, etc (see Transform edge case for full list)
     new Ability(AbilityId.INFILTRATOR, 5)
+      .attr(TrapDetectionAbAttr)
       .attr(InfiltratorAbAttr),
     new Ability(AbilityId.MUMMY, 5)
       .attr(PostDefendAbilityGiveAbAttr, AbilityId.MUMMY)
@@ -8275,6 +8966,7 @@ export function initAbilities() {
     new Ability(AbilityId.MOXIE, 5)
       .attr(PostVictoryStatStageChangeAbAttr, Stat.ATK, 1),
     new Ability(AbilityId.JUSTIFIED, 5)
+      .attr(ChangeMovePriorityAbAttr, (pokemon, move) => pokemon.getMoveType(move) === PokemonType.FIGHTING, 1)
       .attr(PostDefendStatStageChangeAbAttr, (_target, user, move) => user.getMoveType(move) === PokemonType.DARK && move.category !== MoveCategory.STATUS, [ Stat.ATK, Stat.SPATK, Stat.SPD ], 1),
     new Ability(AbilityId.RATTLED, 5)
       .attr(PostDefendStatStageChangeAbAttr, (_target, user, move) => {
@@ -8331,6 +9023,7 @@ export function initAbilities() {
       .attr(ShinyChanceAbAttr)
       .ignorable(),
     new Ability(AbilityId.FLOWER_VEIL, 6)
+      .attr(ShinyChanceAbAttr)
       .attr(ConditionalUserFieldStatusEffectImmunityAbAttr, (target: Pokemon, source: Pokemon | null) => {
         return source ? target.getTypes().includes(PokemonType.GRASS) && target.id !== source.id : false;
       })
@@ -8464,7 +9157,9 @@ export function initAbilities() {
       .attr(PostSummonHealStatusAbAttr, StatusEffect.BURN)
       .ignorable(),
     new Ability(AbilityId.STEELWORKER, 7)
-      .attr(MoveTypePowerBoostAbAttr, PokemonType.STEEL),
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.STEEL)
+      .attr(DefenseTypeAffinityAbAttr, PokemonType.STEEL)
+      .ignorable(),
     new Ability(AbilityId.BERSERK, 7)
       .attr(PostDefendHpGatedStatStageChangeAbAttr, (_target, _user, move) => move.category !== MoveCategory.STATUS, 0.5, [ Stat.SPATK ], 3)
       .condition(getSheerForceHitDisableAbCondition()),
@@ -8496,7 +9191,9 @@ export function initAbilities() {
       // Add BattlerTagType.DISGUISE if the pokemon is in its disguised form
       .conditionalAttr(pokemon => pokemon.formIndex === 0, PostSummonAddBattlerTagAbAttr, BattlerTagType.DISGUISE, 0, false)
       .attr(FormBlockDamageAbAttr,
-        (target, user, move) => !!target.getTag(BattlerTagType.DISGUISE) && target.getMoveEffectiveness(user, move) > 0, 0, BattlerTagType.DISGUISE,
+        (target, user, move) => !!target.getTag(BattlerTagType.DISGUISE)
+          && !canStalwartBypass(user, target, move)
+          && target.getMoveEffectiveness(user, move) > 0, 0, BattlerTagType.DISGUISE,
         (pokemon, abilityName) => i18next.t("abilityTriggers:disguiseAvoidedDamage", { pokemonNameWithAffix: getPokemonNameWithAffix(pokemon), abilityName }),
         (pokemon) => toDmgValue(pokemon.getMaxHp() / 8))
       .attr(PostBattleInitFormChangeAbAttr, () => 0)
@@ -8552,6 +9249,7 @@ export function initAbilities() {
       .unreplaceable()
       .unsuppressable(),
     new Ability(AbilityId.QUEENLY_MAJESTY, 7)
+      .attr(ShinyChanceAbAttr)
       .attr(FieldPriorityMoveImmunityAbAttr)
       .attr(PostAttackApplyBattlerTagAbAttr, false, (user, target, move) => !move.hasAttr(FlinchAttr) && !move.hitsSubstitute(user, target) ? 10 : 0, BattlerTagType.FLINCHED)
       .ignorable(),
@@ -8574,6 +9272,7 @@ export function initAbilities() {
       .ignorable(),
     new Ability(AbilityId.DAZZLING, 7)
       .attr(FieldPriorityMoveImmunityAbAttr)
+      .attr(ChangeMovePriorityAbAttr, (pokemon, move) => pokemon.getMoveType(move) === PokemonType.PSYCHIC, 1)
       .ignorable(),
     new Ability(AbilityId.SOUL_HEART, 7)
       .attr(PostKnockOutStatStageChangeAbAttr, Stat.SPATK, 1),
@@ -8662,7 +9361,7 @@ export function initAbilities() {
       .unreplaceable()
       .bypassFaint(),
     new Ability(AbilityId.STALWART, 8)
-      .attr(BlockRedirectAbAttr),
+      .attr(BlockRedirectAbAttr), // Substitute and Disguise bypass: canStalwartBypass.
     new Ability(AbilityId.STEAM_ENGINE, 8)
       .attr(PostDefendStatStageChangeAbAttr, (_target, user, move) => {
         const moveType = user.getMoveType(move);
@@ -8675,6 +9374,7 @@ export function initAbilities() {
       .ignorable(),
     new Ability(AbilityId.SAND_SPIT, 8)
       .attr(PostDefendWeatherChangeAbAttr, WeatherType.SANDSTORM, (_target, _user, move) => move.category !== MoveCategory.STATUS)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.GROUND, 2)
       .bypassFaint(),
     new Ability(AbilityId.ICE_SCALES, 8)
       .attr(ReceivedMoveDamageMultiplierAbAttr, (_target, _user, move) => move.category === MoveCategory.SPECIAL, 0.5)
@@ -8729,6 +9429,7 @@ export function initAbilities() {
     new Ability(AbilityId.PASTEL_VEIL, 8)
       .attr(PostSummonUserFieldRemoveStatusEffectAbAttr, StatusEffect.POISON, StatusEffect.TOXIC)
       .attr(UserFieldStatusEffectImmunityAbAttr, StatusEffect.POISON, StatusEffect.TOXIC)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.FAIRY, 2)
       .attr(ShinyChanceAbAttr)
       .ignorable(),
     new Ability(AbilityId.HUNGER_SWITCH, 8)
@@ -8744,11 +9445,16 @@ export function initAbilities() {
     new Ability(AbilityId.UNSEEN_FIST, 8)
       .attr(IgnoreProtectOnContactAbAttr),
     new Ability(AbilityId.CURIOUS_MEDICINE, 8)
+      .attr(ShinyChanceAbAttr)
       .attr(PostSummonClearAllyStatStagesAbAttr),
     new Ability(AbilityId.TRANSISTOR, 8)
-      .attr(MoveTypePowerBoostAbAttr, PokemonType.ELECTRIC),
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.ELECTRIC)
+      .attr(DefenseTypeAffinityAbAttr, PokemonType.ELECTRIC)
+      .ignorable(),
     new Ability(AbilityId.DRAGONS_MAW, 8)
-      .attr(MoveTypePowerBoostAbAttr, PokemonType.DRAGON),
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.DRAGON)
+      .attr(DefenseTypeAffinityAbAttr, PokemonType.DRAGON)
+      .ignorable(),
     new Ability(AbilityId.CHILLING_NEIGH, 8)
       .attr(PostVictoryStatStageChangeAbAttr, Stat.ATK, 1),
     new Ability(AbilityId.GRIM_NEIGH, 8)
@@ -8774,6 +9480,7 @@ export function initAbilities() {
       .bypassFaint(),
     new Ability(AbilityId.SEED_SOWER, 9)
       .attr(PostDefendTerrainChangeAbAttr, TerrainType.GRASSY)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.GRASS, 2)
       .bypassFaint(),
     new Ability(AbilityId.THERMAL_EXCHANGE, 9)
       .attr(PostDefendStatStageChangeAbAttr, (_target, user, move) => user.getMoveType(move) === PokemonType.FIRE && move.category !== MoveCategory.STATUS, Stat.ATK, 1)
@@ -8796,11 +9503,14 @@ export function initAbilities() {
       .attr(PostSummonStatStageChangeOnArenaAbAttr, ArenaTagType.TAILWIND)
       .ignorable(),
     new Ability(AbilityId.GUARD_DOG, 9)
+      .attr(TrapDetectionAbAttr)
       .attr(PostIntimidateStatStageChangeAbAttr, [ Stat.ATK ], 1, true)
       .attr(ForceSwitchOutImmunityAbAttr)
       .ignorable(),
     new Ability(AbilityId.ROCKY_PAYLOAD, 9)
-      .attr(MoveTypePowerBoostAbAttr, PokemonType.ROCK),
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.ROCK)
+      .attr(DefenseTypeAffinityAbAttr, PokemonType.ROCK)
+      .ignorable(),
     new Ability(AbilityId.WIND_POWER, 9)
       .attr(PostDefendApplyBattlerTagAbAttr, (_target, _user, move) => move.hasFlag(MoveFlags.WIND_MOVE), BattlerTagType.CHARGED),
     new Ability(AbilityId.ZERO_TO_HERO, 9)
@@ -8823,13 +9533,13 @@ export function initAbilities() {
     new Ability(AbilityId.PROTOSYNTHESIS, 9, -2)
       .conditionalAttr(getWeatherCondition(WeatherType.SUNNY, WeatherType.HARSH_SUN), PostSummonAddBattlerTagAbAttr, BattlerTagType.PROTOSYNTHESIS, 0, true)
       .attr(PostWeatherChangeAddBattlerTagAttr, BattlerTagType.PROTOSYNTHESIS, 0, WeatherType.SUNNY, WeatherType.HARSH_SUN)
-      .attr(BoostEnergyTagAttr, BattlerTagType.PROTOSYNTHESIS, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
+      .attr(BoostEnergyTagAttr, BattlerTagType.PROTOSYNTHESIS, (params) => params.pokemon.getActiveHeldItems().some(item => item instanceof BoostEnergyModifier))
       .uncopiable()
       .attr(NoTransformAbilityAbAttr),
     new Ability(AbilityId.QUARK_DRIVE, 9, -2)
       .conditionalAttr(getTerrainCondition(TerrainType.ELECTRIC), PostSummonAddBattlerTagAbAttr, BattlerTagType.QUARK_DRIVE, 0, true)
       .attr(PostTerrainChangeAddBattlerTagAttr, BattlerTagType.QUARK_DRIVE, 0, TerrainType.ELECTRIC)
-      .attr(BoostEnergyTagAttr, BattlerTagType.QUARK_DRIVE, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
+      .attr(BoostEnergyTagAttr, BattlerTagType.QUARK_DRIVE, (params) => params.pokemon.getActiveHeldItems().some(item => item instanceof BoostEnergyModifier))
       .uncopiable()
       .attr(NoTransformAbilityAbAttr),
     new Ability(AbilityId.GOOD_AS_GOLD, 9)
@@ -8889,6 +9599,7 @@ export function initAbilities() {
       .attr(PreventBypassSpeedChanceAbAttr, (_pokemon, move) => move.category === MoveCategory.STATUS)
       .attr(MoveAbilityBypassAbAttr, (_pokemon, move: Move) => move.category === MoveCategory.STATUS),
     new Ability(AbilityId.MINDS_EYE, 9)
+      .attr(TrapDetectionAbAttr)
       .attr(IgnoreTypeImmunityAbAttr, PokemonType.GHOST, [ PokemonType.NORMAL, PokemonType.FIGHTING ])
       .attr(ProtectStatAbAttr, Stat.ACC)
       .attr(IgnoreOpponentStatStagesAbAttr, [ Stat.EVA ])
@@ -9004,37 +9715,37 @@ export function initAbilities() {
  new Ability(AbilityId.PLUVIAFLUX, 224)
       .conditionalAttr(getWeatherCondition(WeatherType.RAIN, WeatherType.HEAVY_RAIN), PostSummonAddBattlerTagAbAttr, BattlerTagType.PLUVIAFLUX, 0, true)
       .attr(PostWeatherChangeAddBattlerTagAttr, BattlerTagType.PLUVIAFLUX, 0, WeatherType.RAIN, WeatherType.HEAVY_RAIN)
-      .attr(BoostEnergyTagAttr, BattlerTagType.PLUVIAFLUX, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
+      .attr(BoostEnergyTagAttr, BattlerTagType.PLUVIAFLUX, (params) => params.pokemon.getActiveHeldItems().some(item => item instanceof BoostEnergyModifier))
       .uncopiable()
       .attr(NoTransformAbilityAbAttr),
  new Ability(AbilityId.NEURO_CHARGE, 224)
       .conditionalAttr(getTerrainCondition(TerrainType.PSYCHIC), PostSummonAddBattlerTagAbAttr, BattlerTagType.NEURO_CHARGE, 0, true)
       .attr(PostTerrainChangeAddBattlerTagAttr, BattlerTagType.NEURO_CHARGE, 0, TerrainType.PSYCHIC)
-      .attr(BoostEnergyTagAttr, BattlerTagType.NEURO_CHARGE, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
+      .attr(BoostEnergyTagAttr, BattlerTagType.NEURO_CHARGE, (params) => params.pokemon.getActiveHeldItems().some(item => item instanceof BoostEnergyModifier))
       .uncopiable()
       .attr(NoTransformAbilityAbAttr),
   new Ability(AbilityId.CRYOSYNTHESIS, 224)
       .conditionalAttr(getWeatherCondition(WeatherType.SNOW, WeatherType.HAIL), PostSummonAddBattlerTagAbAttr, BattlerTagType.CRYOSYNTHESIS, 0, true)
       .attr(PostWeatherChangeAddBattlerTagAttr, BattlerTagType.CRYOSYNTHESIS, 0, WeatherType.SNOW, WeatherType.HAIL)
-      .attr(BoostEnergyTagAttr, BattlerTagType.CRYOSYNTHESIS, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
+      .attr(BoostEnergyTagAttr, BattlerTagType.CRYOSYNTHESIS, (params) => params.pokemon.getActiveHeldItems().some(item => item instanceof BoostEnergyModifier))
       .uncopiable()
       .attr(NoTransformAbilityAbAttr),
  new Ability(AbilityId.PHYTONCIDE, 224)
       .conditionalAttr(getTerrainCondition(TerrainType.GRASS), PostSummonAddBattlerTagAbAttr, BattlerTagType.PHYTONCIDE, 0, true)
       .attr(PostTerrainChangeAddBattlerTagAttr, BattlerTagType.PHYTONCIDE, 0, TerrainType.GRASS)
-      .attr(BoostEnergyTagAttr, BattlerTagType.PHYTONCIDE, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
+      .attr(BoostEnergyTagAttr, BattlerTagType.PHYTONCIDE, (params) => params.pokemon.getActiveHeldItems().some(item => item instanceof BoostEnergyModifier))
       .uncopiable()
       .attr(NoTransformAbilityAbAttr),
   new Ability(AbilityId.PSAMMOSYNTHESIS, 224)
       .conditionalAttr(getWeatherCondition(WeatherType.SANDSTORM), PostSummonAddBattlerTagAbAttr, BattlerTagType.PSAMMOSYNTHESIS, 0, true)
       .attr(PostWeatherChangeAddBattlerTagAttr, BattlerTagType.PSAMMOSYNTHESIS, 0, WeatherType.SANDSTORM)
-      .attr(BoostEnergyTagAttr, BattlerTagType.PSAMMOSYNTHESIS, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
+      .attr(BoostEnergyTagAttr, BattlerTagType.PSAMMOSYNTHESIS, (params) => params.pokemon.getActiveHeldItems().some(item => item instanceof BoostEnergyModifier))
       .uncopiable()
       .attr(NoTransformAbilityAbAttr),
  new Ability(AbilityId.UNSEEN_FORCE, 224)
       .conditionalAttr(getTerrainCondition(TerrainType.MIST), PostSummonAddBattlerTagAbAttr, BattlerTagType.UNSEEN_FORCE, 0, true)
       .attr(PostTerrainChangeAddBattlerTagAttr, BattlerTagType.UNSEEN_FORCE, 0, TerrainType.MIST)
-      .attr(BoostEnergyTagAttr, BattlerTagType.UNSEEN_FORCE, (params) => params.pokemon.getHeldItems().some(item => item instanceof BoostEnergyModifier))
+      .attr(BoostEnergyTagAttr, BattlerTagType.UNSEEN_FORCE, (params) => params.pokemon.getActiveHeldItems().some(item => item instanceof BoostEnergyModifier))
       .uncopiable()
       .attr(NoTransformAbilityAbAttr), 
   new Ability(AbilityId.NULLIFY, 224)
@@ -9081,7 +9792,9 @@ export function initAbilities() {
  new Ability(AbilityId.MEGA_SOL, 10)
   .attr(MegaSolAbAttr),
  new Ability(AbilityId.FIRE_MANE, 10)
-  .attr(MoveTypePowerBoostAbAttr, PokemonType.FIRE),
+  .attr(MoveTypePowerBoostAbAttr, PokemonType.FIRE)
+  .attr(DefenseTypeAffinityAbAttr, PokemonType.FIRE)
+  .ignorable(),
  new Ability(AbilityId.PIERCING_DRILL, 10)
   .attr(IgnoreProtectOnDrillAbAttr)
   .attr(MovePowerBoostAbAttr, (_user, _target, move) => move.hasFlag(MoveFlags2.DRILL_MOVE), 1.3),   
@@ -9114,7 +9827,7 @@ export function initAbilities() {
   .attr(MovePowerBoostAbAttr, (_user, _target, move) => move.hasFlag(MoveFlags.CLAW_MOVE), 1.5),
  new Ability(AbilityId.MEGA_PINCH, 224)
   .attr(MovePowerBoostAbAttr, (_user, _target, move) => move.hasFlag(MoveFlags2.PINCH_MOVE), 1.5),
- new Ability(AbilityId.THOUGH_BEAK, 224)
+ new Ability(AbilityId.TOUGH_BEAK, 224)
   .attr(MovePowerBoostAbAttr, (_user, _target, move) => move.hasFlag(MoveFlags2.BEAK_MOVE), 1.5),
  new Ability(AbilityId.DASH_MASTER, 224)
   .attr(MovePowerBoostAbAttr, (_user, _target, move) => move.hasFlag(MoveFlags2.DASH_MOVE), 1.5),
@@ -9150,11 +9863,242 @@ export function initAbilities() {
   .uncopiable()
   .unreplaceable(),
  new Ability(AbilityId.AURA_GUARD, 9) //
-      .attr(
-        ReceivedMoveDamageMultiplierAbAttr,
-        (target, user, move) => move.doesFlagEffectApply({ flag: MoveFlags.MAKES_CONTACT, user, target }),
-        0.5,
-      )
-      .ignorable()
+      .attr(ReceivedMoveDamageMultiplierAbAttr, (target, user, move) => move.doesFlagEffectApply({ flag: MoveFlags.MAKES_CONTACT, user, target }), 0.5)
+      .attr(MovePowerBoostAbAttr, (_user, _target, move) => move.hasFlag(MoveFlags.PULSE_MOVE), 1.3)
+      .ignorable(),
+ new Ability(AbilityId.MEGA_CANNON, 224)
+      .attr(MovePowerBoostAbAttr, (_user, _target, move) => move.hasFlag(MoveFlags.BALLBOMB_MOVE), 1.5),
+ new Ability(AbilityId.WIND_MASTER, 224)
+      .attr(MovePowerBoostAbAttr, (_user, _target, move) => move.hasFlag(MoveFlags.WIND_MOVE), 1.5),
+ new Ability(AbilityId.SPICY_SPRAY, 9)
+      .attr(SpicySprayAbAttr)
+      .bypassFaint(),
+ new Ability(AbilityId.TRICK_SURGE, 224)
+      .conditionalAttr(
+        (pokemon: Pokemon) =>
+          !blocksFieldCreationByAbsoluteZone(pokemon)
+          && !globalScene.arena.getTag(ArenaTagType.TRICK_ROOM),
+        PostSummonAddArenaTagAbAttr, true, ArenaTagType.TRICK_ROOM, 5,
+      ),
+ new Ability(AbilityId.WONDER_SURGE, 224)
+      .conditionalAttr(
+        (pokemon: Pokemon) =>
+          !blocksFieldCreationByAbsoluteZone(pokemon)
+          && !globalScene.arena.getTag(ArenaTagType.WONDER_ROOM),
+        PostSummonAddArenaTagAbAttr, true, ArenaTagType.WONDER_ROOM, 5,
+      ),
+ new Ability(AbilityId.MAGIC_SURGE, 224)
+      .conditionalAttr(
+        (pokemon: Pokemon) =>
+          !blocksFieldCreationByAbsoluteZone(pokemon)
+          && !globalScene.arena.getTag(ArenaTagType.MAGIC_ROOM),
+        PostSummonAddArenaTagAbAttr, true, ArenaTagType.MAGIC_ROOM, 5,
+      ),
+ new Ability(AbilityId.POWER_GRAVITY, 224)
+      .conditionalAttr(
+        (pokemon: Pokemon) =>
+          !blocksFieldCreationByAbsoluteZone(pokemon)
+          && !globalScene.arena.getTag(ArenaTagType.GRAVITY),
+        PostSummonAddArenaTagAbAttr, true, ArenaTagType.GRAVITY, 5,
+      ),
+    new Ability(AbilityId.DUAL_RINK, 224),
+    new Ability(AbilityId.THUNDER_ARMOR, 224)
+      .attr(StatusEffectImmunityAbAttr, StatusEffect.SLEEP)
+      .attr(PostSummonHealStatusAbAttr, StatusEffect.SLEEP)
+      .attr(BattlerTagImmunityAbAttr, BattlerTagType.DROWSY)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.ELECTRIC, 2)
+      .attr(PostDefendContactApplyStatusEffectAbAttr, 30, StatusEffect.PARALYSIS)
+      .ignorable(),
+    // Charge-phase bypass is handled directly in MovePhase.
+    new Ability(AbilityId.NERVOUS_MIND, 224),
+    new Ability(AbilityId.WEAKNESS_BREAK, 224)
+      .attr(WeaknessBreakAbAttr),
+    new Ability(AbilityId.FREEZE_ARMOR, 224)
+      .attr(StatusEffectImmunityAbAttr, StatusEffect.POISON, StatusEffect.TOXIC)
+      .attr(PostSummonHealStatusAbAttr, StatusEffect.POISON, StatusEffect.TOXIC)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.ICE, 2)
+      .attr(PostDefendContactApplyStatusEffectAbAttr, 30, StatusEffect.FROSTBITE)
+      .ignorable(),
+    new Ability(AbilityId.BATTLE_FORCE, 224)
+      .attr(BattleForceAbAttr),
+    new Ability(AbilityId.SHOOTING_DOWN, 224)
+      .attr(MovePowerBoostAbAttr, canShootingDown, 0.5)
+      .attr(ShootingDownAbAttr),
+    new Ability(AbilityId.SOMNAMBULISM, 224)
+      .attr(SomnambulismAbAttr),
+    new Ability(AbilityId.PARASITIC, 224)
+      .ignorable(), // Opposing held-item effects resolved by Pokemon.getParasiticHeldItems.
+    new Ability(AbilityId.BATTLE_BUNKER, 224)
+      .attr(BattleBunkerAbAttr),
+    new Ability(AbilityId.EMERGENCY_HEAL, 224)
+      .attr(EmergencyHealAbAttr),
+    new Ability(AbilityId.BURN_HEAL, 224)
+      .attr(PostTurnStatusHealAbAttr, StatusEffect.BURN)
+      .attr(BlockStatusDamageAbAttr, StatusEffect.BURN),
+    new Ability(AbilityId.FROSTBITE_HEAL, 224)
+      .attr(PostTurnStatusHealAbAttr, StatusEffect.FREEZE, StatusEffect.FROSTBITE)
+      .attr(BlockStatusDamageAbAttr, StatusEffect.FREEZE, StatusEffect.FROSTBITE),
+    new Ability(AbilityId.SLEEP_HEAL, 224)
+      .attr(PostTurnStatusHealAbAttr, StatusEffect.SLEEP)
+      .attr(BlockStatusDamageAbAttr, StatusEffect.SLEEP),
+    new Ability(AbilityId.CRITICAL_CHARGE, 224)
+      .attr(CriticalChargeAbAttr),
+    new Ability(AbilityId.COERCIVE, 224), // Field-wide enemy held-item suppression; berries are exempt.
+    new Ability(AbilityId.SCREEN_MAKER, 224)
+      .attr(ScreenMakerAbAttr),
+    new Ability(AbilityId.ECHO_SOUND, 224)
+      .attr(PostDancingMoveAbAttr, MoveFlags.SOUND_BASED),
+    new Ability(AbilityId.LUCID_DREAM, 224)
+      .attr(MovePowerBoostAbAttr, (user, _target, move) =>
+        (user.status?.effect === StatusEffect.SLEEP || user.hasAbility(AbilityId.COMATOSE))
+        && move.category !== MoveCategory.STATUS, 2)
+      .attr(SomnambulismAbAttr),
+    new Ability(AbilityId.INHALE, 224)
+      .attr(InhaleAbAttr),
+    new Ability(AbilityId.BATTLE_ADDICT, 224)
+      .attr(MovePowerBoostAbAttr, (_user, _target, move) => move.category !== MoveCategory.STATUS, 1.5),
+    new Ability(AbilityId.IMPREGNABLE, 224)
+     .attr(ImpregnableAbAttr)
+     .ignorable(),
+    new Ability(AbilityId.POTENTIAL_ENERGY, 224)
+      .attr(LowHpMoveTypePowerBoostAbAttr, PokemonType.NORMAL),
+    new Ability(AbilityId.BLITZ, 224)
+      .attr(LowHpMoveTypePowerBoostAbAttr, PokemonType.ELECTRIC),
+    new Ability(AbilityId.FROST, 224)
+      .attr(LowHpMoveTypePowerBoostAbAttr, PokemonType.ICE),
+    new Ability(AbilityId.FIGHTERS_WILL, 224)
+      .attr(LowHpMoveTypePowerBoostAbAttr, PokemonType.FIGHTING),
+    new Ability(AbilityId.TOXIC_SPITE, 224)
+      .attr(LowHpMoveTypePowerBoostAbAttr, PokemonType.POISON),
+    new Ability(AbilityId.POWER_QUAKE, 224)
+      .attr(LowHpMoveTypePowerBoostAbAttr, PokemonType.GROUND),
+    new Ability(AbilityId.GALE, 224)
+      .attr(LowHpMoveTypePowerBoostAbAttr, PokemonType.FLYING),
+    new Ability(AbilityId.FACULTY, 224)
+      .attr(LowHpMoveTypePowerBoostAbAttr, PokemonType.PSYCHIC),
+    new Ability(AbilityId.LANDSLIP, 224)
+      .attr(LowHpMoveTypePowerBoostAbAttr, PokemonType.ROCK),
+    new Ability(AbilityId.VINDICTIVE, 224)
+      .attr(LowHpMoveTypePowerBoostAbAttr, PokemonType.GHOST),
+    new Ability(AbilityId.DRAGONS_WILL, 224)
+      .attr(LowHpMoveTypePowerBoostAbAttr, PokemonType.DRAGON),
+    new Ability(AbilityId.MALECE_WILL, 224)
+      .attr(LowHpMoveTypePowerBoostAbAttr, PokemonType.DARK),
+    new Ability(AbilityId.STEEL_WILL, 224)
+      .attr(LowHpMoveTypePowerBoostAbAttr, PokemonType.STEEL),
+    new Ability(AbilityId.FAIRYS_WILL, 224)
+      .attr(LowHpMoveTypePowerBoostAbAttr, PokemonType.FAIRY),
+    new Ability(AbilityId.SIEGE_ASSAULT, 224)
+      .attr(SiegeAssaultAbAttr)
+      .attr(MovePowerBoostAbAttr, (_user, _target, move) => move.category !== MoveCategory.STATUS, 0.5),
+    new Ability(AbilityId.PREMIUM_GRADE, 9)
+      .attr(PostSummonStatStageChangeAbAttr, [ Stat.SPATK ], 1, true),
+    new Ability(AbilityId.POWER_STAMINA, 224)
+      .attr(BattlerTagImmunityAbAttr, BattlerTagType.RECHARGING)
+      .attr(PostSummonRemoveBattlerTagAbAttr, BattlerTagType.RECHARGING),
+    new Ability(AbilityId.FINISHING_BLOW, 224)
+      .attr(MovePowerBoostAbAttr, (_user, _target, move) => move.hasAttr("RechargeAttr"), 1.5),
+    new Ability(AbilityId.RAMPAGE, 224)
+      .attr(MovePowerBoostAbAttr, (_user, _target, move) => move.hasAttr("FrenzyAttr"), 1.5),
+    new Ability(AbilityId.TRAP_PUNISHER, 224)
+      .attr(TrapPunisherAbAttr),
+    new Ability(AbilityId.PROSAISM, 224)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.NORMAL)
+      .attr(DefenseTypeAffinityAbAttr, PokemonType.NORMAL)
+      .ignorable(),
+    new Ability(AbilityId.OVERFLOW, 224)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.WATER)
+      .attr(DefenseTypeAffinityAbAttr, PokemonType.WATER)
+      .ignorable(),
+    new Ability(AbilityId.EARTH_PAYLOAD, 224)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.GROUND)
+      .attr(DefenseTypeAffinityAbAttr, PokemonType.GROUND)
+      .ignorable(),
+    new Ability(AbilityId.SNOW_PAYLOAD, 224)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.ICE)
+      .attr(DefenseTypeAffinityAbAttr, PokemonType.ICE)
+      .ignorable(),
+    new Ability(AbilityId.LOG_PAYLOAD, 224)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.GRASS)
+      .attr(DefenseTypeAffinityAbAttr, PokemonType.GRASS)
+      .ignorable(),
+    new Ability(AbilityId.SUPERNATURAL_POWER, 224)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.PSYCHIC)
+      .attr(DefenseTypeAffinityAbAttr, PokemonType.PSYCHIC)
+      .ignorable(),
+    new Ability(AbilityId.CURSED_FORCE, 224)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.GHOST)
+      .attr(DefenseTypeAffinityAbAttr, PokemonType.GHOST)
+      .ignorable(),
+    new Ability(AbilityId.MALICE_MIND, 224)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.DARK)
+      .attr(DefenseTypeAffinityAbAttr, PokemonType.DARK)
+      .ignorable(),
+    new Ability(AbilityId.MARTIAL_ARTS, 224)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.FIGHTING)
+      .attr(DefenseTypeAffinityAbAttr, PokemonType.FIGHTING)
+      .ignorable(),
+    new Ability(AbilityId.BEETLE_WRATH, 224)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.BUG)
+      .attr(DefenseTypeAffinityAbAttr, PokemonType.BUG)
+      .ignorable(),
+    new Ability(AbilityId.MIRACLE_SOUL, 224)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.FAIRY)
+      .attr(DefenseTypeAffinityAbAttr, PokemonType.FAIRY)
+      .ignorable(),
+    new Ability(AbilityId.POLLUTANT, 224)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.POISON)
+      .attr(DefenseTypeAffinityAbAttr, PokemonType.POISON)
+      .ignorable(),
+    new Ability(AbilityId.WING_OF_SKY, 224)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.FLYING)
+      .attr(DefenseTypeAffinityAbAttr, PokemonType.FLYING)
+      .ignorable(),
+    new Ability(AbilityId.RETALIATION, 224)
+      .attr(RetaliationAbAttr)
+      .bypassFaint()
+      .ignorable(),
+    new Ability(AbilityId.DODGE_COUNTER, 224)
+      .attr(DodgeCounterAbAttr)
+      .ignorable(),
+    new Ability(AbilityId.DRAGON_ARMOR, 224)
+      .attr(ReceivedMoveDamageMultiplierAbAttr, (target, user, move) => target.getMoveEffectiveness(user, move) >= 2, 0.5)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.DRAGON, 2)
+      .ignorable(),
+    new Ability(AbilityId.WIND_GUARD, 224)
+      .attr(ReceivedMoveDamageMultiplierAbAttr, (target, user, move) => move.doesFlagEffectApply({ flag: MoveFlags.WIND_MOVE, user, target }), 0.5)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.FLYING, 2)
+      .ignorable(),
+    new Ability(AbilityId.BEETLE_HUNTER, 224)
+      .attr(MoveTypePowerBoostAbAttr, PokemonType.BUG, 2)
+      .attr(ChangeMovePriorityAbAttr, (pokemon, move) => pokemon.getMoveType(move) === PokemonType.BUG, 1),
+    new Ability(AbilityId.SONIC_FIRE, 224)
+      .attr(ChangeMovePriorityAbAttr, (pokemon, move) => pokemon.getMoveType(move) === PokemonType.FIRE, 1),
+    new Ability(AbilityId.FLASH_THUNDER, 224)
+      .attr(ChangeMovePriorityAbAttr, (pokemon, move) => pokemon.getMoveType(move) === PokemonType.ELECTRIC, 1),
+    new Ability(AbilityId.FROST_ENGINE, 224)
+      .attr(ChangeMovePriorityAbAttr, (pokemon, move) => pokemon.getMoveType(move) === PokemonType.ICE, 1),
+    new Ability(AbilityId.SHADOW_PACE, 224)
+      .attr(ChangeMovePriorityAbAttr, (pokemon, move) => pokemon.getMoveType(move) === PokemonType.GHOST, 1),
+    new Ability(AbilityId.MALICE_LEAD, 224)
+      .attr(ChangeMovePriorityAbAttr, (pokemon, move) => pokemon.getMoveType(move) === PokemonType.DARK, 1),
+    new Ability(AbilityId.CHEMICAL_BOOST, 224)
+      .attr(ChangeMovePriorityAbAttr, (pokemon, move) => pokemon.getMoveType(move) === PokemonType.POISON, 1),
+    new Ability(AbilityId.GALE_LEAVES, 224)
+      .attr(ChangeMovePriorityAbAttr, (pokemon, move) => pokemon.getMoveType(move) === PokemonType.GRASS, 1),
+    new Ability(AbilityId.GALE_DRILL, 224)
+      .attr(ChangeMovePriorityAbAttr, (pokemon, move) => pokemon.getMoveType(move) === PokemonType.GROUND, 1),
+    new Ability(AbilityId.SHOOTING_STAR, 224)
+      .attr(ChangeMovePriorityAbAttr, (pokemon, move) => pokemon.getMoveType(move) === PokemonType.FAIRY, 1),
+    new Ability(AbilityId.OVER_SPEED, 224)
+      .attr(ChangeMovePriorityAbAttr, (pokemon, move) => pokemon.getMoveType(move) === PokemonType.NORMAL, 1),
+    new Ability(AbilityId.ROLLING_ROCK, 224)
+      .attr(ChangeMovePriorityAbAttr, (pokemon, move) => pokemon.getMoveType(move) === PokemonType.ROCK, 1),
+    new Ability(AbilityId.RISING_DRAGON, 224)
+      .attr(ChangeMovePriorityAbAttr, (pokemon, move) => pokemon.getMoveType(move) === PokemonType.DRAGON, 1),
+    new Ability(AbilityId.SCHOLAR, 224)
+      .attr(StatMultiplierAbAttr, Stat.SPATK, 2),
+    new Ability(AbilityId.CLEAR_MIND, 224)
+      .attr(MovePowerBoostAbAttr, (_user, _target, move) => move.category === MoveCategory.SPECIAL, 2),
   );
 }

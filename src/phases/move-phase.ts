@@ -1,22 +1,26 @@
-import { bypassChargeOrRechargeByAbsoluteTime, getActiveLawAbilityHolder } from "#abilities/ability";
+import {
+  blocksInstantChargeByAbsoluteTime,
+  bypassChargeOrRechargeByAbsoluteTime,
+  getActiveLawAbilityHolder,
+} from "#abilities/ability";
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { MOVE_COLOR } from "#app/constants/colors";
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
-import {
-  BerryModifier,
-  DanceMoveModifier,
-  LegendPlateModifier,
-  PreventBerryUseItemModifier,
-} from "#app/modifier/modifier";
+import { BerryModifier, DanceMoveModifier, LegendPlateModifier } from "#app/modifier/modifier";
 import Overrides from "#app/overrides";
 import { PokemonPhase } from "#app/phases/pokemon-phase";
 import { BideTag, CenterOfAttentionTag, FlinchedTag } from "#data/battler-tags";
+import {
+  finishPriorityBerryAction,
+  getBerryName,
+  TYPE_PRIORITY_TYPE_MAP,
+  takeReservedPriorityBerry,
+} from "#data/berry";
 import { allMoves } from "#data/data-lists";
-import { getBerryName, TYPE_PRIORITY_BERRIES, TYPE_PRIORITY_TYPE_MAP } from "#data/berry";
+import { getExtremeCardFactor } from "#data/extreme/extreme-debuffs";
 import { SpeciesFormChangePreMoveTrigger } from "#data/form-change-triggers";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
-import { getExtremeCardFactor } from "#data/extreme/extreme-debuffs";
 import { getStatusEffectActivationText } from "#data/status-effect";
 import { getTerrainBlockMessage } from "#data/terrain";
 import { AbilityId } from "#enums/ability-id";
@@ -42,7 +46,7 @@ import { TrainerCardId } from "#enums/trainer-card-id";
 import { BerryUsedEvent, MoveUsedEvent } from "#events/battle-scene";
 import type { Pokemon } from "#field/pokemon";
 import { applyMoveAttrs } from "#moves/apply-attrs";
-import { frenzyMissFunc } from "#moves/move-utils";
+import { frenzyMissFunc, getMoveTargets, isDualRinkConverted } from "#moves/move-utils";
 import { NATURAL_GIFT_BERRY_TO_MOVE } from "#moves/natural-gift-utils";
 import type { PokemonMove } from "#moves/pokemon-move";
 import { trainerCardManager } from "#system/trainer-card-manager";
@@ -68,7 +72,7 @@ export class MovePhase extends PokemonPhase {
   protected cancelled = false;
 
   /** Flag set to `true` during {@linkcode checkFreeze} that indicates that the pokemon will thaw if it passes the failure conditions */
-  private declare thaw?: boolean;
+  declare private thaw?: boolean;
   private preUseInterruptMessageShown = false;
   private readonly monsterHouseVirtualUser: boolean;
   private endPhaseOnly(): void {
@@ -76,70 +80,23 @@ export class MovePhase extends PokemonPhase {
   }
 
   private consumeReservedPriorityBerry(): void {
-    const user: any = this.pokemon;
-    const td: any = user?.turnData;
-    if (!td?.priorityBerryReserved) {
+    if (isVirtual(this.useMode)) {
+      return;
+    }
+    const user = this.pokemon;
+    const plan = takeReservedPriorityBerry(user, this.move.getMove());
+    if (!plan) {
       return;
     }
 
-    const moveId = this.move?.getMove?.().id ?? this.move?.moveId;
-    if (td.priorityBerryReservedMoveId !== moveId) {
-      delete td.priorityBerryReserved;
-      delete td.priorityBerryReservedMoveId;
-      return;
-    }
-
-    const berryType: BerryType = td.priorityBerryReserved;
-
-    const opponents = user.getOpponents?.() ?? [];
-
-    const hasPreventBerryUseItem = opponents.some((opp: any) =>
-      globalScene
-        .getModifiers(PreventBerryUseItemModifier, opp.isPlayer?.())
-        .some((mod: any) => mod.pokemonId === opp.id),
-    );
-
-    const cancelled = new BooleanHolder(false);
-    opponents.forEach((opp: any) => applyAbAttrs("PreventBerryUseAbAttr", { pokemon: opp, cancelled }));
-
-    if (hasPreventBerryUseItem || cancelled.value) {
-      delete td.priorityBerryReserved;
-      delete td.priorityBerryReservedMoveId;
-      return;
-    }
-
-    const target = globalScene
-      .getModifiers(BerryModifier, user.isPlayer())
-      .find(
-        (m: any) => m instanceof BerryModifier && m.pokemonId === user.id && !m.consumed && m.berryType === berryType,
-      ) as BerryModifier | undefined;
-
-    if (!target) {
-      delete td.priorityBerryReserved;
-      delete td.priorityBerryReservedMoveId;
-      return;
-    }
-
-    td.priorityItemActivated = true;
-    td.priorityItemType = "PRIORITY_BERRY";
-    td.forceActFirstThisTurn = true;
-
-    const stack = target.stackCount ?? 1;
-
-    if (stack > 1) {
-      target.stackCount = stack - 1;
-    } else {
-      user.loseHeldItem(target);
-    }
-
+    const target = plan.item;
+    const berryType = target.berryType;
+    // The dedicated path consumes exactly one owned item; no second speed boost.
+    user.loseHeldItem(target);
+    user.recordEatenBerry(berryType);
     globalScene.eventTarget.dispatchEvent(new BerryUsedEvent(target));
     globalScene.updateModifiers(user.isPlayer());
 
-    delete td.priorityBerryReserved;
-    delete td.priorityBerryReservedMoveId;
-
-    // ✅ 메시지는 "지금 당장"이 아니라, 턴 메시지 큐에만 적재(OK)
-    // queueMessage는 보통 안전하지만, 이것도 순서 꼬이면 MoveEndPhase로 미루는 게 더 안전
     if (berryType === BerryType.CUSTAP) {
       globalScene.phaseManager.queueMessage(
         i18next.t("battle:berryActivatedPriority", {
@@ -147,7 +104,7 @@ export class MovePhase extends PokemonPhase {
           berryName: getBerryName(berryType),
         }),
       );
-    } else if (TYPE_PRIORITY_BERRIES.has(berryType)) {
+    } else {
       const mappedType = TYPE_PRIORITY_TYPE_MAP[berryType];
       if (mappedType != null) {
         globalScene.phaseManager.queueMessage(
@@ -159,9 +116,6 @@ export class MovePhase extends PokemonPhase {
         );
       }
     }
-
-    td.priorityBerryReserved = undefined;
-    td.priorityBerryReservedMoveId = undefined;
   }
 
   /** The move history entry object that is pushed to the pokemon's move history
@@ -398,6 +352,11 @@ export class MovePhase extends PokemonPhase {
       });
     }
 
+    if (isDualRinkConverted(user, this.move.getMove())) {
+      this.targets = getMoveTargets(user, this.move.moveId).targets;
+      this.moveHistoryEntry.targets = [...this.targets];
+    }
+
     console.log("[DEBUG] raw this.targets=", JSON.stringify(this.targets));
 
     // ✅ (3) 이제 getActiveTargetPokemon() 호출해도 안전 (위에서 resolve 했으니까)
@@ -463,11 +422,8 @@ export class MovePhase extends PokemonPhase {
     }
 
     if (this.cancelled) {
-      // (선택) 예약 정리
-      const td: any = (this.pokemon as any).turnData;
-      if (td) {
-        td.priorityBerryReserved = undefined;
-        td.priorityBerryReservedMoveId = undefined;
+      if (!isVirtual(this.useMode)) {
+        finishPriorityBerryAction(user);
       }
 
       this.handlePreMoveFailures();
@@ -476,19 +432,6 @@ export class MovePhase extends PokemonPhase {
     }
 
     applyMoveAttrs("MoveHeaderAttr", user, target0, move);
-
-    console.log(
-      "[PRIORITY_BERRY][MovePhase]",
-      "before consume",
-      "user=",
-      user.name,
-      "reserved=",
-      (user as any).turnData?.priorityBerryReserved,
-      "reservedMoveId=",
-      (user as any).turnData?.priorityBerryReservedMoveId,
-      "thisMove=",
-      MoveId[this.move.moveId],
-    );
 
     // ✅ 여기서만 소모
     this.consumeReservedPriorityBerry();
@@ -499,24 +442,37 @@ export class MovePhase extends PokemonPhase {
 
     const pokemonMove = this.move;
 
-    if (
-      pokemonMove.getMove().doesFlagEffectApply({
+    const bypassMove = pokemonMove.getMove();
+    const bypassTargets = this.getActiveTargetPokemon();
+    const bypasses = bypassTargets.some(target =>
+      bypassMove.doesFlagEffectApply({
         flag: MoveFlags.IGNORE_ABILITIES,
         user,
+        target,
         isFollowUp: isVirtual(useMode),
-      })
-    ) {
-      globalScene.arena.setIgnoreAbilities(true, user.getBattlerIndex());
-    }
+      }),
+    );
+    globalScene.arena.setIgnoreAbilities(bypasses, user.getBattlerIndex(), bypassMove, isVirtual(useMode));
+    console.log("[IMPREGNABLE_BYPASS_CHECK]", {
+      user: user.name,
+      move: bypassMove.id,
+      targets: bypassTargets.map(target => ({ name: target.name, impregnable: target.hasActiveImpregnable() })),
+      bypasses,
+    });
 
     // ✅ 기존 코드 흐름 유지 (중복 호출이어도 OK)
     this.resolveRedirectTarget();
     this.resolveCounterAttackTarget();
 
     const isChargingMove = move.isChargingMove();
-    const charging =
-      isChargingMove && !user.getTag(BattlerTagType.CHARGING) && !bypassChargeOrRechargeByAbsoluteTime(user);
-    const releasing = isChargingMove && !charging;
+    // True release turns do not spend PP again. Instant attacks still spend PP normally.
+    const releasing = isChargingMove && !!user.getTag(BattlerTagType.CHARGING);
+    const skipCharge =
+      isChargingMove
+      && (bypassChargeOrRechargeByAbsoluteTime(user)
+        || (user.hasAbility(AbilityId.NERVOUS_MIND) && !blocksInstantChargeByAbsoluteTime(user)));
+    // Skipping MoveChargePhase also skips charge-only effects and Power Herb consumption.
+    const charging = isChargingMove && !releasing && !skipCharge;
 
     if (!move.hasAttr("CopyMoveAttr") && !isReflected(useMode)) {
       globalScene.currentBattle.lastMove = move.id;
@@ -553,7 +509,9 @@ export class MovePhase extends PokemonPhase {
     }
 
     // ✅ BIDE(참기) 강제 유지: 태그 있으면 2턴 동안 어떤 기술을 골라도 행동 불가
-    const bide = user.getTag(BideTag) as (BideTag & { releasing?: boolean; releaseDone?: boolean; startTurn?: number }) | undefined;
+    const bide = user.getTag(BideTag) as
+      | (BideTag & { releasing?: boolean; releaseDone?: boolean; startTurn?: number })
+      | undefined;
     if (bide && !bide.releasing && !bide.releaseDone) {
       const curTurn = globalScene.currentBattle.turn;
       const elapsed = curTurn - (bide.startTurn ?? curTurn);
@@ -660,6 +618,9 @@ export class MovePhase extends PokemonPhase {
 
     // For some reason, dancer will immediately wake its user from sleep when triggering
     if (this.useMode === MoveUseMode.INDIRECT) {
+      if (user.hasAbility(AbilityId.SOMNAMBULISM) || user.hasAbility(AbilityId.LUCID_DREAM)) {
+        return false;
+      }
       user.resetStatus(false);
       return false;
     }
@@ -680,7 +641,8 @@ export class MovePhase extends PokemonPhase {
 
     const bypassSleepHolder = new BooleanHolder(false);
     applyMoveAttrs("BypassSleepAttr", this.pokemon, null, this.move.getMove(), bypassSleepHolder);
-    const cancel = !bypassSleepHolder.value;
+    const cancel =
+      !bypassSleepHolder.value && !(user.hasAbility(AbilityId.SOMNAMBULISM) || user.hasAbility(AbilityId.LUCID_DREAM));
     this.triggerStatus(StatusEffect.SLEEP, cancel);
     return cancel;
   }
@@ -956,7 +918,7 @@ export class MovePhase extends PokemonPhase {
    * Modify `this.targets` in place based on move redirection effects.
    */
   protected resolveRedirectTarget(): void {
-    if (this.targets.length !== 1) {
+    if (this.targets.length !== 1 || isDualRinkConverted(this.pokemon, this.move.getMove())) {
       // Spread moves cannot be redirected
       return;
     }
@@ -1041,7 +1003,9 @@ export class MovePhase extends PokemonPhase {
 
     // ✅ BIDE 특례 처리
     if (moveId === MoveId.BIDE) {
-      const tag = this.pokemon.getTag(BideTag) as (BideTag & { releasing?: boolean; lastAttackerIndex?: number }) | undefined;
+      const tag = this.pokemon.getTag(BideTag) as
+        | (BideTag & { releasing?: boolean; lastAttackerIndex?: number })
+        | undefined;
 
       // 시작턴(태그 없거나 releasing=false): 태그를 붙이기 위해 "자기 자신"을 타겟으로
       if (!tag || !tag.releasing) {
@@ -1479,7 +1443,9 @@ export class MovePhase extends PokemonPhase {
     }
 
     // ✅ ME FIRST 차단 태그가 있으면 여기서 실패 처리
-    const block = user.getTag?.(BattlerTagType.CUSTOM_ME_FIRST_INTERRUPTED as any) as { interruptedMove?: MoveId } | undefined;
+    const block = user.getTag?.(BattlerTagType.CUSTOM_ME_FIRST_INTERRUPTED as any) as
+      | { interruptedMove?: MoveId }
+      | undefined;
     if (block && block.interruptedMove === this.move.moveId) {
       globalScene.phaseManager.queueMessage(
         i18next.t("battle:meFirstBlocked", {
@@ -1509,14 +1475,22 @@ export class MovePhase extends PokemonPhase {
     // Note the MoveUseMode check here prevents an infinite Dancer loop.
     // TODO: This needs to go at the end of `MoveEffectPhase` to check move results
     const dancerModes: MoveUseMode[] = [MoveUseMode.INDIRECT, MoveUseMode.REFLECTED] as const;
-    if (this.move.getMove().hasFlag(MoveFlags.DANCE_MOVE) && !dancerModes.includes(this.useMode)) {
+    const isDanceMove = this.move.getMove().hasFlag(MoveFlags.DANCE_MOVE);
+    const isSoundMove = this.move.getMove().hasFlag(MoveFlags.SOUND_BASED);
+    if ((isDanceMove || isSoundMove) && !dancerModes.includes(this.useMode)) {
       globalScene.getField(true).forEach(pokemon => {
-        // ✅ 무희 특성 (기존)
+        // Dancer and Echo Sound filter their respective flags inside the ability attribute.
         applyAbAttrs("PostMoveUsedAbAttr", { pokemon, move: this.move, source: this.pokemon, targets: this.targets });
 
+        // The Dancer held item only reacts to dance moves.
+        if (!isDanceMove) {
+          return;
+        }
+
         // ✅ DanceMoveModifier (도구 버전)
-        const mods = globalScene.findModifiers(
+        const mods = globalScene.findActiveModifiers(
           m => m instanceof DanceMoveModifier && m.pokemonId === pokemon.id,
+          pokemon.isPlayer(),
         ) as DanceMoveModifier[];
 
         for (const mod of mods) {
@@ -1717,10 +1691,8 @@ export class MovePhase extends PokemonPhase {
     }
 
     // 아이템 보유 확인
-    const held = user.getHeldItems?.() ?? [];
-    const plate = held.find(i => i instanceof LegendPlateModifier) as
-      | LegendPlateModifier
-      | undefined;
+    const held = user.getActiveHeldItems?.() ?? [];
+    const plate = held.find(i => i instanceof LegendPlateModifier) as LegendPlateModifier | undefined;
 
     if (!plate) {
       return;
@@ -1746,7 +1718,12 @@ export class MovePhase extends PokemonPhase {
       return baseMove;
     }
 
-    const td = user.turnData as typeof user.turnData & { _naturalGiftResolved?: boolean; _naturalGiftResolvedMoveId?: MoveId; naturalGiftReservedBerry?: BerryType; naturalGiftReservedMoveId?: MoveId };
+    const td = user.turnData as typeof user.turnData & {
+      _naturalGiftResolved?: boolean;
+      _naturalGiftResolvedMoveId?: MoveId;
+      naturalGiftReservedBerry?: BerryType;
+      naturalGiftReservedMoveId?: MoveId;
+    };
     if (td._naturalGiftResolved) {
       // 같은 MovePhase 내 다중호출 방지
       const cached = td._naturalGiftResolvedMoveId;

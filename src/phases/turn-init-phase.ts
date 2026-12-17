@@ -1,4 +1,5 @@
 import { globalScene } from "#app/global-scene";
+import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
 import { BattlerIndex } from "#enums/battler-index";
 import { TurnInitEvent } from "#events/battle-scene";
 import type { PlayerPokemon } from "#field/pokemon";
@@ -19,6 +20,31 @@ export class TurnInitPhase extends FieldPhase {
       console.warn("[TURN_INIT_SKIP_NO_BATTLE]");
       globalScene.phaseManager.clearPhaseQueue();
       return;
+    }
+
+    // Never offer a command against an empty monster-house field.
+    if (monsterHouseManager.isActive()) {
+      const hasActualEnemy = globalScene.getEnemyParty().some(p => p?.isOnField() && !p.isFainted());
+      if (hasActualEnemy) {
+        monsterHouseManager.clearFieldRecovery();
+      } else {
+        if (!monsterHouseManager.requestFieldRecovery()) {
+          console.error("[MONSTER_HOUSE_TURN_RECOVERY_FAILED]", {
+            wave: globalScene.currentBattle.waveIndex,
+            remaining: monsterHouseManager.getRemainingEnemies(),
+          });
+          // Avoid an endless loop of turns if the roster itself is corrupted.
+          globalScene.ui.showText("몬스터소굴 전투 상태를 복구하지 못했습니다. 새로고침 후 다시 시도해 주세요.");
+          return;
+        }
+        console.warn("[MONSTER_HOUSE_EMPTY_FIELD_RECOVERY]", {
+          wave: globalScene.currentBattle.waveIndex,
+          remaining: monsterHouseManager.getRemainingEnemies(),
+        });
+        globalScene.phaseManager.unshiftNew("MonsterHouseSpreadEndPhase");
+        this.end();
+        return;
+      }
     }
 
     if ((globalScene.currentBattle as any)?.isPracticeBattle) {
@@ -129,50 +155,37 @@ export class TurnInitPhase extends FieldPhase {
       turn: globalScene.currentBattle?.turn ?? "unknown",
     });
 
-    
-
     // --- 여기부터는 기존 로직 그대로 (커맨드/턴스타트 큐잉) ---
     globalScene.getField().forEach((pokemon, i) => {
-  console.log("[PRACTICE][TURN_QUEUE_CHECK]", {
-    i,
-    name: pokemon?.getName?.(),
-    isActive: pokemon?.isActive?.(),
-    isPlayer: pokemon?.isPlayer?.(),
-    isEnemy: pokemon?.isEnemy?.(),
-    battlerIndex: pokemon?.getBattlerIndex?.(),
-  });
-
-  if (!pokemon?.isActive()) {
-    return;
-  }
-
-  if (pokemon.isPlayer()) {
-    const isCompanion =
-      !!globalScene.currentBattle.companionTrainer
-      && globalScene
-        .getCompanionParty()
-        .some(p => p.id === pokemon.id);
-
-    if (isCompanion) {
-      globalScene.phaseManager.pushNew(
-        "CompanionCommandPhase",
+      console.log("[PRACTICE][TURN_QUEUE_CHECK]", {
         i,
-      );
-    } else {
-      globalScene.phaseManager.pushNew(
-        "CommandPhase",
-        i,
-      );
-    }
-  } else {
-    globalScene.phaseManager.pushNew(
-      "EnemyCommandPhase",
-      i - BattlerIndex.ENEMY,
-    );
-  }
-});
+        name: pokemon?.getName?.(),
+        isActive: pokemon?.isActive?.(),
+        isPlayer: pokemon?.isPlayer?.(),
+        isEnemy: pokemon?.isEnemy?.(),
+        battlerIndex: pokemon?.getBattlerIndex?.(),
+      });
 
-globalScene.phaseManager.pushNew("TurnStartPhase");
+      if (!pokemon?.isActive()) {
+        return;
+      }
+
+      if (pokemon.isPlayer()) {
+        const isCompanion =
+          !!globalScene.currentBattle.companionTrainer
+          && globalScene.getCompanionParty().some(p => p.id === pokemon.id);
+
+        if (isCompanion) {
+          globalScene.phaseManager.pushNew("CompanionCommandPhase", i);
+        } else {
+          globalScene.phaseManager.pushNew("CommandPhase", i);
+        }
+      } else {
+        globalScene.phaseManager.pushNew("EnemyCommandPhase", i - BattlerIndex.ENEMY);
+      }
+    });
+
+    globalScene.phaseManager.pushNew("TurnStartPhase");
     this.end();
   }
 }

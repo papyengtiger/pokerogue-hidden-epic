@@ -4,21 +4,24 @@ import { Phase } from "#app/phase";
 import { allAbilities, allMoves, modifierTypes } from "#data/data-lists";
 import { SpeciesFormChangeMoveLearnedTrigger } from "#data/form-change-triggers";
 import { Gender } from "#data/gender";
+import { resetTrapRunState } from "#data/trap/trap-session";
 import { BiomeId } from "#enums/biome-id";
 import { ChallengeType } from "#enums/challenge-type";
 import { GameModes } from "#enums/game-modes";
 import { MarkId } from "#enums/mark-id";
 import { PokeballType } from "#enums/pokeball";
 import type { PokemonType } from "#enums/pokemon-type";
-import { overrideHeldItems, overrideModifiers, PokemonHeldItemModifier } from "#modifiers/modifier";
+import type { Pokemon } from "#field/pokemon";
+import { overrideHeldItems, overrideModifiers, PersistentModifier, PokemonHeldItemModifier } from "#modifiers/modifier";
 import {
+  BaseStatBoosterModifierType,
   getModifierTypeById,
   type ModifierType,
-  type ModifierTypeGenerator,
+  ModifierTypeGenerator,
+  PokemonEvBoostModifierType,
   PokemonHeldItemModifierType,
 } from "#modifiers/modifier-type";
 import { PokemonMove } from "#moves/pokemon-move";
-import type { Pokemon } from "#field/pokemon";
 import { trainerStrategyManager } from "#system/trainer-strategy-manager";
 import type { Starter } from "#types/save-data";
 import { applyChallenges } from "#utils/challenge-utils";
@@ -33,6 +36,10 @@ export class StartRunPhase extends Phase {
   }
 
   private resolvePreRunModifierType(itemId: string): any {
+    if (itemId === "BASE_STAT_BOOSTER") {
+      console.warn("[START_RUN] vitamin requires a stat-specific item ID", itemId);
+      return null;
+    }
     let modifierType: any = getModifierTypeById(itemId);
 
     if (typeof modifierType === "function") {
@@ -72,6 +79,9 @@ export class StartRunPhase extends Phase {
     if (typeof direct === "function") {
       const generated = direct();
       if (generated) {
+        if (!generated.id) {
+          generated.id = itemId;
+        }
         return generated;
       }
     }
@@ -85,27 +95,42 @@ export class StartRunPhase extends Phase {
 
   /** Apply a pre-run consumable once. A failed reservation goes back into storage. */
   private applyReservedStorageConsumable(raw: unknown, pokemon: Pokemon, itemId: string): boolean {
+    const isVitamin = /^BASE_STAT_BOOSTER_\d+$/.test(itemId);
     const refund = (): boolean => {
-      globalScene.gameData.addToStorage(itemId, 1);
+      // Older vitamin reservations may already be recorded as run-storage.
+      if (!isVitamin || !globalScene.gameData.sendRunItemToStorage(itemId, 1)) {
+        globalScene.gameData.addToStorage(itemId, 1);
+      }
       void globalScene.gameData.saveSystem();
       console.warn("[PRERUN_CONSUMABLE_REFUND]", { itemId, pokemon: pokemon.name });
       return false;
     };
     const modifierType = this.resolvePreRunModifierType(itemId);
-    if (!modifierType || typeof modifierType.newModifier !== "function") return refund();
+    if (!modifierType || typeof modifierType.newModifier !== "function") {
+      return refund();
+    }
     let index = -1;
     if (itemId === "PP_MAX") {
       const moveId = typeof raw === "object" && raw !== null ? (raw as { moveId?: number }).moveId : undefined;
-      if (moveId == null) return refund();
+      if (moveId == null) {
+        return refund();
+      }
       index = pokemon.getMoveset().findIndex(m => m.moveId === moveId);
-      if (index < 0) return refund();
+      if (index < 0) {
+        return refund();
+      }
       const move = pokemon.getMoveset()[index];
-      if (typeof modifierType.moveSelectFilter === "function" && modifierType.moveSelectFilter(move)) return refund();
+      if (typeof modifierType.moveSelectFilter === "function" && modifierType.moveSelectFilter(move)) {
+        return refund();
+      }
     }
-    const modifier = itemId === "PP_MAX"
-      ? modifierType.newModifier(pokemon, index)
-      : modifierType.newModifier(pokemon);
-    if (!modifier || !globalScene.addModifier(modifier, false, false)) return refund();
+    const modifier = itemId === "PP_MAX" ? modifierType.newModifier(pokemon, index) : modifierType.newModifier(pokemon);
+    if (!modifier || !globalScene.addModifier(modifier, false, false)) {
+      return refund();
+    }
+    if (isVitamin) {
+      globalScene.gameData.removeRunStorageItem(itemId, 1);
+    }
     return true;
   }
 
@@ -127,7 +152,12 @@ export class StartRunPhase extends Phase {
         continue;
       }
 
-      if (itemId === "RARE_CANDY" || itemId === "PP_MAX") {
+      if (
+        (itemId === "RARE_CANDY"
+          || itemId === "PP_MAX"
+          || /^(BASE_STAT_BOOSTER|EV_FEATHER|EV_MOCHI|EV_HERBA_MYSTICA)_\d+$/.test(itemId))
+        && !(typeof raw === "object" && typeof (raw as any).newModifier === "function")
+      ) {
         this.applyReservedStorageConsumable(raw, starterPokemon, itemId);
         continue;
       }
@@ -152,7 +182,7 @@ export class StartRunPhase extends Phase {
         ctor: modifierType?.constructor?.name,
       });
 
-      if (!modifierType?.newModifier) {
+      if (!modifierType?.newModifier || modifierType instanceof ModifierTypeGenerator) {
         console.warn("[START_RUN] cannot resolve preRun item", {
           raw,
           itemId,
@@ -163,7 +193,11 @@ export class StartRunPhase extends Phase {
 
       let modifier: any = null;
 
-      if (modifierType instanceof PokemonHeldItemModifierType) {
+      if (
+        modifierType instanceof PokemonHeldItemModifierType
+        || modifierType instanceof PokemonEvBoostModifierType
+        || modifierType.id === "FRESH_START_MOCHI"
+      ) {
         modifier = modifierType.newModifier(starterPokemon);
 
         if (modifier && "pokemonId" in modifier && (modifier.pokemonId == null || modifier.pokemonId === -1)) {
@@ -174,6 +208,13 @@ export class StartRunPhase extends Phase {
       }
 
       const result = globalScene.addModifier(modifier, false, true);
+      if (modifierType instanceof PokemonEvBoostModifierType) {
+        if (result) {
+          globalScene.gameData.removeRunStorageItem(itemId, 1);
+        } else if (globalScene.gameData.sendRunItemToStorage(itemId, 1)) {
+          void globalScene.gameData.saveSystem();
+        }
+      }
 
       console.log("[PRERUN_HELD_DEBUG]", {
         raw,
@@ -199,6 +240,15 @@ export class StartRunPhase extends Phase {
     console.log("[START_RUN] pendingRunItems", globalScene.gameData.pendingRunItems);
 
     const party = globalScene.getPlayerParty();
+    let refundedTrainerItems = false;
+    const refundTrainerItem = (itemId: string): void => {
+      // Older reservations can also have a run-storage bookkeeping entry.
+      if (!globalScene.gameData.sendRunItemToStorage(itemId, 1)) {
+        globalScene.gameData.addToStorage(itemId, 1);
+      }
+      refundedTrainerItems = true;
+      console.warn("[START_RUN_TRAINER_ITEM_REFUND]", itemId);
+    };
 
     for (const pending of pendingRunItems) {
       const itemId = typeof pending === "string" ? pending : pending.itemId;
@@ -228,14 +278,20 @@ export class StartRunPhase extends Phase {
         continue;
       }
 
-      let modifierType: any = getModifierTypeById(itemId);
+      let modifierType: any = this.resolvePreRunModifierType(itemId);
 
       if (typeof modifierType === "function") {
         modifierType = modifierType();
       }
 
-      if (!modifierType) {
+      if (!modifierType || modifierType instanceof ModifierTypeGenerator) {
         console.warn("[START_RUN] no modifierType for pendingRunItem", itemId);
+        if (
+          purchaseMode === "TRAINER_LOADOUT"
+          || ["CANDY_JAR", "AMULET_COIN", "EXP_BALANCE", "GOLDEN_POKEBALL"].includes(itemId)
+        ) {
+          refundTrainerItem(itemId);
+        }
         continue;
       }
 
@@ -243,8 +299,49 @@ export class StartRunPhase extends Phase {
         modifierType = modifierType();
       }
 
+      if (modifierType.isTrainerLoadoutItem?.()) {
+        // Resolve against the current type rather than a stale INSTANT/SELECT_POKEMON reservation.
+        const countOwned = (): number => {
+          const owned = globalScene.findModifier(m => m.type?.id === itemId);
+          return owned?.stackCount ?? 0;
+        };
+        const before = countOwned();
+        try {
+          const trainerModifier = modifierType.newModifier();
+          if (trainerModifier instanceof PersistentModifier && !(trainerModifier instanceof PokemonHeldItemModifier)) {
+            if (!trainerModifier.type.id) {
+              trainerModifier.type.id = itemId;
+            }
+            if (before < trainerModifier.getMaxStackCount()) {
+              globalScene.addModifier(trainerModifier, false, true);
+            }
+          }
+        } catch (error) {
+          console.error("[START_RUN_TRAINER_ITEM_APPLY_FAILED]", itemId, error);
+        }
+        if (countOwned() <= before) {
+          refundTrainerItem(itemId);
+        } else {
+          // A real trainer modifier is the sole recovery source for this withdrawal.
+          globalScene.gameData.removeRunStorageItem(itemId, 1);
+          console.log("[START_RUN_TRAINER_ITEM_APPLIED]", itemId);
+        }
+        continue;
+      }
+
+      if (
+        modifierType instanceof BaseStatBoosterModifierType
+        || modifierType instanceof PokemonEvBoostModifierType
+        || modifierType.id === "FRESH_START_MOCHI"
+      ) {
+        purchaseMode = "SELECT_POKEMON";
+      }
       if (!purchaseMode) {
-        if (modifierType instanceof PokemonHeldItemModifierType) {
+        if (
+          modifierType instanceof PokemonHeldItemModifierType
+          || modifierType instanceof PokemonEvBoostModifierType
+          || modifierType.id === "FRESH_START_MOCHI"
+        ) {
           purchaseMode = "SELECT_POKEMON";
         } else {
           purchaseMode = "TRAINER_LOADOUT";
@@ -292,18 +389,31 @@ export class StartRunPhase extends Phase {
       const result = globalScene.addModifier(modifier, false, true);
 
       if (!result) {
+        if (
+          modifierType instanceof PokemonEvBoostModifierType
+          && globalScene.gameData.sendRunItemToStorage(itemId, 1)
+        ) {
+          void globalScene.gameData.saveSystem();
+        }
         console.warn("[START_RUN] failed to add pendingRun modifier for", itemId, modifier);
         continue;
       }
 
+      if (modifierType instanceof BaseStatBoosterModifierType || modifierType instanceof PokemonEvBoostModifierType) {
+        globalScene.gameData.removeRunStorageItem(itemId, 1);
+      }
       console.log("[START_RUN] applied pendingRunItem", itemId, modifier);
     }
 
     globalScene.gameData.pendingRunItems = [];
+    if (refundedTrainerItems) {
+      void globalScene.gameData.saveSystem();
+    }
   }
 
   start() {
     super.start();
+    resetTrapRunState();
 
     // ========================================
     // 새 런 시작: 트레이닝 전략 초기화
@@ -371,6 +481,33 @@ export class StartRunPhase extends Phase {
       );
 
       starterPokemon.mark = starter.mark ?? MarkId.NONE;
+      starterPokemon.markLuck = globalScene.gameData.getStarterMarkLuck(starter.speciesId);
+
+      // Hidden Epic: the selected passive is an INDEX (0-3), not an AbilityId.
+      // The default Pokemon getter may resolve index 0 when no index is supplied.
+      // Resolve the chosen passive from the Pokemon's current species/form so
+      // evolution and form changes keep the player's chosen passive slot.
+      if (starter.passive) {
+        const requestedIndex = Number((starter as Starter & { passiveIndex?: number }).passiveIndex ?? 0);
+        const selectedPassiveIndex =
+          Number.isInteger(requestedIndex) && requestedIndex >= 0 && requestedIndex < 4 ? requestedIndex : 0;
+        const passivePokemon = starterPokemon as Pokemon & { passiveIndex?: number };
+        passivePokemon.passiveIndex = selectedPassiveIndex;
+
+        const originalGetPassiveAbility = starterPokemon.getPassiveAbility.bind(starterPokemon);
+        starterPokemon.getPassiveAbility = () => {
+          const currentSpecies = starterPokemon.species;
+          const currentFormIndex = starterPokemon.formIndex;
+          const chosenId = currentSpecies.getPassiveAbility(currentFormIndex, selectedPassiveIndex);
+          return allAbilities[chosenId] ?? originalGetPassiveAbility();
+        };
+
+        console.log("[START_RUN_SELECTED_PASSIVE]", {
+          pokemon: starterPokemon.name,
+          selectedPassiveIndex,
+          passiveName: starterPokemon.getPassiveAbility()?.name,
+        });
+      }
 
       if ((starter as any).practiceAbilityId !== undefined) {
         const abilityId = (starter as any).practiceAbilityId;
@@ -509,7 +646,8 @@ export class StartRunPhase extends Phase {
       overrideModifiers();
 
       // This override is optional in some Hidden Epic builds.
-      const heldItemsOverride = (Overrides as typeof Overrides & { HELD_ITEMS_OVERRIDE?: unknown[] }).HELD_ITEMS_OVERRIDE;
+      const heldItemsOverride = (Overrides as typeof Overrides & { HELD_ITEMS_OVERRIDE?: unknown[] })
+        .HELD_ITEMS_OVERRIDE;
       if (heldItemsOverride?.length && party[0]) {
         overrideHeldItems(party[0]);
       }

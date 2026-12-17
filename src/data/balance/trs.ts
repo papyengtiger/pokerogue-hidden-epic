@@ -115,7 +115,7 @@ export function isGMaxMove(moveId: MoveId): boolean {
 export function getCompatibleMaxMovesForPokemon(pokemon: PlayerPokemon): Moves[] {
   try {
     const speciesMovesMap = getSpeciesMaxMoves(); // ✅ 올바른 값
-    const entries = speciesMovesMap[pokemon.id]; // ✅ speciesMaxMoves → speciesMovesMap
+    const entries = speciesMovesMap[pokemon.species.speciesId]; // ✅ speciesMaxMoves → speciesMovesMap
     if (!entries || entries.length === 0) { return []; }
 
     return entries

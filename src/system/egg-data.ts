@@ -1,6 +1,7 @@
 import { EGG_SEED, Egg } from "#data/egg";
 import type { EggSourceType } from "#enums/egg-source-types";
 import type { EggTier } from "#enums/egg-type";
+import type { MarkId } from "#enums/mark-id";
 import type { SpeciesId } from "#enums/species-id";
 import type { VariantTier } from "#enums/variant-tier";
 
@@ -15,6 +16,7 @@ export class EggData {
   public species: SpeciesId;
   public eggMoveIndex: number;
   public overrideHiddenAbility: boolean;
+  public mark?: MarkId;
 
   constructor(source: Egg | any) {
     const sourceEgg = source instanceof Egg ? (source as Egg) : null;
@@ -34,6 +36,7 @@ export class EggData {
     this.species = sourceEgg ? sourceEgg.species : source.species;
     this.eggMoveIndex = sourceEgg ? sourceEgg.eggMoveIndex : source.eggMoveIndex;
     this.overrideHiddenAbility = sourceEgg ? sourceEgg.overrideHiddenAbility : source.overrideHiddenAbility;
+    this.mark = sourceEgg ? sourceEgg.mark : source.mark;
   }
 
   toEgg(): Egg {
@@ -45,6 +48,7 @@ export class EggData {
         sourceType: this.sourceType,
         timestamp: this.timestamp,
         tier: Math.floor(this.id / EGG_SEED),
+        mark: this.mark,
       });
     }
     return new Egg({
@@ -58,6 +62,7 @@ export class EggData {
       species: this.species,
       eggMoveIndex: this.eggMoveIndex,
       overrideHiddenAbility: this.overrideHiddenAbility,
+      mark: this.mark,
     });
   }
 }
