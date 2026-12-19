@@ -621,7 +621,11 @@ function initGreatModifierPool() {
     new WeightedModifierType(modifierTypes.GREAT_BALL, () => (hasMaximumBalls(PokeballType.GREAT_BALL) ? 0 : 6), 6),
     new WeightedModifierType(modifierTypes.WHITE_HERB, 7),
     new WeightedModifierType(modifierTypes.TR_COMMON, 14),
-    new WeightedModifierType(modifierTypes.DYNAMAX_CANDY, 7),
+    new WeightedModifierType(
+      modifierTypes.DYNAMAX_CANDY,
+      (party: Pokemon[]) => (party.some(p => p.getMoveset().some(m => allMaxMoveIds.has(m.moveId))) ? 7 : 0),
+      7,
+    ),
     new WeightedModifierType(modifierTypes.ARMORITE_ORE, 7),
     new WeightedModifierType(modifierTypes.Z_GENERIC, 7),
     new WeightedModifierType(modifierTypes.WISHING_STAR, 17),
@@ -658,7 +662,7 @@ function initGreatModifierPool() {
             return false;
           }
 
-          const has = p.getHeldItems().some(i => i.type === ModifierType.LEGEND_PLATE);
+          const has = p.getHeldItems().some(i => i.type.id === "LEGEND_PLATE");
           return !has;
         })
           ? 12
@@ -682,7 +686,7 @@ function initGreatModifierPool() {
           }
 
           // ✅ 이미 DUSK_BEAD(=dusk_flute)를 들고 있으면 등장 안함
-          return !p.getHeldItems().some(i => i instanceof DuskManeBeadModifier && i.type === ModifierType.DUSK_BEAD);
+          return !p.getHeldItems().some(i => i instanceof DuskManeBeadModifier && i.type.id === "DUSK_BEAD");
         })
           ? 12
           : 0;
@@ -705,7 +709,7 @@ function initGreatModifierPool() {
           }
 
           // ✅ 이미 DAWN_BEAD(=dawn_flute)를 들고 있으면 등장 안함
-          return !p.getHeldItems().some(i => i instanceof DawnWingsBeadModifier && i.type === ModifierType.DAWN_BEAD);
+          return !p.getHeldItems().some(i => i instanceof DawnWingsBeadModifier && i.type.id === "DAWN_BEAD");
         })
           ? 12
           : 0;
@@ -728,7 +732,7 @@ function initGreatModifierPool() {
           }
 
           // ✅ 이미 BLIGHT_BEAD(=bright_flute)를 들고 있으면 등장 안함
-          return !p.getHeldItems().some(i => i instanceof UltraBeadModifier && i.type === ModifierType.BLIGHT_BEAD);
+          return !p.getHeldItems().some(i => i instanceof UltraBeadModifier && i.type.id === "BLIGHT_BEAD");
         })
           ? 12
           : 0;
@@ -780,7 +784,7 @@ function initGreatModifierPool() {
 
           return !p
             .getHeldItems()
-            .some(i => i instanceof CalyrexReinsUnifiedModifier && i.type === ModifierType.BLACK_MANE_HAIR);
+            .some(i => i instanceof CalyrexReinsUnifiedModifier && i.type.id === "BLACK_MANE_HAIR");
         })
           ? 12
           : 0;
@@ -805,7 +809,7 @@ function initGreatModifierPool() {
 
           return !p
             .getHeldItems()
-            .some(i => i instanceof CalyrexReinsUnifiedModifier && i.type === ModifierType.WHITE_MANE_HAIR);
+            .some(i => i instanceof CalyrexReinsUnifiedModifier && i.type.id === "WHITE_MANE_HAIR");
         })
           ? 12
           : 0;
@@ -912,7 +916,7 @@ function initGreatModifierPool() {
           // ✅ 이미 WICKED_GLOVE를 들고 있으면 등장 안함
           return !p
             .getHeldItems()
-            .some(i => i instanceof UrshifuGloveAbilityBypassModifier && i.type === ModifierType.WICKED_GLOVE);
+            .some(i => i instanceof UrshifuGloveAbilityBypassModifier && i.type.id === "WICKED_GLOVE");
         })
           ? 12
           : 0;
@@ -937,7 +941,7 @@ function initGreatModifierPool() {
           // ✅ 이미 SURGING_GLOVE를 들고 있으면 등장 안함
           return !p
             .getHeldItems()
-            .some(i => i instanceof UrshifuGloveAbilityBypassModifier && i.type === ModifierType.SURGING_GLOVE);
+            .some(i => i instanceof UrshifuGloveAbilityBypassModifier && i.type.id === "SURGING_GLOVE");
         })
           ? 12
           : 0;
@@ -3210,7 +3214,7 @@ function initWeeklyStarterModifierPool() {
           // ✅ 이미 WICKED_GLOVE를 들고 있으면 등장 안함
           return !p
             .getHeldItems()
-            .some(i => i instanceof UrshifuGloveAbilityBypassModifier && i.type === ModifierType.WICKED_GLOVE);
+            .some(i => i instanceof UrshifuGloveAbilityBypassModifier && i.type.id === "WICKED_GLOVE");
         })
           ? 12
           : 0;
@@ -3235,7 +3239,7 @@ function initWeeklyStarterModifierPool() {
           // ✅ 이미 SURGING_GLOVE를 들고 있으면 등장 안함
           return !p
             .getHeldItems()
-            .some(i => i instanceof UrshifuGloveAbilityBypassModifier && i.type === ModifierType.SURGING_GLOVE);
+            .some(i => i instanceof UrshifuGloveAbilityBypassModifier && i.type.id === "SURGING_GLOVE");
         })
           ? 12
           : 0;
@@ -4740,7 +4744,7 @@ function initMonthlyStarterModifierPool() {
             return false;
           }
 
-          const has = p.getHeldItems().some(i => i.type === ModifierType.LEGEND_PLATE);
+          const has = p.getHeldItems().some(i => i.type.id === "LEGEND_PLATE");
           return !has;
         })
           ? 12
@@ -4764,7 +4768,7 @@ function initMonthlyStarterModifierPool() {
           }
 
           // ✅ 이미 DUSK_BEAD(=dusk_flute)를 들고 있으면 등장 안함
-          return !p.getHeldItems().some(i => i instanceof DuskManeBeadModifier && i.type === ModifierType.DUSK_BEAD);
+          return !p.getHeldItems().some(i => i instanceof DuskManeBeadModifier && i.type.id === "DUSK_BEAD");
         })
           ? 12
           : 0;
@@ -4787,7 +4791,7 @@ function initMonthlyStarterModifierPool() {
           }
 
           // ✅ 이미 DAWN_BEAD(=dawn_flute)를 들고 있으면 등장 안함
-          return !p.getHeldItems().some(i => i instanceof DawnWingsBeadModifier && i.type === ModifierType.DAWN_BEAD);
+          return !p.getHeldItems().some(i => i instanceof DawnWingsBeadModifier && i.type.id === "DAWN_BEAD");
         })
           ? 12
           : 0;
@@ -4810,7 +4814,7 @@ function initMonthlyStarterModifierPool() {
           }
 
           // ✅ 이미 BLIGHT_BEAD(=bright_flute)를 들고 있으면 등장 안함
-          return !p.getHeldItems().some(i => i instanceof UltraBeadModifier && i.type === ModifierType.BLIGHT_BEAD);
+          return !p.getHeldItems().some(i => i instanceof UltraBeadModifier && i.type.id === "BLIGHT_BEAD");
         })
           ? 12
           : 0;
@@ -4862,7 +4866,7 @@ function initMonthlyStarterModifierPool() {
 
           return !p
             .getHeldItems()
-            .some(i => i instanceof CalyrexReinsUnifiedModifier && i.type === ModifierType.BLACK_MANE_HAIR);
+            .some(i => i instanceof CalyrexReinsUnifiedModifier && i.type.id === "BLACK_MANE_HAIR");
         })
           ? 12
           : 0;
@@ -4887,7 +4891,7 @@ function initMonthlyStarterModifierPool() {
 
           return !p
             .getHeldItems()
-            .some(i => i instanceof CalyrexReinsUnifiedModifier && i.type === ModifierType.WHITE_MANE_HAIR);
+            .some(i => i instanceof CalyrexReinsUnifiedModifier && i.type.id === "WHITE_MANE_HAIR");
         })
           ? 12
           : 0;
@@ -4964,7 +4968,7 @@ function initMonthlyStarterModifierPool() {
           // ✅ 이미 WICKED_GLOVE를 들고 있으면 등장 안함
           return !p
             .getHeldItems()
-            .some(i => i instanceof UrshifuGloveAbilityBypassModifier && i.type === ModifierType.WICKED_GLOVE);
+            .some(i => i instanceof UrshifuGloveAbilityBypassModifier && i.type.id === "WICKED_GLOVE");
         })
           ? 12
           : 0;
@@ -4989,7 +4993,7 @@ function initMonthlyStarterModifierPool() {
           // ✅ 이미 SURGING_GLOVE를 들고 있으면 등장 안함
           return !p
             .getHeldItems()
-            .some(i => i instanceof UrshifuGloveAbilityBypassModifier && i.type === ModifierType.SURGING_GLOVE);
+            .some(i => i instanceof UrshifuGloveAbilityBypassModifier && i.type.id === "SURGING_GLOVE");
         })
           ? 12
           : 0;

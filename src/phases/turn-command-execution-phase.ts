@@ -133,7 +133,9 @@ export class TurnCommandExecutionPhase extends FieldPhase {
         }
 
         case Command.RUN:
-          phaseManager.unshiftNew("AttemptRunPhase");
+          // Escape owns the continuation: a successful escape ends this battle,
+          // whereas a failed escape must resume the remaining reserved actions.
+          phaseManager.unshiftNew("AttemptRunPhase", this.moveOrder, this.index, o);
           return this.end();
       }
     }

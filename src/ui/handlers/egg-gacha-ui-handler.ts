@@ -42,6 +42,8 @@ export class EggGachaUiHandler extends MessageUiHandler {
   private summaryFinished: boolean;
   private defaultText: string;
   private voucherCountDialog?: HTMLDialogElement;
+  /** Suppress carried-over ACTION/CANCEL presses across modal/summary transitions. */
+  private voucherInputGuardUntil = 0;
 
   /** The tween chain playing the egg drop animation sequence */
   private eggDropTweenChain?: Phaser.Tweens.TweenChain;
@@ -331,6 +333,7 @@ export class EggGachaUiHandler extends MessageUiHandler {
 
   show(args: any[]): boolean {
     super.show(args);
+    this.voucherInputGuardUntil = 0;
 
     this.getUi().showText(this.defaultText, 0);
 
@@ -656,6 +659,7 @@ export class EggGachaUiHandler extends MessageUiHandler {
       onComplete: () => {
         this.setTransitioning(false);
         this.summaryFinished = true;
+        this.guardVoucherInput();
       },
     });
   }
@@ -672,6 +676,7 @@ export class EggGachaUiHandler extends MessageUiHandler {
         this.setTransitioning(false);
         this.summaryFinished = false;
         this.eggGachaOptionsContainer.setVisible(true);
+        this.guardVoucherInput();
         this.showText(this.defaultText);
       },
     });
@@ -800,10 +805,16 @@ export class EggGachaUiHandler extends MessageUiHandler {
     return low;
   }
 
+  /** A fresh confirm/cancel press is required after input from another screen. */
+  private guardVoucherInput(): void {
+    this.voucherInputGuardUntil = Date.now() + 300;
+  }
+
   private closeVoucherCountDialog(): void {
     const dialog = this.voucherCountDialog;
     this.voucherCountDialog = undefined;
     if (dialog) {
+      this.guardVoucherInput();
       if (dialog.open) {
         dialog.close();
       }
@@ -825,6 +836,10 @@ export class EggGachaUiHandler extends MessageUiHandler {
    * exact quantity. A native modal keeps the underlying game UI inert.
    */
   private openVoucherCountDialog(voucherType: VoucherType, eggsPerVoucher: number): boolean {
+    if (this.voucherCountDialog) {
+      return true;
+    }
+    const openedAt = Date.now();
     const max = this.getMaxVoucherCount(voucherType, eggsPerVoucher);
     if (max < 1) {
       this.showError(
@@ -897,7 +912,8 @@ export class EggGachaUiHandler extends MessageUiHandler {
     buttonRow.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:8px;";
     const cancel = makeButton(this.bulkText("취소", "Cancel"));
     const confirm = makeButton(this.bulkText("뽑기", "Pull"), true);
-    confirm.type = "submit";
+    // Keep this as type="button": pressing Enter in the number field must
+    // never trigger implicit form submission or consume a voucher.
     buttonRow.append(cancel, confirm);
     form.append(heading, details, quantityRow, preview, buttonRow);
     dialog.append(form);
@@ -944,8 +960,9 @@ export class EggGachaUiHandler extends MessageUiHandler {
       event.preventDefault();
       cancelDialog();
     });
-    // The native dialog intercepts keyboard events before the game's input handler.
-    // Handle common cancel keys here while preserving numeric editing and Enter submission.
+    // Intercept keyboard presses inside the modal, while allowing key releases
+    // to reach Phaser (otherwise the key that opened the modal can stay held).
+    // Numeric editing must not submit the form.
     dialog.addEventListener("keydown", event => {
       event.stopPropagation();
       if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) {
@@ -960,12 +977,37 @@ export class EggGachaUiHandler extends MessageUiHandler {
       if (isCancel) {
         event.preventDefault();
         cancelDialog();
+        return;
+      }
+      const isActivation =
+        event.key === "Enter"
+        || event.code === "Enter"
+        || event.code === "NumpadEnter"
+        || event.key === " "
+        || event.code === "Space";
+      if (isActivation && (event.target === input || event.repeat || Date.now() - openedAt < 200)) {
+        event.preventDefault();
       }
     });
-    dialog.addEventListener("keyup", event => event.stopPropagation());
-    form.addEventListener("submit", event => {
+    // Do not stop keyup: global keyboard/game input needs the release event.
+    dialog.addEventListener("click", event => event.stopPropagation());
+
+    // Block every implicit or synthetic form submission. Only an independent
+    // activation of the Pull button can spend the selected vouchers.
+    form.addEventListener("submit", event => event.preventDefault());
+    let confirmPointerStarted = false;
+    confirm.addEventListener("pointerdown", () => {
+      confirmPointerStarted = true;
+    });
+    confirm.addEventListener("pointercancel", () => {
+      confirmPointerStarted = false;
+    });
+    confirm.addEventListener("click", event => {
       event.preventDefault();
-      if (this.voucherCountDialog !== dialog) {
+      event.stopPropagation();
+      const hasPointerStart = confirmPointerStarted;
+      confirmPointerStarted = false;
+      if (this.voucherCountDialog !== dialog || Date.now() - openedAt < 200 || (event.detail > 0 && !hasPointerStart)) {
         return;
       }
       const quantity = Number(input.value);
@@ -980,6 +1022,9 @@ export class EggGachaUiHandler extends MessageUiHandler {
         this.getUi().playError();
         return;
       }
+      // Close & invalidate the dialog before any voucher deduction so repeated
+      // clicks, stale events and delayed form submissions cannot purchase again.
+      confirm.disabled = true;
       this.closeVoucherCountDialog();
       if (!Overrides.EGG_FREE_GACHA_PULLS_OVERRIDE) {
         this.consumeVouchers(voucherType, quantity);
@@ -1076,6 +1121,7 @@ export class EggGachaUiHandler extends MessageUiHandler {
    */
   private processSummaryInput(button: Button): true | undefined {
     if (this.summaryFinished && (button === Button.ACTION || button === Button.CANCEL)) {
+      this.guardVoucherInput();
       this.hideSummary();
       return true;
     }
@@ -1092,6 +1138,12 @@ export class EggGachaUiHandler extends MessageUiHandler {
       if (button === Button.CANCEL) {
         this.cancelVoucherCountDialog();
       }
+      return true;
+    }
+    // ACTION/CANCEL can repeat while held or arrive after the dialog closed.
+    // Extend the short guard on repeated inputs until the player pauses.
+    if ((button === Button.ACTION || button === Button.CANCEL) && Date.now() < this.voucherInputGuardUntil) {
+      this.guardVoucherInput();
       return true;
     }
     let success: boolean | undefined;

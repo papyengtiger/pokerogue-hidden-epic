@@ -350,6 +350,11 @@ function wonderRoomInvertPower(rawPower: number): number {
   return MIN + (MAX - p);
 }
 
+/** Scoped to the runner and enemy attacks; turnData is reset each turn. */
+function isFailedRunTargetOf(target: Pokemon, source: Pokemon): boolean {
+  return target.turnData?.failedRunAway === true && target.isPlayer() && source.isEnemy();
+}
+
 export abstract class Pokemon extends Phaser.GameObjects.Container {
   /**
    * This pokemon's {@link https://bulbapedia.bulbagarden.net/wiki/Personality_value | Personality value/PID},
@@ -5296,6 +5301,11 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     const ignoreStatStage = new BooleanHolder(false);
 
     if (opponent) {
+      // Failed escape exposes the runner to opposing attacks for this turn.
+      // Ignore only positive defensive ranks, without adjusting the real ranks.
+      if ((stat === Stat.DEF || stat === Stat.SPDEF) && isFailedRunTargetOf(this, opponent)) {
+        statStage.value = Math.min(statStage.value, 0);
+      }
       if (isCritical) {
         switch (stat) {
           case Stat.ATK:
@@ -5416,7 +5426,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     userAccStage.value = ignoreAccStatStage.value ? 0 : Math.min(userAccStage.value, 6);
     targetEvaStage.value = ignoreEvaStatStage.value ? 0 : targetEvaStage.value;
 
-    if (target.findTag(t => t instanceof ExposedTag)) {
+    if (isFailedRunTargetOf(target, this) || target.findTag(t => t instanceof ExposedTag)) {
       targetEvaStage.value = Math.min(0, targetEvaStage.value);
     }
 
@@ -5814,6 +5824,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
 
     move = originalFormMove(move);
     const moveCategory = source.getMoveCategory(this, move, ignoreSourceAbility);
+    const failedRunDamageMultiplier =
+      moveCategory !== MoveCategory.STATUS && isFailedRunTargetOf(this, source) ? 2 : 1;
     if (!ignoreSourceAbility && source.hasAbility(AbilityId.ZEN_MODE)) {
       move = withFormMoveCategory(move, moveCategory);
     }
@@ -5829,7 +5841,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       }
 
       const stored = tag.damage ?? 0;
-      const final = toDmgValue(stored * 2);
+      const final = toDmgValue(stored * 2 * failedRunDamageMultiplier);
 
       tag.releaseDone = true;
       tag.releasing = false;
@@ -6021,7 +6033,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       return {
         cancelled: false,
         result: HitResult.EFFECTIVE,
-        damage: fixedDamage.value,
+        damage: toDmgValue(fixedDamage.value * failedRunDamageMultiplier),
       };
     }
 
@@ -7050,6 +7062,14 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
           true,
         );
       }
+    }
+
+    // Escape punishment is independent of critical hits, type and item
+    // bonuses. Apply exactly once per damaging hit, before survival checks.
+    if (failedRunDamageMultiplier !== 1 && damage.value > 0) {
+      watchDamageValue("도주 실패 피해 2배", () => {
+        damage.value = toDmgValue(damage.value * failedRunDamageMultiplier);
+      });
     }
 
     if (this.isFullHp() && !ignoreAbility) {

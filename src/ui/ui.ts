@@ -600,7 +600,9 @@ export class UI extends Phaser.GameObjects.Container {
           if (clear) {
             this.getHandler().clear();
           }
-          if (chainMode && this.mode && !clear) {
+          // UiMode.MESSAGE is 0, but is a valid parent with a pending
+          // battle/encounter message callback. Preserve it like any other mode.
+          if (chainMode && !clear) {
             this.modeChain.push(this.mode);
             globalScene.updateGameInfo();
           }

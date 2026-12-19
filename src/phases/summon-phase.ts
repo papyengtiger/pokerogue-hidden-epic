@@ -2,6 +2,7 @@ import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
 import { TypeImmunityModifier, WishingStarModifier } from "#app/modifier/modifier";
+import { isDifficultyEntryBoostEnabled, queueDifficultyEntryBoost } from "#data/difficulty-entry-boost";
 import { SpeciesFormChangeActiveTrigger } from "#data/form-change-triggers";
 import { getPokeballAtlasKey, getPokeballTintColor } from "#data/pokeball";
 import { trapManager } from "#data/trap/trap-manager";
@@ -16,7 +17,6 @@ import { TrainerSlot } from "#enums/trainer-slot";
 import { addPokeballOpenParticles } from "#field/anims";
 import type { Pokemon } from "#field/pokemon";
 import { PartyMemberPokemonPhase } from "#phases/party-member-pokemon-phase";
-import { randSeedInt } from "#utils/common";
 import i18next from "i18next";
 
 export class SummonPhase extends PartyMemberPokemonPhase {
@@ -464,8 +464,7 @@ export class SummonPhase extends PartyMemberPokemonPhase {
   private applyHardTrainerBoost(): void {
     if (
       this.player
-      || this.loaded
-      || globalScene.gameMode.difficulty !== "HARD"
+      || !isDifficultyEntryBoostEnabled()
       || globalScene.currentBattle.battleType !== BattleType.TRAINER
     ) {
       return;
@@ -473,59 +472,30 @@ export class SummonPhase extends PartyMemberPokemonPhase {
 
     const pokemon = this.getPokemon();
     const trainer = globalScene.currentBattle.trainer;
-
     if (!pokemon || !trainer) {
       return;
     }
 
-    // 같은 포켓몬에게 여러 번 지급하지 않음
-    const battleData = pokemon.battleData as typeof pokemon.battleData & {
-      hardInitialBoostApplied?: boolean;
-    };
-
-    if (battleData.hardInitialBoostApplied) {
+    const tier = trainer.config.hardBoostTier ?? 1;
+    const count = tier === 4 ? 1 : Math.min(tier, 3);
+    const stages = tier === 4 ? 2 : 1;
+    // A new live battle instance replaces the old one on reload; repeat summons
+    // within that live battle still cannot get a second initial boost.
+    const selectedStats = queueDifficultyEntryBoost(pokemon, count, stages);
+    if (!selectedStats) {
       return;
     }
 
-    const tier = trainer.config.hardBoostTier ?? 1;
-
-    const candidates: (Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD)[] = [
-      Stat.ATK,
-      Stat.DEF,
-      Stat.SPATK,
-      Stat.SPDEF,
-      Stat.SPD,
-    ];
-
-    const count = tier === 4 ? 1 : Math.min(tier, 3);
-    const stages = tier === 4 ? 2 : 1;
-
-    const selectedStats: (Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD)[] = [];
-
-    for (let i = 0; i < count; i++) {
-      const index = randSeedInt(candidates.length);
-      selectedStats.push(candidates.splice(index, 1)[0]);
-    }
-
+    // Preserve the legacy marker for compatibility, but do not use it to suppress
+    // restoration of a wave-start checkpoint whose stat boosts have been lost.
+    const battleData = pokemon.battleData as typeof pokemon.battleData & {
+      hardInitialBoostApplied?: boolean;
+    };
     battleData.hardInitialBoostApplied = true;
 
-    globalScene.phaseManager.pushNew(
-      "StatStageChangePhase",
-      pokemon.getBattlerIndex(),
-      true,
-      selectedStats,
-      stages,
-      true,
-      false, // ignoreAbilities
-      true, // canBeCopied
-      null, // onChange
-      false, // comingFromMirrorArmorUser
-      false, // comingFromStickyWeb
-      undefined, // expectedPokemonId
-      true, // groupEntryBoost: 한 번의 연출로 여러 능력치를 상승
-    );
-
     console.log("[HARD_TRAINER_STAT_BOOST]", {
+      loaded: this.loaded,
+      difficulty: globalScene.gameMode.difficulty,
       pokemon: pokemon.name,
       trainer: trainer.config.trainerType,
       tier,

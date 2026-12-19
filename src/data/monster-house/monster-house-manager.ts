@@ -67,6 +67,10 @@ export class MonsterHouseManager {
   private active = false;
   private waveIndex: number | null = null;
 
+  // Runtime-only reservation: clearing manager state or moving to a new run
+  // cannot accidentally carry the lock into a different battle/floor.
+  private readonly mysteryGateReservations = new WeakMap<object, number>();
+
   private baseSpawnChance = 1;
   private readonly maxSpawnChance = 5;
   private readonly spawnChanceIncrease = 1;
@@ -640,7 +644,35 @@ export class MonsterHouseManager {
     return Math.min(15, bonus);
   }
 
+  /** A mystery-gate offer reserves its current floor, regardless of the choice. */
+  public isMysteryGateReserved(waveIndex: number): boolean {
+    const battle = globalScene.currentBattle;
+    return !!battle && this.mysteryGateReservations.get(battle) === waveIndex;
+  }
+
+  public reserveMysteryGateWave(waveIndex: number): void {
+    const battle = globalScene.currentBattle;
+    if (!battle || battle.waveIndex !== waveIndex) {
+      return;
+    }
+
+    this.mysteryGateReservations.set(battle, waveIndex);
+    // The gate is reserved before enemy creation, so a conflicting late house
+    // is not a live battle and must not create a second roster.
+    if (this.active) {
+      console.warn("[MONSTER_HOUSE_REMOVED_BY_MYSTERY_GATE]", { wave: waveIndex });
+      this.reset();
+    }
+    this.syncBattleState();
+  }
+
   public checkSpawn(context: MonsterHouseSpawnContext): boolean {
+    if (this.isMysteryGateReserved(context.waveIndex)) {
+      this.reserveMysteryGateWave(context.waveIndex);
+      console.log("[MONSTER_HOUSE_BLOCKED_BY_MYSTERY_GATE]", { wave: context.waveIndex });
+      return false;
+    }
+
     if (
       (globalScene.gameMode.modeId === GameModes.GENESIS && isGenesisStoryWave(context.waveIndex))
       || (globalScene.gameMode.modeId === GameModes.THEOTHER && isTheOtherLeagueWave(context.waveIndex))
@@ -763,6 +795,12 @@ export class MonsterHouseManager {
   }
 
   public start(totalEnemies: number, rank?: MonsterHouseRank): void {
+    const wave = globalScene.currentBattle?.waveIndex;
+    if (wave !== undefined && this.isMysteryGateReserved(wave)) {
+      this.reserveMysteryGateWave(wave);
+      return;
+    }
+
     this.rank = rank ?? this.rollRank();
 
     this.totalEnemies = Math.max(7, Math.min(36, Math.floor(totalEnemies)));

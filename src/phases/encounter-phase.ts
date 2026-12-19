@@ -10,6 +10,7 @@ import { getMysteryMonster } from "#data/balance/mystery-monster-species-list";
 import { BASE_HIDDEN_ABILITY_CHANCE, BASE_SHINY_CHANCE } from "#data/balance/rates";
 import { initEncounterAnims, loadEncounterAnimAssets } from "#data/battle-anims";
 import { getCharVariantFromDialogue } from "#data/dialogue";
+import { isDifficultyEntryBoostEnabled, queueDifficultyEntryBoost } from "#data/difficulty-entry-boost";
 import { getGenesisBattleParty, isGenesisStoryWave } from "#data/genesis/genesis-battles";
 import { getGenesisEncounterStory, getGenesisPrologue } from "#data/genesis/genesis-story";
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
@@ -102,6 +103,7 @@ export class EncounterPhase extends BattlePhase {
 
   /** 현재 조우에서 게이트 제안은 한 번만 처리합니다. */
   private mysteryGateDecisionResolved = false;
+  private encounterInitializationStarted = false;
   private mysteryTimeCountdownPlayed = false;
 
   /**
@@ -232,25 +234,6 @@ export class EncounterPhase extends BattlePhase {
       targetCount: targets.length,
       items: sourceItems.length,
     });
-  }
-
-  private getHardDifficultyBoostStats(count: number): (Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD)[] {
-    const candidates: (Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD)[] = [
-      Stat.ATK,
-      Stat.DEF,
-      Stat.SPATK,
-      Stat.SPDEF,
-      Stat.SPD,
-    ];
-
-    const selected: (Stat.ATK | Stat.DEF | Stat.SPATK | Stat.SPDEF | Stat.SPD)[] = [];
-
-    for (let i = 0; i < count && candidates.length > 0; i++) {
-      const index = randSeedInt(candidates.length);
-      selected.push(candidates.splice(index, 1)[0]);
-    }
-
-    return selected;
   }
 
   private collectMonsterHouseBossSpecies(value: any, level: number, result: SpeciesId[]): void {
@@ -748,6 +731,11 @@ export class EncounterPhase extends BattlePhase {
   }
 
   start() {
+    // A confirmation can remain on-screen until the encounter is ready.
+    // Neither repeated input nor a second start call may initialize it twice.
+    if (this.encounterInitializationStarted || this.mysteryGateDecisionResolved) {
+      return;
+    }
     const wave = globalScene.currentBattle.waveIndex;
 
     const isGenesisFixed = globalScene.gameMode.modeId === GameModes.GENESIS && isGenesisStoryWave(wave);
@@ -793,7 +781,7 @@ export class EncounterPhase extends BattlePhase {
     // 거절해도 동일 웨이브에서 재추첨하거나 재질문하지 않습니다.
     const gateBattle = globalScene.currentBattle;
     if (
-      !this.mysteryGateDecisionResolved
+      !monsterHouseManager.isMysteryGateReserved(wave)
       && !(globalScene.gameMode.modeId === GameModes.GENESIS && isGenesisStoryWave(wave))
       && !this.loaded
       && gateBattle.battleType === BattleType.WILD
@@ -804,23 +792,56 @@ export class EncounterPhase extends BattlePhase {
       && mysteryTimeManager.shouldSpawn()
     ) {
       this.mysteryGateDecisionResolved = true;
-      const resume = (enter: boolean) => {
-        if (enter) {
-          // 기존 등급/불길한 개체/보스/저장 로직을 그대로 사용합니다.
-          // 5웨이브를 넘지 않으며 보호된 고정 전투 앞에서는 더 일찍 끝납니다.
-          mysteryTimeManager.start(gateBattle.waveIndex, undefined, 5);
-          console.log("[MYSTERY_GATE_ENTER]", {
-            startWave: mysteryTimeManager.getStartWave(),
-            endWave: mysteryTimeManager.getEndWave(),
-          });
-        } else {
-          console.log("[MYSTERY_GATE_DECLINED]", { wave: gateBattle.waveIndex });
+      // A gate offer consumes this floor's special encounter slot even when the
+      // player declines. Do not roll a monster house while the prompt is open.
+      monsterHouseManager.reserveMysteryGateWave(wave);
+
+      let choiceShown = false;
+      let choiceHandled = false;
+      const isCurrentEncounter = (): boolean =>
+        globalScene.currentBattle === gateBattle && globalScene.phaseManager.getCurrentPhase() === this;
+      const resume = (enter: boolean): void => {
+        if (choiceHandled || !isCurrentEncounter()) {
+          return;
         }
-        this.start();
+        choiceHandled = true;
+
+        // Finish the option handler's current input event before clearing its UI.
+        // In particular, never call this.start(): subclass start() hooks and
+        // player/enemy/loader initialization must not execute a second time.
+        void Promise.resolve().then(async () => {
+          if (!isCurrentEncounter()) {
+            return;
+          }
+          await globalScene.ui.setMode(UiMode.MESSAGE);
+          if (!isCurrentEncounter()) {
+            return;
+          }
+
+          monsterHouseManager.reserveMysteryGateWave(wave);
+          if (enter) {
+            // Preserve the existing 5-wave cap and protected story-wave rules.
+            mysteryTimeManager.start(wave, undefined, 5);
+            console.log("[MYSTERY_GATE_ENTER]", {
+              startWave: mysteryTimeManager.getStartWave(),
+              endWave: mysteryTimeManager.getEndWave(),
+            });
+          } else {
+            console.log("[MYSTERY_GATE_DECLINED]", { wave });
+          }
+          this.initializeEncounter();
+        });
       };
 
       void globalScene.ui.setMode(UiMode.MESSAGE).then(() => {
+        if (!isCurrentEncounter() || choiceHandled) {
+          return;
+        }
         globalScene.ui.showText("미스터리게이트를 발견했다! 넘어가볼까?", null, () => {
+          if (!isCurrentEncounter() || choiceShown || choiceHandled) {
+            return;
+          }
+          choiceShown = true;
           void globalScene.ui
             .setModeWithoutClear(
               UiMode.CONFIRM,
@@ -831,11 +852,26 @@ export class EncounterPhase extends BattlePhase {
               null,
               300,
             )
-            .then(() => globalScene.ui.getHandler().setCursor(1));
+            .then(() => {
+              if (isCurrentEncounter() && !choiceHandled && globalScene.ui.getMode() === UiMode.CONFIRM) {
+                globalScene.ui.getHandler().setCursor(1);
+              }
+            });
         });
       });
       return;
     }
+
+    this.initializeEncounter();
+  }
+
+  /** Run the shared encounter body exactly once, including after a gate choice. */
+  private initializeEncounter(): void {
+    if (this.encounterInitializationStarted) {
+      return;
+    }
+    this.encounterInitializationStarted = true;
+    const wave = globalScene.currentBattle.waveIndex;
 
     super.start();
 
@@ -860,6 +896,12 @@ export class EncounterPhase extends BattlePhase {
     }
 
     globalScene.eventTarget.dispatchEvent(new EncounterPhaseEvent());
+
+    // In case an encounter-start listener attempted a late special-event spawn,
+    // enforce the same reservation before generating any enemy or loading assets.
+    if (monsterHouseManager.isMysteryGateReserved(wave)) {
+      monsterHouseManager.reserveMysteryGateWave(wave);
+    }
 
     // HARD 300층 확장 도중에는 정상 진행하도록 허용합니다.
     if (
@@ -1576,6 +1618,12 @@ export class EncounterPhase extends BattlePhase {
     }
 
     Promise.all(loadEnemyAssets).then(() => {
+      if (
+        this.mysteryGateDecisionResolved
+        && (globalScene.currentBattle !== battle || globalScene.phaseManager.getCurrentPhase() !== this)
+      ) {
+        return;
+      }
       if (monsterHouseManager.isActive() && battle.battleType === BattleType.WILD) {
         let showcase = monsterHouseManager.getShowcaseIndices();
 
@@ -2914,7 +2962,8 @@ export class EncounterPhase extends BattlePhase {
     const lines = korean ? ko : en;
     const advance = (index: number): void => {
       if (index >= lines.length) {
-        return onComplete();
+        onComplete();
+        return;
       }
       const [speaker, message] = lines[index];
       globalScene.ui.showDialogue(message, speaker, null, () => advance(index + 1));
@@ -3649,11 +3698,8 @@ export class EncounterPhase extends BattlePhase {
 
     console.log("[ENCOUNTER_END] 버프 호출 완료");
 
-    if (
-      !this.loaded
-      && globalScene.gameMode.difficulty === "HARD"
-      && globalScene.currentBattle.battleType === BattleType.WILD
-    ) {
+    // The saved wave checkpoint precedes entry boosts. Replay on a loaded encounter too.
+    if (isDifficultyEntryBoostEnabled() && globalScene.currentBattle.battleType === BattleType.WILD) {
       for (const enemy of globalScene.getEnemyField()) {
         if (!enemy) {
           continue;
@@ -3665,33 +3711,14 @@ export class EncounterPhase extends BattlePhase {
 
         const statCount = isFinalBoss ? 5 : !enemy.isBoss() ? 1 : rarityRank >= 3 ? 3 : 2;
 
-        const selectedStats = isFinalBoss
-          ? ([Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD] as (
-              | Stat.ATK
-              | Stat.DEF
-              | Stat.SPATK
-              | Stat.SPDEF
-              | Stat.SPD
-            )[])
-          : this.getHardDifficultyBoostStats(statCount);
-
-        globalScene.phaseManager.pushNew(
-          "StatStageChangePhase",
-          enemy.getBattlerIndex(),
-          true,
-          selectedStats,
-          1,
-          true,
-          false, // ignoreAbilities
-          true, // canBeCopied
-          null, // onChange
-          false, // comingFromMirrorArmorUser
-          false, // comingFromStickyWeb
-          undefined, // expectedPokemonId
-          true, // groupEntryBoost: 다중 상승을 한 번에 연출
-        );
+        const selectedStats = queueDifficultyEntryBoost(enemy, statCount, 1);
+        if (!selectedStats) {
+          continue;
+        }
 
         console.log("[HARD_WILD_STAT_BOOST]", {
+          loaded: this.loaded,
+          difficulty: globalScene.gameMode.difficulty,
           pokemon: enemy.name,
           boss: enemy.isBoss(),
           finalBoss: isFinalBoss,

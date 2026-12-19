@@ -4,10 +4,10 @@ import { RunSuccessModifier } from "#app/modifier/modifier";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
 import { isImportantMysteryMonsterBattle } from "#data/mystery-monster-escape";
 import { mysteryTimeManager } from "#data/mystery-time/mystery-time-manager";
+import type { BattlerIndex } from "#enums/battler-index";
 import { MarkId } from "#enums/mark-id";
 import { Stat } from "#enums/stat";
 import { StatusEffect } from "#enums/status-effect";
-import { ModifierType } from "#modifiers/modifier-type";
 import { FieldPhase } from "#phases/field-phase";
 import { NumberHolder } from "#utils/common";
 import i18next from "i18next";
@@ -15,6 +15,36 @@ import i18next from "i18next";
 export class AttemptRunPhase extends FieldPhase {
   /** For testing purposes: this is to force the pokemon to fail and escape */
   public forceFailEscape = false;
+
+  constructor(
+    private readonly moveOrder?: BattlerIndex[],
+    private readonly nextCommandIndex = 0,
+    private readonly runnerIndex?: BattlerIndex,
+  ) {
+    super();
+  }
+
+  /** Resume the original turn only when the escape attempt fails. */
+  private failRun(message: string): void {
+    const playerField = globalScene.getPlayerField(true);
+    // The run command can belong to either Pokemon in a double battle.
+    const runner =
+      this.runnerIndex === undefined
+        ? playerField[0]
+        : playerField.find(pokemon => pokemon?.getBattlerIndex() === this.runnerIndex);
+    if (runner) {
+      runner.turnData.failedRunAway = true;
+    }
+
+    const phaseManager = globalScene.phaseManager;
+    phaseManager.queueMessage(message, null, true, 500);
+
+    // Keep the original array identity (command-owner / priority snapshots)
+    // and its next index. Never create new enemy commands or reroll their moves.
+    if (this.moveOrder) {
+      phaseManager.pushBeforeTurnEnd("TurnCommandExecutionPhase", this.moveOrder, this.nextCommandIndex);
+    }
+  }
 
   start() {
     super.start();
@@ -48,11 +78,7 @@ export class AttemptRunPhase extends FieldPhase {
     // Final guard for commands queued before the encounter was protected.
     // Must precede speed rolls, Smoke Ball, abilities and guaranteed escape effects.
     if (isImportantMysteryMonsterBattle()) {
-      const playerPokemon = globalScene.getPlayerField(true)[0];
-      if (playerPokemon) {
-        playerPokemon.turnData.failedRunAway = true;
-      }
-      globalScene.phaseManager.queueMessage(i18next.t("battle:noEscapeForce"), null, true, 500);
+      this.failRun(i18next.t("battle:noEscapeForce"));
       this.end();
       return;
     }
@@ -73,7 +99,7 @@ export class AttemptRunPhase extends FieldPhase {
         name: ally.name,
         fainted: ally.isFainted(),
         heldItem: ally.heldItem?.modifierType,
-        hasSmokeBall: ally.hasActiveHeldItemOfType(ModifierType.SMOKE_BALL),
+        hasSmokeBall: ally.getActiveHeldItems().some(item => item.type.id === "SMOKE_BALL"),
         arenaTag: ally.arena?.getTags(),
       });
     });
@@ -83,7 +109,7 @@ export class AttemptRunPhase extends FieldPhase {
     const currentPlayerField = globalScene.getPlayerField();
 
     for (const ally of currentPlayerField) {
-      if (ally.hasActiveHeldItemOfType(ModifierType.SMOKE_BALL)) {
+      if (ally.getActiveHeldItems().some(item => item.type.id === "SMOKE_BALL")) {
         console.log("[DEBUG] 연막탄 소지 아군 발견 → 무조건 도망");
 
         escapeChance.value = 256;
@@ -189,9 +215,7 @@ export class AttemptRunPhase extends FieldPhase {
 
       globalScene.phaseManager.pushNew("NewBattlePhase");
     } else {
-      playerPokemon.turnData.failedRunAway = true;
-
-      globalScene.phaseManager.queueMessage(i18next.t("battle:runAwayCannotEscape"), null, true, 500);
+      this.failRun(i18next.t("battle:runAwayCannotEscape"));
     }
 
     this.end();

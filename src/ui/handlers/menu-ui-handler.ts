@@ -88,7 +88,7 @@ export class MenuUiHandler extends MessageUiHandler {
   setup(): void {
     const ui = this.getUi();
     // wiki url directs based on languges available on wiki
-    const lang = i18next.resolvedLanguage?.substring(0, 2)!; // TODO: is this bang correct?
+    const lang = i18next.resolvedLanguage?.slice(0, 2)!; // TODO: is this bang correct?
     if (["de", "fr", "ko", "zh"].includes(lang)) {
       wikiUrl = `https://wiki.pokerogue.net/${lang}:start`;
     }
@@ -240,19 +240,19 @@ export class MenuUiHandler extends MessageUiHandler {
     };
 
     if (isBeta || isDev || isApp) {
-  manageDataOptions.push({
-    label: i18next.t("menuUiHandler:importSession"),
-    handler: () => {
-      confirmSlot(
-        i18next.t("menuUiHandler:importSlotSelect"),
-        () => true,
-        slotId => globalScene.gameData.importData(GameDataType.SESSION, slotId),
-      );
-      return true;
-    },
-    keepOpen: true,
-  });
-}
+      manageDataOptions.push({
+        label: i18next.t("menuUiHandler:importSession"),
+        handler: () => {
+          confirmSlot(
+            i18next.t("menuUiHandler:importSlotSelect"),
+            () => true,
+            slotId => globalScene.gameData.importData(GameDataType.SESSION, slotId),
+          );
+          return true;
+        },
+        keepOpen: true,
+      });
+    }
     manageDataOptions.push({
       label: i18next.t("menuUiHandler:exportSession"),
       handler: () => {
@@ -296,14 +296,14 @@ export class MenuUiHandler extends MessageUiHandler {
     });
     if (isBeta || isDev || isApp) {
       manageDataOptions.push({
-  label: i18next.t("menuUiHandler:importData"),
-  handler: () => {
-    ui.revertMode();
-    globalScene.gameData.importData(GameDataType.SYSTEM);
-    return true;
-  },
-  keepOpen: true,
-});
+        label: i18next.t("menuUiHandler:importData"),
+        handler: () => {
+          ui.revertMode();
+          globalScene.gameData.importData(GameDataType.SYSTEM);
+          return true;
+        },
+        keepOpen: true,
+      });
     }
     manageDataOptions.push(
       {
@@ -594,8 +594,10 @@ export class MenuUiHandler extends MessageUiHandler {
           success = true;
           break;
         case MenuOptions.POKEDEX:
-          ui.revertMode();
-          ui.setOverlayMode(UiMode.POKEDEX);
+          // Wait for the menu to restore its parent before stacking the dex.
+          // On a monster-house announcement this parent is MESSAGE, whose
+          // pending prompt/callback must survive the overlay without clear().
+          void ui.revertMode().then(() => ui.setOverlayMode(UiMode.POKEDEX));
           success = true;
           break;
         case MenuOptions.COUPON:
