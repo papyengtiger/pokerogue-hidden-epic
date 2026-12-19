@@ -1884,9 +1884,9 @@ export class GameData {
       }
     }
 
-    // 클래식 클리어 기록이 있는 기존 플레이어에게
-    // 어나더 모드 해금 적용
-    if (this.unlocks[Unlockables.ENDLESS_MODE] === true) {
+    // 기존 플레이어의 클래식 클리어 기록으로 디 아더(ANOTHER_MODE)를 복구합니다.
+    // 무한 모드 해금은 기존 호환 조건으로 유지하며, 단순 플레이 횟수는 인정하지 않습니다.
+    if (this.unlocks[Unlockables.ENDLESS_MODE] === true || (this.gameStats.sessionsWon ?? 0) > 0) {
       this.unlocks[Unlockables.ANOTHER_MODE] = true;
     }
 

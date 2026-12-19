@@ -392,6 +392,17 @@ export class GameOverPhase extends BattlePhase {
                 this.handleUnlocks();
               }
 
+              // 디 아더의 기존 해금 키는 ANOTHER_MODE입니다.
+              // 정상 클래식 승리라면 newClear와 무관하게 시스템 저장 전에 해금합니다.
+              if (
+                !isQuestClear
+                && globalScene.gameMode.isClassic
+                && globalScene.gameData.unlocks[Unlockables.ANOTHER_MODE] !== true
+              ) {
+                globalScene.gameData.unlocks[Unlockables.ANOTHER_MODE] = true;
+                console.log("[THEOTHER_UNLOCKED_ON_CLASSIC_CLEAR]");
+              }
+
               // Rayquaza phase 2 victory ONLY. Save candies before clearing the run.
               if (
                 !isQuestClear

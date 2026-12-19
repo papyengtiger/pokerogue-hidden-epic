@@ -254,7 +254,7 @@ export class EggGachaUiHandler extends MessageUiHandler {
       .map(option => {
         const desc = option.description.split(" ");
         if (desc[0].length < 2) {
-          desc[0] += ["zh", "ko"].includes(resolvedLanguage.substring(0, 2)) ? " " : "  ";
+          desc[0] += ["zh", "ko"].includes(resolvedLanguage.slice(0, 2)) ? " " : "  ";
         }
         if (option.multiplier === multiplierOne) {
           desc[0] += " ";
@@ -811,6 +811,15 @@ export class EggGachaUiHandler extends MessageUiHandler {
     }
   }
 
+  /** Close only the quantity dialog, without spending any vouchers. */
+  private cancelVoucherCountDialog(): void {
+    if (!this.voucherCountDialog) {
+      return;
+    }
+    this.closeVoucherCountDialog();
+    this.getUi().playSelect();
+  }
+
   /**
    * Use a native numeric input so keyboard and mobile players can enter an
    * exact quantity. A native modal keeps the underlying game UI inert.
@@ -925,13 +934,34 @@ export class EggGachaUiHandler extends MessageUiHandler {
       input.value = String(max);
       refresh();
     });
-    cancel.addEventListener("click", () => this.closeVoucherCountDialog());
+    const cancelDialog = () => {
+      if (this.voucherCountDialog === dialog) {
+        this.cancelVoucherCountDialog();
+      }
+    };
+    cancel.addEventListener("click", cancelDialog);
     dialog.addEventListener("cancel", event => {
       event.preventDefault();
-      this.closeVoucherCountDialog();
+      cancelDialog();
     });
-    // Do not let text entry trigger game shortcuts.
-    dialog.addEventListener("keydown", event => event.stopPropagation());
+    // The native dialog intercepts keyboard events before the game's input handler.
+    // Handle common cancel keys here while preserving numeric editing and Enter submission.
+    dialog.addEventListener("keydown", event => {
+      event.stopPropagation();
+      if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) {
+        return;
+      }
+      const isCancel =
+        event.key === "Escape"
+        || event.code === "Escape"
+        || event.code === "KeyX"
+        || event.key.toLowerCase() === "x"
+        || (event.key === "Backspace" && (event.target !== input || input.value === ""));
+      if (isCancel) {
+        event.preventDefault();
+        cancelDialog();
+      }
+    });
     dialog.addEventListener("keyup", event => event.stopPropagation());
     form.addEventListener("submit", event => {
       event.preventDefault();
@@ -1057,8 +1087,11 @@ export class EggGachaUiHandler extends MessageUiHandler {
    * @returns - Whether an input event occured.
    */
   processInput(button: Button): boolean {
-    // The modal owns keyboard/touch input until its quantity has been confirmed or cancelled.
+    // The modal owns other inputs, but a mapped gamepad/game cancel closes only the dialog.
     if (this.voucherCountDialog) {
+      if (button === Button.CANCEL) {
+        this.cancelVoucherCountDialog();
+      }
       return true;
     }
     let success: boolean | undefined;
