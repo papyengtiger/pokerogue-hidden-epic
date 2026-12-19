@@ -9,6 +9,15 @@ import {
   type PreAttackModifyDamageAbAttrParams,
 } from "#abilities/ability";
 import { applyAbAttrs, applyOnGainAbAttrs, applyOnLoseAbAttrs } from "#abilities/apply-ab-attrs";
+import {
+  adjustForecastWeatherMultiplier,
+  extraStrikeMultiplier,
+  finishPowerHeal,
+  formEffectState,
+  originalFormMove,
+  withFormMoveCategory,
+  zenCategory,
+} from "#abilities/form-ability-effects";
 import type { AnySound, BattleScene } from "#app/battle-scene";
 import { EVOLVE_MOVE, PLAYER_PARTY_MAX_SIZE, RARE_CANDY_FRIENDSHIP_CAP, RELEARN_MOVE } from "#app/constants";
 import { maxmovesSpecies } from "#app/data/balance/trs";
@@ -2059,10 +2068,15 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
    * @param move - The {@linkcode Move} being used
    * @returns The given move's final category
    */
-  getMoveCategory(target: Pokemon, move: Move): MoveCategory {
-    const moveCategory = new NumberHolder(move.category);
-    applyMoveAttrs("VariableMoveCategoryAttr", this, target, move, moveCategory);
-    return moveCategory.value;
+  getMoveCategory(target: Pokemon, move: Move, ignoreSourceAbility = false): MoveCategory {
+    const original = originalFormMove(move);
+    const moveCategory = new NumberHolder(original.category);
+    applyMoveAttrs("VariableMoveCategoryAttr", this, target, original, moveCategory);
+    const category = moveCategory.value as MoveCategory;
+    if (category === MoveCategory.STATUS || ignoreSourceAbility || !this.hasAbility(AbilityId.ZEN_MODE)) {
+      return category;
+    }
+    return zenCategory(this, category, !!target && blocksOffensiveAbility(target, this, original));
   }
 
   /**
@@ -3648,13 +3662,13 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
    * @param simulated - If `true`, applies abilities via simulated calls.
    * @returns `true` if the pokemon is trapped
    */
-  public isTrapped(trappedAbMessages: string[] = [], simulated = true): boolean {
+  public isTrapped(trappedAbMessages: string[] = [], simulated = true, forSwitch = false): boolean {
     const commandedTag = this.getTag(BattlerTagType.COMMANDED);
     if (commandedTag?.getSourcePokemon()?.isActive(true)) {
       return true;
     }
 
-    if (this.isOfType(PokemonType.GHOST)) {
+    if ((forSwitch && this.hasAbility(AbilityId.ZERO_TO_HERO)) || this.isOfType(PokemonType.GHOST)) {
       return false;
     }
 
@@ -5798,9 +5812,11 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       applyPracticeFactor(label, before, after);
     };
 
-    const variableCategory = new NumberHolder(move.category);
-    applyMoveAttrs("VariableMoveCategoryAttr", source, this, move, variableCategory);
-    const moveCategory = variableCategory.value as MoveCategory;
+    move = originalFormMove(move);
+    const moveCategory = source.getMoveCategory(this, move, ignoreSourceAbility);
+    if (!ignoreSourceAbility && source.hasAbility(AbilityId.ZEN_MODE)) {
+      move = withFormMoveCategory(move, moveCategory);
+    }
 
     /** The move's type after type-changing effects are applied */
     const moveType = source.getMoveTypeAgainst(move, this, simulated);
@@ -5830,10 +5846,17 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     const isSpecial = moveCategory === MoveCategory.SPECIAL;
 
     /** Combined damage multiplier from field effects such as weather, terrain, etc. */
-    const arenaAttackTypeMultiplier = new NumberHolder(
-      globalScene.arena.getAttackTypeMultiplier(moveType, source.isGrounded()),
+    const arena = globalScene.arena;
+    const weatherMultiplier = new NumberHolder(
+      arena.weather && !arena.weather.isEffectSuppressed() ? arena.weather.getAttackTypeMultiplier(moveType) : 1,
     );
-    applyMoveAttrs("IgnoreWeatherTypeDebuffAttr", source, this, move, arenaAttackTypeMultiplier);
+    applyMoveAttrs("IgnoreWeatherTypeDebuffAttr", source, this, move, weatherMultiplier);
+    if (!ignoreSourceAbility && source.hasAbility(AbilityId.FORECAST)) {
+      weatherMultiplier.value = adjustForecastWeatherMultiplier(weatherMultiplier.value);
+    }
+    const terrainMultiplier =
+      arena.terrain && source.isGrounded() ? arena.terrain.getAttackTypeMultiplier(moveType) : 1;
+    const arenaAttackTypeMultiplier = new NumberHolder(weatherMultiplier.value * terrainMultiplier);
 
     const getArenaAttackTypeFactorLabel = (): string => {
       const weatherType = globalScene.arena.weather?.weatherType;
@@ -5992,7 +6015,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
         null,
         multiLensMultiplier,
       );
-      fixedDamage.value = toDmgValue(fixedDamage.value * multiLensMultiplier.value);
+      const extraRatio = !ignoreSourceAbility ? extraStrikeMultiplier(source, move) : undefined;
+      fixedDamage.value = toDmgValue(fixedDamage.value * (extraRatio ?? multiLensMultiplier.value));
 
       return {
         cancelled: false,
@@ -6059,12 +6083,10 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     );
 
     if (!ignoreSourceAbility) {
-      applyAbAttrs("AddSecondStrikeAbAttr", {
-        pokemon: source,
-        move,
-        simulated,
-        multiplier: multiStrikeEnhancementMultiplier,
-      });
+      const extraRatio = extraStrikeMultiplier(source, move);
+      if (extraRatio !== undefined) {
+        multiStrikeEnhancementMultiplier.value = extraRatio;
+      }
     }
 
     /** Doubles damage if this Pokemon's last move was Glaive Rush */
@@ -8354,6 +8376,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       this.setScale(this.getSpriteScale());
       this.loadAssets().then(() => {
         this.calculateStats();
+        finishPowerHeal(this);
         globalScene.updateModifiers(this.isPlayer(), true);
         Promise.all([this.updateInfo(), globalScene.updateFieldScale()]).then(() => resolve());
       });
@@ -9089,6 +9112,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
    * in preparation for switching pokemon, as well as removing any relevant on-switch tags.
    */
   resetSummonData(): void {
+    formEffectState(this).stanceOffensive = false;
     const illusion: IllusionData | null = this.summonData.illusion;
     if (this.summonData.speciesForm) {
       this.summonData.speciesForm = null;
@@ -9601,6 +9625,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
 
     // The departing Absolute Zone holder releases the lock on opposing weather abilities.
     // Save its identity before removing it from the field, since the live lookup will then return nothing.
+    formEffectState(this).stanceOffensive = false;
     const wasAbsoluteZoneHolder =
       this.getAbility().hasAttr("AbsoluteZoneAbAttr")
       || this.getPassiveAbility()?.hasAttr("AbsoluteZoneAbAttr") === true;
@@ -10311,6 +10336,7 @@ export class PlayerPokemon extends Pokemon {
       const updateAndResolve = () => {
         this.loadAssets().then(() => {
           this.calculateStats();
+          finishPowerHeal(this);
           globalScene.updateModifiers(true, true);
           this.updateInfo(true).then(() => resolve());
         });

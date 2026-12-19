@@ -5,6 +5,7 @@ import { globalScene } from "#app/global-scene";
 import { TrickRoomTag } from "#data/arena-tag";
 import { finishPriorityBerryAction, getPriorityBerryPlan, type PriorityBerryPlan } from "#data/berry";
 import { allMoves } from "#data/data-lists";
+import { markEggHatchTurnStarted } from "#data/egg-turn-progress";
 import { AbilityId } from "#enums/ability-id";
 import { BattlerIndex } from "#enums/battler-index";
 import { Command } from "#enums/command";
@@ -441,7 +442,8 @@ export class TurnStartPhase extends FieldPhase {
     const phaseManager = globalScene.phaseManager;
 
     // ✅ 행동 실행은 드라이버 Phase가 “한 개씩” 처리
-    globalScene.phaseManager.pushNew("TurnCommandExecutionPhase", moveOrder);
+    markEggHatchTurnStarted();
+    phaseManager.pushNew("TurnCommandExecutionPhase", moveOrder);
 
     this.end();
   }

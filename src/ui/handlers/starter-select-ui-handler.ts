@@ -4,7 +4,15 @@ import { globalScene } from "#app/global-scene";
 import { getStarterColors } from "#app/global-vars/starter-colors";
 import Overrides from "#app/overrides";
 import { handleTutorial, Tutorial } from "#app/tutorial";
-import { speciesEggMoves } from "#balance/egg-moves";
+import {
+  buySecretEggMove,
+  getEggMoveOwner,
+  getSpeciesEggMoveSlots,
+  getUnlockedSpeciesEggMoves,
+  isEggMoveStarter,
+  isEggMoveUnlocked,
+  isSecretEggMoveSlot,
+} from "#balance/egg-moves";
 import { starterPassiveAbilities } from "#balance/passives";
 import { pokemonPrevolutions } from "#balance/pokemon-evolutions";
 import { pokemonFormLevelMoves, pokemonSpeciesLevelMoves } from "#balance/pokemon-level-moves";
@@ -18,6 +26,7 @@ import {
 } from "#balance/starters";
 import { allAbilities, allMoves, allSpecies } from "#data/data-lists";
 import { Egg, getEggTierForSpecies } from "#data/egg";
+import { canAddEggs, formatEggCapacityError } from "#data/egg-capacity";
 import { GrowthRate, getGrowthRateColor } from "#data/exp";
 import { Gender, getGenderColor, getGenderSymbol } from "#data/gender";
 import { getMarkTier, getMarkTitle } from "#data/mark";
@@ -1533,6 +1542,22 @@ export class StarterSelectUiHandler extends MessageUiHandler {
     );
   }
 
+  isSecretEggMoveAvailable(speciesId: SpeciesId): boolean {
+    if (globalScene.gameMode.hasChallenge(Challenges.FRESH_START)) {
+      return false;
+    }
+    const owner = getEggMoveOwner(speciesId);
+    const entry = globalScene.gameData.starterData[owner];
+    const cost = getPassiveCandyCount(speciesStarterCosts[owner]);
+    return (
+      !!entry
+      && (Overrides.FREE_CANDY_UPGRADE_OVERRIDE || entry.candyCount >= cost)
+      && getSpeciesEggMoveSlots(speciesId, 0, entry).some(
+        ({ slot }) => isSecretEggMoveSlot(slot) && !isEggMoveUnlocked(entry, slot),
+      )
+    );
+  }
+
   /**
    * Determines if a value reduction upgrade is available for the given species ID
    * @param speciesId The ID of the species to check the value reduction of
@@ -1604,7 +1629,9 @@ export class StarterSelectUiHandler extends MessageUiHandler {
     if (
       this.isPassiveAvailable(species.speciesId)
       || (globalScene.candyUpgradeNotification === 2
-        && (this.isValueReductionAvailable(species.speciesId) || this.isSameSpeciesEggAvailable(species.speciesId)))
+        && (this.isValueReductionAvailable(species.speciesId)
+          || this.isSameSpeciesEggAvailable(species.speciesId)
+          || this.isSecretEggMoveAvailable(species.speciesId)))
     ) {
       const chain = globalScene.tweens.chain(tweenChain);
       if (!startPaused) {
@@ -1642,7 +1669,11 @@ export class StarterSelectUiHandler extends MessageUiHandler {
       // 'On' mode
     } else if (globalScene.candyUpgradeNotification === 2) {
       starter.candyUpgradeIcon.setVisible(
-        slotVisible && (isPassiveAvailable || isValueReductionAvailable || isSameSpeciesEggAvailable),
+        slotVisible
+          && (isPassiveAvailable
+            || isValueReductionAvailable
+            || isSameSpeciesEggAvailable
+            || this.isSecretEggMoveAvailable(species.speciesId)),
       );
       starter.candyUpgradeOverlayIcon.setVisible(slotVisible && starter.candyUpgradeIcon.visible);
     }
@@ -2873,6 +2904,44 @@ export class StarterSelectUiHandler extends MessageUiHandler {
                   itemArgs: getStarterColors[this.lastSpecies.speciesId],
                 });
               }
+
+              const eggOwner = getEggMoveOwner(this.lastSpecies.speciesId);
+              const eggEntry = globalScene.gameData.starterData[eggOwner];
+              const eggCost = getPassiveCandyCount(speciesStarterCosts[eggOwner]);
+              for (const { slot, move } of getSpeciesEggMoveSlots(this.lastSpecies.speciesId, formIndex, eggEntry)) {
+                if (!eggEntry || !isSecretEggMoveSlot(slot) || isEggMoveUnlocked(eggEntry, slot)) {
+                  continue;
+                }
+                const affordable = Overrides.FREE_CANDY_UPGRADE_OVERRIDE || eggEntry.candyCount >= eggCost;
+                options.push({
+                  label: `×${eggCost} [비전] ${allMoves[move].name}`,
+                  handler: () => {
+                    const entry = globalScene.gameData.starterData[eggOwner];
+                    if (!entry || !buySecretEggMove(entry, slot, eggCost, !!Overrides.FREE_CANDY_UPGRADE_OVERRIDE)) {
+                      return false;
+                    }
+                    if (eggOwner === keySpeciesId || eggOwner === this.lastSpecies.speciesId) {
+                      starterData.candyCount = entry.candyCount;
+                      this.pokemonCandyCountText.setText(`×${entry.candyCount}`);
+                    }
+                    globalScene.gameData.saveSystem().then(success => {
+                      if (!success) {
+                        return globalScene.reset(true);
+                      }
+                    });
+                    ui.setMode(UiMode.STARTER_SELECT);
+                    this.setSpeciesDetails(this.lastSpecies);
+                    globalScene.playSound("se/buy");
+                    if (starterContainer) {
+                      this.updateCandyUpgradeDisplay(starterContainer);
+                    }
+                    return true;
+                  },
+                  style: affordable ? TextStyle.WINDOW : TextStyle.SHADOW_TEXT,
+                  item: "candy",
+                  itemArgs: affordable ? getStarterColors(eggOwner) : ["808080", "808080"],
+                });
+              }
             }
 
             // Reduce cost option
@@ -2923,10 +2992,10 @@ export class StarterSelectUiHandler extends MessageUiHandler {
               label: `×${sameSpeciesEggCost} ${i18next.t("starterSelectUiHandler:sameSpeciesEgg")}`,
               handler: () => {
                 if (Overrides.FREE_CANDY_UPGRADE_OVERRIDE || candyCount >= sameSpeciesEggCost) {
-                  if (globalScene.gameData.eggs.length >= 99 && !Overrides.UNLIMITED_EGG_COUNT_OVERRIDE) {
+                  if (!Overrides.UNLIMITED_EGG_COUNT_OVERRIDE && !canAddEggs(globalScene.gameData.eggs.length)) {
                     // Egg list full, show error message at the top of the screen and abort
                     this.showText(
-                      i18next.t("egg:tooManyEggs"),
+                      formatEggCapacityError(i18next.t("egg:tooManyEggs")),
                       undefined,
                       () => this.showText("", 0, () => (this.tutorialActive = false)),
                       2000,
@@ -2977,6 +3046,7 @@ export class StarterSelectUiHandler extends MessageUiHandler {
             });
             ui.setModeWithoutClear(UiMode.OPTION_SELECT, {
               options,
+              maxOptions: 8,
               yOffset: 47,
             });
           };
@@ -4060,7 +4130,7 @@ export class StarterSelectUiHandler extends MessageUiHandler {
 
       const passiveStarterData = globalScene.gameData.starterData[keySpeciesId] ?? starterData;
       const caughtAttr = dexEntry?.caughtAttr ?? BigInt(0);
-      const isStarterProgressable = speciesEggMoves.hasOwnProperty(container.species.speciesId);
+      const isStarterProgressable = isEggMoveStarter(container.species.speciesId);
 
       // Gen filter
       const fitsGen = this.filterBar.getVals(DropDownColumn.GEN).includes(container.species.generation);
@@ -5170,13 +5240,13 @@ export class StarterSelectUiHandler extends MessageUiHandler {
           levelMoves = pokemonSpeciesLevelMoves[species.speciesId];
         }
         this.speciesStarterMoves.push(...levelMoves.filter(lm => lm[0] > 0 && lm[0] <= 5).map(lm => lm[1]));
-        if (speciesEggMoves.hasOwnProperty(species.speciesId)) {
-          for (let em = 0; em < speciesEggMoves[species.speciesId].length; em++) {
-            if (starterDataEntry.eggMoves & (1 << em)) {
-              this.speciesStarterMoves.push(speciesEggMoves[species.speciesId][em]);
-            }
-          }
-        }
+        const eggOwner = getEggMoveOwner(species.speciesId);
+        const eggEntry =
+          eggOwner === species.speciesId ? starterDataEntry : this.getSpeciesData(eggOwner).starterDataEntry;
+        const unlockedEggMoves = isFreshStartChallenge
+          ? []
+          : getUnlockedSpeciesEggMoves(species.speciesId, formIndex ?? 0, eggEntry);
+        this.speciesStarterMoves = [...new Set([...this.speciesStarterMoves, ...unlockedEggMoves])];
 
         const speciesMoveData = starterDataEntry.moveset;
 
@@ -5190,11 +5260,7 @@ export class StarterSelectUiHandler extends MessageUiHandler {
               ? speciesMoveData
               : speciesMoveData[formIndex!]
             : null);
-        const availableStarterMoves = this.speciesStarterMoves.concat(
-          speciesEggMoves.hasOwnProperty(species.speciesId)
-            ? speciesEggMoves[species.speciesId].filter((_: any, em: number) => starterDataEntry.eggMoves & (1 << em))
-            : [],
-        );
+        const availableStarterMoves = this.speciesStarterMoves;
         if (this.isPracticeMode() && practiceMoveData) {
           this.starterMoveset = practiceMoveData.slice(0, 4) as StarterMoveset;
         } else {

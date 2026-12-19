@@ -1,3 +1,4 @@
+import { formEffectState, nativeFormHolder } from "#abilities/form-ability-effects";
 /**
  * `BattlerTag`s are used to represent semi-persistent effects attached to individual Pokemon.
  *
@@ -74,7 +75,6 @@ import { MoveResult } from "#enums/move-result";
 import { MoveUseMode } from "#enums/move-use-mode";
 import { PokemonAnimType } from "#enums/pokemon-anim-type";
 import { PokemonType } from "#enums/pokemon-type";
-import { SpeciesId } from "#enums/species-id";
 import { type BattleStat, EFFECTIVE_STATS, type EffectiveStat, getStatKey, Stat } from "#enums/stat";
 import { StatusEffect } from "#enums/status-effect";
 import { WeatherType } from "#enums/weather-type";
@@ -1866,6 +1866,45 @@ export class MochiMochiParadeTag extends SerializableBattlerTag {
   }
 }
 
+/** Choose one currently live opponent, not an index saved before a KO or wave change. */
+export function selectFrenzyTargets(pokemon: Pokemon): BattlerIndex[] {
+  const opponents = pokemon.getOpponents(true).filter(p => p.isActive(true) && !p.isFainted() && !p.switchOutStatus);
+  if (opponents.length === 0) {
+    return [];
+  }
+  const target = opponents.length === 1 ? opponents[0] : opponents[pokemon.randBattleSeedInt(opponents.length)];
+  return [target.getBattlerIndex()];
+}
+
+/** Cancel only this move's frenzy; preserve the normal final-turn confusion rule. */
+export function interruptFrenzy(pokemon: Pokemon, moveId: MoveId): boolean {
+  const frenzy = pokemon.getTag(BattlerTagType.FRENZY);
+  if (!frenzy || frenzy.sourceMove !== moveId) {
+    return false;
+  }
+  pokemon.removeTag(BattlerTagType.FRENZY);
+  return true;
+}
+
+/**
+ * A leftover tag with no matching queued continuation is not a fresh rampage.
+ * Old saves can contain this after a failed move into a vacant slot.
+ * Discard it without applying delayed confusion to an unrelated/new move.
+ */
+export function discardOrphanedFrenzy(pokemon: Pokemon): void {
+  const frenzy = pokemon.getTag(BattlerTagType.FRENZY);
+  if (!frenzy) {
+    return;
+  }
+  const hasContinuation = pokemon
+    .getMoveQueue()
+    .some(q => q.move === frenzy.sourceMove && q.useMode === MoveUseMode.IGNORE_PP);
+  if (!hasContinuation) {
+    frenzy.turnCount = Math.max(2, frenzy.turnCount);
+    pokemon.removeTag(BattlerTagType.FRENZY);
+  }
+}
+
 export class FrenzyTag extends SerializableBattlerTag {
   public override readonly tagType = BattlerTagType.FRENZY;
   constructor(turnCount: number, sourceMove: MoveId, sourceId: number) {
@@ -1875,8 +1914,16 @@ export class FrenzyTag extends SerializableBattlerTag {
   onRemove(pokemon: Pokemon): void {
     super.onRemove(pokemon);
 
-    if (this.turnCount < 2) {
-      // Only add CONFUSED tag if a disruption occurs on the final confusion-inducing turn of FRENZY
+    // Remove only the reserved follow-up attacks belonging to this frenzy.
+    const queue = pokemon.getMoveQueue();
+    for (let i = queue.length - 1; i >= 0; i--) {
+      if (queue[i].move === this.sourceMove && queue[i].useMode === MoveUseMode.IGNORE_PP) {
+        queue.splice(i, 1);
+      }
+    }
+
+    if (!pokemon.isFainted() && this.turnCount < 2) {
+      // Normal end or interruption on the final confusion-inducing turn.
       pokemon.addTag(BattlerTagType.CONFUSED, pokemon.randBattleSeedIntRange(2, 4));
     }
   }
@@ -4353,7 +4400,10 @@ export class FormBlockDamageTag extends SerializableBattlerTag {
    * @returns `true` if the tag can be added, `false` otherwise.
    */
   canAdd(pokemon: Pokemon): boolean {
-    return pokemon.formIndex === 0;
+    const ability = this.tagType === BattlerTagType.DISGUISE ? AbilityId.DISGUISE : AbilityId.ICE_FACE;
+    const state = formEffectState(pokemon);
+    const spent = ability === AbilityId.DISGUISE ? state.disguiseSpent : state.iceSpent;
+    return !spent && (!nativeFormHolder(pokemon, ability) || pokemon.formIndex === 0);
   }
 
   /**
@@ -4364,7 +4414,11 @@ export class FormBlockDamageTag extends SerializableBattlerTag {
   onAdd(pokemon: Pokemon): void {
     super.onAdd(pokemon);
 
-    if (pokemon.formIndex !== 0) {
+    const ability = this.tagType === BattlerTagType.DISGUISE ? AbilityId.DISGUISE : AbilityId.ICE_FACE;
+    if (ability === AbilityId.ICE_FACE) {
+      formEffectState(pokemon).iceSpent = false;
+    }
+    if (nativeFormHolder(pokemon, ability) && pokemon.formIndex !== 0) {
       globalScene.triggerPokemonFormChange(pokemon, SpeciesFormChangeAbilityTrigger);
     }
   }
@@ -4377,7 +4431,10 @@ export class FormBlockDamageTag extends SerializableBattlerTag {
   onRemove(pokemon: Pokemon): void {
     super.onRemove(pokemon);
 
-    globalScene.triggerPokemonFormChange(pokemon, SpeciesFormChangeAbilityTrigger);
+    const ability = this.tagType === BattlerTagType.DISGUISE ? AbilityId.DISGUISE : AbilityId.ICE_FACE;
+    if (nativeFormHolder(pokemon, ability)) {
+      globalScene.triggerPokemonFormChange(pokemon, SpeciesFormChangeAbilityTrigger);
+    }
   }
 }
 
@@ -4602,22 +4659,26 @@ export class GulpMissileTag extends SerializableBattlerTag {
   canAdd(pokemon: Pokemon): boolean {
     const isSurfOrDive = [MoveId.SURF, MoveId.DIVE].includes(this.sourceMove!);
     const isNormalForm =
-      pokemon.formIndex === 0
+      (!nativeFormHolder(pokemon, AbilityId.GULP_MISSILE) || pokemon.formIndex === 0)
       && !pokemon.getTag(BattlerTagType.GULP_MISSILE_ARROKUDA)
       && !pokemon.getTag(BattlerTagType.GULP_MISSILE_PIKACHU);
-    const isCramorant = pokemon.species.speciesId === SpeciesId.CRAMORANT;
+    const hasGulpMissile = pokemon.hasAbility(AbilityId.GULP_MISSILE);
 
-    return isSurfOrDive && isNormalForm && isCramorant;
+    return isSurfOrDive && isNormalForm && hasGulpMissile;
   }
 
   onAdd(pokemon: Pokemon): void {
     super.onAdd(pokemon);
-    globalScene.triggerPokemonFormChange(pokemon, SpeciesFormChangeAbilityTrigger);
+    if (nativeFormHolder(pokemon, AbilityId.GULP_MISSILE)) {
+      globalScene.triggerPokemonFormChange(pokemon, SpeciesFormChangeAbilityTrigger);
+    }
   }
 
   onRemove(pokemon: Pokemon): void {
     super.onRemove(pokemon);
-    globalScene.triggerPokemonFormChange(pokemon, SpeciesFormChangeAbilityTrigger);
+    if (nativeFormHolder(pokemon, AbilityId.GULP_MISSILE)) {
+      globalScene.triggerPokemonFormChange(pokemon, SpeciesFormChangeAbilityTrigger);
+    }
   }
 }
 

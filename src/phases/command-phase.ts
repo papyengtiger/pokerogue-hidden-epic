@@ -2,7 +2,7 @@ import type { TurnCommand } from "#app/battle";
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
 import { speciesStarterCosts } from "#balance/starters";
-import { TrappedTag } from "#data/battler-tags";
+import { discardOrphanedFrenzy, interruptFrenzy, selectFrenzyTargets, TrappedTag } from "#data/battler-tags";
 import { allMoves } from "#data/data-lists";
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
@@ -152,7 +152,12 @@ export class CommandPhase extends FieldPhase {
       }
     }
     if (entriesToDelete) {
-      moveQueue.splice(0, entriesToDelete);
+      const frenzy = playerPokemon.getTag(BattlerTagType.FRENZY);
+      const removed = moveQueue.splice(0, entriesToDelete);
+      // A disabled or otherwise unusable reserved attack really interrupts frenzy.
+      if (frenzy?.sourceMove !== undefined && removed.some(q => q.move === frenzy.sourceMove)) {
+        interruptFrenzy(playerPokemon, frenzy.sourceMove);
+      }
     }
   }
 
@@ -163,6 +168,7 @@ export class CommandPhase extends FieldPhase {
   private tryExecuteQueuedMove(): boolean {
     this.clearUnusableMoves();
     const playerPokemon = globalScene.getPlayerField()[this.fieldIndex];
+    discardOrphanedFrenzy(playerPokemon);
     const moveQueue = playerPokemon.getMoveQueue();
 
     if (moveQueue.length === 0) {
@@ -523,13 +529,19 @@ export class CommandPhase extends FieldPhase {
       skip: command === Command.FIGHT,
     };
 
+    const isFrenzyContinuation =
+      move !== undefined
+      && playerPokemon.getTag(BattlerTagType.FRENZY)?.sourceMove === moveId
+      && allMoves[moveId]?.hasAttr("FrenzyAttr");
     const moveTargets: MoveTargetSet =
       move === undefined || isDualRinkConverted(playerPokemon, allMoves[moveId])
         ? getMoveTargets(playerPokemon, moveId)
-        : {
-            targets: move.targets,
-            multiple: move.targets.length > 1,
-          };
+        : isFrenzyContinuation
+          ? { targets: selectFrenzyTargets(playerPokemon), multiple: false }
+          : {
+              targets: move.targets,
+              multiple: move.targets.length > 1,
+            };
 
     const waveIndex = globalScene.currentBattle.waveIndex;
 
@@ -983,7 +995,7 @@ export class CommandPhase extends FieldPhase {
     const playerPokemon = this.getPokemon();
     const trappedAbMessages: string[] = [];
     const isSwitch = this.isSwitch;
-    if (!playerPokemon.isTrapped(trappedAbMessages)) {
+    if (!playerPokemon.isTrapped(trappedAbMessages, true, isSwitch)) {
       return false;
     }
     if (trappedAbMessages.length > 0) {

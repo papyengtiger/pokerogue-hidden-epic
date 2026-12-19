@@ -231,7 +231,6 @@ export class VictoryPhase extends PokemonPhase {
       }
 
       if (gameMode.isEndless || !gameMode.isWaveFinal(currentWaveIndex)) {
-        globalScene.phaseManager.pushNew("EggLapsePhase");
         globalScene.phaseManager.pushNew("BerryPlanterLapsePhase");
         // 디 아더 전용 스토리 보상. 클래식의 지급 로직과 분리하여 다른 모드에 영향을 주지 않습니다.
         // EXP_SHARE(학습장치), EXP_CHARM(경험부적), SUPER_EXP_CHARM(좋은경험부적).

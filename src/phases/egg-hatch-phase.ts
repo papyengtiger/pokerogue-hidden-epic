@@ -59,8 +59,6 @@ export class EggHatchPhase extends Phase {
 
   /** The newly hatched {@link PlayerPokemon} */
   private pokemon: PlayerPokemon;
-  /** The index of which egg move is unlocked. 0-2 is common, 3 is rare */
-  private eggMoveIndex: number;
   /** Internal booleans representing if the egg is hatched, able to be skipped, or skipped */
   private hatched: boolean;
   private canSkip: boolean;
@@ -92,7 +90,7 @@ export class EggHatchPhase extends Phase {
 
       globalScene.gameData.eggs.splice(eggIndex, 1);
 
-      globalScene.fadeOutBgm(undefined, false);
+      this.eggLapsePhase.beginHatchBgm();
 
       this.eggHatchHandler = globalScene.ui.getHandler() as EggHatchSceneUiHandler;
 
@@ -227,13 +225,19 @@ export class EggHatchPhase extends Phase {
   }
 
   end() {
-    if (globalScene.phaseManager.hasPhaseOfType("EggHatchPhase")) {
-      this.eggHatchHandler.clear();
-    } else {
-      globalScene.time.delayedCall(250, () => globalScene.setModifiersVisible(true));
-    }
     this.pokemon?.destroy();
-    super.end();
+    if (globalScene.phaseManager.hasPhaseOfType("EggHatchPhase")) {
+      this.eggHatchHandler?.clear();
+      super.end();
+      return;
+    }
+
+    // Restore the normal battle UI before starting the next queued phase/command.
+    globalScene.time.delayedCall(250, () => globalScene.setModifiersVisible(true));
+    globalScene.ui.setModeForceTransition(UiMode.MESSAGE).then(() => {
+      this.eggLapsePhase.restoreHatchBgm();
+      super.end();
+    });
   }
 
   /**
@@ -382,9 +386,8 @@ export class EggHatchPhase extends Phase {
         globalScene.playSoundWithoutBgm("evolution_fanfare");
 
         const speciesName = this.pokemon.species.getExpandedSpeciesName();
-        const markTitle = this.pokemon.mark != null && this.pokemon.mark !== MarkId.NONE
-          ? getMarkData(this.pokemon.mark).title
-          : "";
+        const markTitle =
+          this.pokemon.mark != null && this.pokemon.mark !== MarkId.NONE ? getMarkData(this.pokemon.mark).title : "";
         const displayName = markTitle ? `${markTitle} ${speciesName}` : speciesName;
 
         globalScene.ui.showText(
@@ -395,8 +398,7 @@ export class EggHatchPhase extends Phase {
           () => {
             globalScene.gameData.updateSpeciesDexIvs(this.pokemon.species.speciesId, this.pokemon.ivs);
             globalScene.gameData.setPokemonCaught(this.pokemon, true, true).then(() => {
-              globalScene.gameData.setEggMoveUnlocked(this.pokemon.species, this.eggMoveIndex).then(value => {
-                this.eggHatchData.setEggMoveUnlocked(value);
+              this.eggHatchData.unlockEggMoves(true).then(() => {
                 globalScene.ui.showText("", 0);
                 this.end();
               });
@@ -493,7 +495,6 @@ export class EggHatchPhase extends Phase {
    */
   generatePokemon(): PlayerPokemon {
     this.eggHatchData = this.eggLapsePhase.generatePokemon(this.egg);
-    this.eggMoveIndex = this.eggHatchData.eggMoveIndex;
     return this.eggHatchData.pokemon;
   }
 }

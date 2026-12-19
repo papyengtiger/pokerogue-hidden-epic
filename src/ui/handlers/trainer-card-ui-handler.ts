@@ -16,12 +16,16 @@ import {
 import { trainerCardManager } from "#system/trainer-card-manager";
 import { trainerStrategyManager } from "#system/trainer-strategy-manager";
 import { allTrainerCards, type TrainerCard } from "#trainers/trainer-card/trainer-card";
+import { type TrainerStrategyEffect, TrainingSlotType } from "#trainers/trainer-strategy";
 import { addTextObject, getModifierTierTextTint } from "#ui/text";
 import { UiHandler } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import i18next from "i18next";
 
 const VISIBLE_ROWS = 7;
+const REFERENCE_TABS = ["slots", "strategy", "owned"] as const;
+type ReferenceTab = (typeof REFERENCE_TABS)[number];
+const REFERENCE_DETAIL_LINES = 6;
 
 /** Card rarity is independent of its BATTLE/GROWTH/FRIEND/EPIC category. */
 const cardTierLabels: Partial<Record<ModifierTier, string>> = {
@@ -89,9 +93,10 @@ export class TrainerCardUiHandler extends UiHandler {
   private fieldIndex = 0;
 
   // loadout state
-  private view: "slots" | "cards" = "slots";
+  private view: ReferenceTab | "cards" = "slots";
   private slotIndex = 0;
   private selectedRow = 0;
+  private ownedDetailPage = 0;
 
   // reward state
   private screen: "loadout" | "reward" = "loadout";
@@ -159,6 +164,7 @@ export class TrainerCardUiHandler extends UiHandler {
     this.fieldIndex = typeof args[0] === "number" ? args[0] : 0;
     this.view = "slots";
     this.selectedRow = 0;
+    this.ownedDetailPage = 0;
     trainerCardManager.syncSlotsWithStrategy();
     this.container.setVisible(true);
     this.render();
@@ -321,6 +327,16 @@ export class TrainerCardUiHandler extends UiHandler {
   }
 
   private getRows(): UiRow[] {
+    if (this.view === "strategy") {
+      return this.getStrategyEffectRows();
+    }
+    if (this.view === "owned") {
+      return this.getOwnedCards().map(card => ({
+        text: card.name,
+        color: this.getCategoryColor(card.category),
+        tier: card.tier,
+      }));
+    }
     if (this.view === "slots") {
       return trainerCardManager.getSlotTypes().map((type, index) => {
         const id = trainerCardManager.getEquipped()[index];
@@ -359,6 +375,337 @@ export class TrainerCardUiHandler extends UiHandler {
     ];
   }
 
+  /** Korean labels for the Korean locale; English fallback for other locales. */
+  private referenceText(ko: string, en: string): string {
+    return (i18next.resolvedLanguage ?? i18next.language ?? "ko").toLowerCase().startsWith("ko") ? ko : en;
+  }
+
+  private getOwnedCards(): TrainerCardEntry[] {
+    return allTrainerCards.filter(card => trainerCardManager.has(card.id));
+  }
+
+  private getCardDescription(card: TrainerCard): string {
+    return (
+      card.description?.trim() || this.referenceText("등록된 효과 설명이 없습니다.", "No effect description available.")
+    );
+  }
+
+  /** Derive the visible effect values from the same definitions used by battle calculations. */
+  private formatStrategyEffect(effect: TrainerStrategyEffect): UiRow {
+    const number = (value: number) => String(Number(value.toFixed(4)));
+    const multiplier = `×${number(effect.value)}`;
+    const percent = `${number(effect.value * 100)}%`;
+    const t = (ko: string, en: string) => this.referenceText(ko, en);
+    const benefit = 0x88eea6;
+    const penalty = 0xff9696;
+    const neutral = 0xd4d4d4;
+    const factor = (ko: string, en: string, inverted = false): UiRow => ({
+      text: `${t(ko, en)} ${multiplier}`,
+      color: effect.value === 1 ? neutral : (inverted ? effect.value < 1 : effect.value > 1) ? benefit : penalty,
+    });
+    switch (effect.id) {
+      case "DAMAGE_DEALT":
+        return factor("주는 피해", "Damage dealt");
+      case "DAMAGE_TAKEN":
+        return factor("받는 피해", "Damage taken", true);
+      case "EXPERIENCE_GAIN":
+        return factor("획득 경험치", "Experience gained");
+      case "GOLD_GAIN":
+        return factor("획득 골드", "Gold gained");
+      case "ROGUE_POINT_GAIN":
+        return factor("획득 로그 포인트", "Rogue points gained");
+      case "CANDY_GAIN":
+        return factor("획득 사탕", "Candies gained");
+      case "PARTY_STATS":
+        return factor("아군 능력치", "Ally stats");
+      case "MOVE_POWER":
+        return effect.value < 1
+          ? factor("직접 공격 기술 위력 (반사 피해 제외)", "Direct attack power (not reflected damage)")
+          : factor("공격 기술 위력", "Damaging move power");
+      case "RESISTED_MOVE_POWER":
+        return factor("0.5배 상성 기술 위력", "0.5× effective move power");
+      case "DOUBLE_RESISTED_MOVE_POWER":
+        return factor("0.25배 상성 기술 위력", "0.25× effective move power");
+      case "SUPER_EFFECTIVE_MOVE_POWER":
+        return factor("효과가 굉장한 기술 위력", "Super-effective move power");
+      case "CAPTURE_RATE":
+        return factor("포획률 (마스터볼 제외)", "Catch rate (except Master Ball)");
+      case "RECRUIT_RATE":
+        return factor("동료 영입 확률", "Recruitment probability");
+      case "HATCH_COUNT":
+        return factor("남은 알 부화 카운트", "Remaining egg hatch count", true);
+      case "FRIENDSHIP_EFFECT":
+        return factor("친밀도 효과", "Friendship effect");
+      case "BALL_RECYCLE_CHANCE":
+        return { text: t(`볼 회수 확률 ${percent}`, `Ball recycle chance ${percent}`), color: benefit };
+      case "LOW_BST_STATS": {
+        const inclusive = effect.note?.includes("<=") ?? false;
+        const symbol = inclusive ? "≤" : "<";
+        const threshold = effect.threshold ?? 580;
+        return factor(`종족값 합계 ${symbol} ${threshold}인 아군 능력치`, `Ally stats (BST ${symbol} ${threshold})`);
+      }
+      case "ON_MOVE_FAIL_BEST_STAT_STAGE":
+        return {
+          text: t(
+            `기술 빗나감/실패 시 최고 능력치 +${number(effect.value)}랭크`,
+            `Missed/failed move: highest stat +${number(effect.value)} stages`,
+          ),
+          color: benefit,
+        };
+      case "GUARANTEED_LOW_CATCH_RATE":
+        return {
+          text: t(
+            `포획 허용 시 기본 포획도 ≤ ${effect.threshold ?? 45} 확정 포획`,
+            `If permitted: guaranteed catch (base rate ≤ ${effect.threshold ?? 45})`,
+          ),
+          color: benefit,
+        };
+      case "GUARANTEED_LOW_RECRUIT_RATE": {
+        const threshold = number((effect.threshold ?? 0.5) * 100);
+        return {
+          text: t(
+            `영입 허용 시 기본 영입률 ≤ ${threshold}% 확정 영입`,
+            `If permitted: guaranteed recruit (base chance ≤ ${threshold}%)`,
+          ),
+          color: benefit,
+        };
+      }
+      case "END_TURN_HP_RECOVERY":
+        return {
+          text: t(`턴 종료 시 최대 HP의 ${percent} 회복`, `End of turn: heal ${percent} max HP`),
+          color: benefit,
+        };
+      case "END_TURN_STATUS_CURE":
+        return { text: t("턴 종료 시 상태이상 회복", "End of turn: cure status"), color: benefit };
+      case "END_TURN_NEGATIVE_STAT_CURE":
+        return {
+          text: t("턴 종료 시 하락한 능력치 랭크 복구", "End of turn: clear negative stat stages"),
+          color: benefit,
+        };
+      case "END_TURN_PP_RECOVERY":
+        return effect.value <= 0
+          ? { text: t("턴 종료 PP 회복 (현재 미적용)", "End-of-turn PP recovery (not implemented)"), color: neutral }
+          : {
+              text:
+                effect.value >= 1
+                  ? t("턴 종료 시 모든 기술 PP 전부 회복", "End of turn: fully restore PP of all moves")
+                  : t(`턴 종료 시 기술별 최대 PP의 ${percent} 회복`, `End of turn: restore ${percent} max PP per move`),
+              color: benefit,
+            };
+      default:
+        return { text: `${effect.id} ${multiplier}`, color: neutral };
+    }
+  }
+
+  private getStrategyEffectRows(): UiRow[] {
+    const effects = trainerStrategyManager.currentStrategy.effects;
+    return effects.length > 0
+      ? effects.map(effect => this.formatStrategyEffect(effect))
+      : [{ text: this.referenceText("전략 고유 효과 없음", "No inherent strategy effects") }];
+  }
+
+  private renderReferenceTabs(): void {
+    const width = globalScene.scaledCanvas.width;
+    const tabWidth = (width - 30) / REFERENCE_TABS.length;
+    const titles = [
+      this.referenceText("장착 슬롯", "Loadout"),
+      this.referenceText("현재 전략", "Strategy"),
+      this.referenceText("보유 카드", "Owned cards"),
+    ];
+    this.fitRewardText("◀", 9, 12, 10, 10, 0xe0e0e0);
+    this.fitRewardText("▶", width - 18, 12, 10, 10, 0xe0e0e0);
+    REFERENCE_TABS.forEach((tab, index) => {
+      const selected = this.view === tab;
+      const x = 16 + index * tabWidth;
+      const bg = globalScene.add.rectangle(x, 10, tabWidth - 2, 15, selected ? 0x434b67 : 0x232c40).setOrigin(0, 0);
+      if (selected) {
+        bg.setStrokeStyle(1, 0xffd66b);
+      }
+      this.contents.add(bg);
+      const label = this.fitRewardText(titles[index], x + 4, 12, tabWidth - 10, 10, selected ? 0xffd66b : 0xd4d4d4);
+      // Labels and tab hit areas are both visible, so touch/pointer input works too.
+      bg.setInteractive().on("pointerdown", () => this.switchReferenceTab(tab));
+      (label as Phaser.GameObjects.Text).setInteractive().on("pointerdown", () => this.switchReferenceTab(tab));
+    });
+  }
+
+  private switchReferenceTab(tab: ReferenceTab): boolean {
+    if (this.screen !== "loadout" || this.view === "cards" || !this.container.visible || this.view === tab) {
+      return false;
+    }
+    this.view = tab;
+    this.selectedRow = 0;
+    this.ownedDetailPage = 0;
+    globalScene.ui.hideTooltip();
+    this.render();
+    return true;
+  }
+
+  private renderStrategyReference(): void {
+    const width = globalScene.scaledCanvas.width;
+    const strategy = trainerStrategyManager.currentStrategy;
+    const { filled, total, complete } = trainerCardManager.getStrategyLoadoutStatus();
+    const t = (ko: string, en: string) => this.referenceText(ko, en);
+    this.fitRewardText(strategy.name || strategy.id, 15, 28, width - 30, 12, 0xffd66b);
+    const status =
+      strategy.effects.length === 0
+        ? t(`전략 고유 효과 없음 · ${filled}/${total} 슬롯`, `No inherent effects · ${filled}/${total} slots`)
+        : complete
+          ? t(`효과 활성화 · ${filled}/${total} 슬롯`, `Effects active · ${filled}/${total} slots`)
+          : t(
+              `효과 비활성화 · ${filled}/${total} 슬롯 (모두 장착 필요)`,
+              `Effects inactive · ${filled}/${total} slots (all required)`,
+            );
+    this.fitRewardText(
+      status,
+      15,
+      42,
+      width - 30,
+      10,
+      strategy.effects.length === 0 ? undefined : complete ? 0x88eea6 : 0xffd66b,
+    );
+    const slots = strategy.slots;
+    this.fitRewardText(
+      t(
+        `배틀 ${slots[TrainingSlotType.BATTLE]} / 육성 ${slots[TrainingSlotType.GROWTH]} / 프렌드 ${slots[TrainingSlotType.FRIEND]} / 에픽 ${slots[TrainingSlotType.EPIC]}`,
+        `Battle ${slots[TrainingSlotType.BATTLE]} / Growth ${slots[TrainingSlotType.GROWTH]} / Friend ${slots[TrainingSlotType.FRIEND]} / Epic ${slots[TrainingSlotType.EPIC]}`,
+      ),
+      15,
+      54,
+      width - 30,
+      9,
+    );
+
+    const rows = this.getStrategyEffectRows();
+    this.selectedRow = Math.max(0, Math.min(this.selectedRow, rows.length - 1));
+    const count = 6;
+    const start = Math.max(0, Math.min(this.selectedRow - count + 1, rows.length - count));
+    const end = Math.min(rows.length, start + count);
+    const panel = addWindow(10, 65, width - 20, 84).setOrigin(0, 0);
+    this.contents.add(panel);
+    for (let index = start; index < end; index++) {
+      const row = rows[index];
+      const y = 70 + (index - start) * 12;
+      const prefix = index === this.selectedRow ? "▶ " : "   ";
+      this.fitRewardText(`${prefix}${row.text}`, 15, y, width - 30, 10, row.color);
+    }
+    if (rows.length > count) {
+      this.fitRewardText(`${this.selectedRow + 1}/${rows.length}`, width - 47, 150, 34, 8);
+    }
+    this.fitRewardText(
+      t("←→ 탭  ↑↓ 효과 확인  X/Esc 닫기", "←→ tab  ↑↓ browse effects  X/Esc close"),
+      13,
+      160,
+      width - 26,
+      9,
+    );
+    globalScene.ui.hideTooltip();
+  }
+
+  private getOwnedDescriptionLines(card: TrainerCard): string[] {
+    // No ellipsis: unusually long descriptions can be read page by page.
+    return this.wrapRewardDescription(this.getCardDescription(card), 20, Number.POSITIVE_INFINITY);
+  }
+
+  private renderOwnedReference(): void {
+    const width = globalScene.scaledCanvas.width;
+    const t = (ko: string, en: string) => this.referenceText(ko, en);
+    const owned = this.getOwnedCards();
+    this.selectedRow = Math.max(0, Math.min(this.selectedRow, owned.length - 1));
+    const listWidth = Math.floor(width * 0.49);
+    const detailX = listWidth + 10;
+    const detailWidth = width - detailX - 10;
+    this.fitRewardText(
+      t(`보유 ${owned.length}/${allTrainerCards.length}장`, `Owned ${owned.length}/${allTrainerCards.length}`),
+      15,
+      29,
+      listWidth - 18,
+      10,
+    );
+    const start = Math.max(0, Math.min(this.selectedRow - VISIBLE_ROWS + 1, owned.length - VISIBLE_ROWS));
+    const end = Math.min(owned.length, start + VISIBLE_ROWS);
+    for (let index = start; index < end; index++) {
+      const card = owned[index];
+      const selected = index === this.selectedRow;
+      const y = 42 + (index - start) * 16;
+      if (selected) {
+        const selectionBg = globalScene.add.rectangle(11, y - 1, listWidth - 9, 13, 0x424c68).setOrigin(0, 0);
+        this.contents.add(selectionBg);
+      }
+      this.fitRewardText(selected ? "▶" : " ", 14, y, 9, 10, selected ? 0xffd66b : undefined);
+      this.addTierBall(card.tier, 30, y + 5, 10);
+      this.fitRewardText(card.name, 38, y, listWidth - 54, 10, this.getCategoryColor(card.category));
+      if (trainerCardManager.isEquipped(card.id)) {
+        this.fitRewardText("●", listWidth - 11, y, 10, 10, 0x88eea6);
+      }
+    }
+
+    const panel = addWindow(detailX, 28, detailWidth, 123).setOrigin(0, 0);
+    this.contents.add(panel);
+    const card = owned[this.selectedRow];
+    if (!card) {
+      this.fitRewardText(t("획득한 카드가 없습니다.", "No cards collected."), 15, 46, listWidth - 18, 12);
+      this.fitRewardText(
+        t("카드를 획득하면 효과가 표시됩니다.", "Collect a card to view its effect."),
+        detailX + 6,
+        35,
+        detailWidth - 12,
+        10,
+      );
+    } else {
+      const x = detailX + 6;
+      const usableWidth = detailWidth - 12;
+      this.fitRewardText(card.name, x, 34, usableWidth, 12, this.getCategoryColor(card.category));
+      this.fitRewardText(
+        `${getCategoryName(card.category)} / ${this.getCardTierLabel(card)}`,
+        x,
+        47,
+        usableWidth,
+        9,
+        getModifierTierTextTint(card.tier),
+      );
+      const equippedIndex = trainerCardManager.getEquipped().indexOf(card.id);
+      this.fitRewardText(
+        equippedIndex >= 0
+          ? t(`장착 중 (슬롯 ${equippedIndex + 1})`, `Equipped (slot ${equippedIndex + 1})`)
+          : t("미장착", "Not equipped"),
+        x,
+        58,
+        usableWidth,
+        10,
+        equippedIndex >= 0 ? 0x88eea6 : 0xb8b8b8,
+      );
+      const lines = this.getOwnedDescriptionLines(card);
+      const pages = Math.max(1, Math.ceil(lines.length / REFERENCE_DETAIL_LINES));
+      this.ownedDetailPage = Math.max(0, Math.min(this.ownedDetailPage, pages - 1));
+      const offset = this.ownedDetailPage * REFERENCE_DETAIL_LINES;
+      lines
+        .slice(offset, offset + REFERENCE_DETAIL_LINES)
+        .forEach((line, index) => this.fitRewardText(line, x, 73 + index * 10, usableWidth, 9));
+      if (pages > 1) {
+        this.fitRewardText(
+          t(
+            `설명 ${this.ownedDetailPage + 1}/${pages} · 확인: 다음`,
+            `Page ${this.ownedDetailPage + 1}/${pages} · confirm: next`,
+          ),
+          x,
+          137,
+          usableWidth,
+          9,
+          0xffd66b,
+        );
+      }
+    }
+    this.fitRewardText(
+      t("←→ 탭  ↑↓ 카드  ● 장착 중  X/Esc 닫기", "←→ tab  ↑↓ card  ● equipped  X/Esc close"),
+      13,
+      160,
+      width - 26,
+      9,
+    );
+    globalScene.ui.hideTooltip();
+  }
+
   private render(): void {
     this.contents.removeAll(true);
     if (this.screen === "reward") {
@@ -369,21 +716,29 @@ export class TrainerCardUiHandler extends UiHandler {
   }
 
   private renderLoadout(): void {
+    if (this.view !== "cards") {
+      this.renderReferenceTabs();
+    }
+    if (this.view === "strategy") {
+      this.renderStrategyReference();
+      return;
+    }
+    if (this.view === "owned") {
+      this.renderOwnedReference();
+      return;
+    }
     const rows = this.getRows();
     const slotType = trainerCardManager.getSlotTypes()[this.slotIndex];
-    const titleText =
-      this.view === "slots"
-        ? i18next.t("trainerCard:ui.loadoutTitle", { defaultValue: "트레이닝 카드 / 장착 슬롯" })
-        : i18next.t("trainerCard:ui.slotTitle", {
-            defaultValue: "슬롯 {{index}} / {{category}}",
-            index: this.slotIndex + 1,
-            category: getCategoryName(slotType),
-          });
-    const title = addTextObject(13, 13, titleText, TextStyle.WINDOW);
     if (this.view === "cards") {
+      const titleText = i18next.t("trainerCard:ui.slotTitle", {
+        defaultValue: "슬롯 {{index}} / {{category}}",
+        index: this.slotIndex + 1,
+        category: getCategoryName(slotType),
+      });
+      const title = addTextObject(13, 13, titleText, TextStyle.WINDOW);
       this.applyTextTint(title, this.getCategoryColor(slotType));
+      this.contents.add(title);
     }
-    this.contents.add(title);
     if (this.view === "slots") {
       const progress = trainerStrategyManager.getProgress(
         trainerCardManager.exportSaveData().owned.length,
@@ -407,7 +762,7 @@ export class TrainerCardUiHandler extends UiHandler {
               slots: progress.nextSlotCount,
               floors: progress.strategyFloorsLeft,
             });
-      this.fitRewardText(`${cardText} / ${strategyText}`, 13, 25, globalScene.scaledCanvas.width - 26, 8);
+      this.fitRewardText(`${cardText} / ${strategyText}`, 13, 27, globalScene.scaledCanvas.width - 26, 8);
       const { filled, total, complete } = trainerCardManager.getStrategyLoadoutStatus();
       const strategy = trainerStrategyManager.currentStrategy;
       const status =
@@ -431,7 +786,7 @@ export class TrainerCardUiHandler extends UiHandler {
       this.fitRewardText(
         status,
         13,
-        35,
+        37,
         globalScene.scaledCanvas.width - 26,
         8,
         strategy.effects.length === 0 ? undefined : complete ? 0x55cc77 : 0xffd66b,
@@ -443,7 +798,7 @@ export class TrainerCardUiHandler extends UiHandler {
     const first = Math.min(start, Math.max(0, rows.length - visibleRows));
 
     for (let i = first; i < Math.min(rows.length, first + visibleRows); i++) {
-      const y = (this.view === "slots" ? 45 : 34) + (i - first) * 17;
+      const y = (this.view === "slots" ? 47 : 34) + (i - first) * 17;
       const prefix = i === this.selectedRow ? "▶ " : "   ";
       const row = rows[i];
       if (row.tier !== undefined) {
@@ -477,22 +832,19 @@ export class TrainerCardUiHandler extends UiHandler {
       );
     }
 
-    this.contents.add(
-      addTextObject(
-        13,
-        159,
-        i18next.t("trainerCard:ui.loadoutControls", { defaultValue: "↑↓ 선택   Z/Enter 확인   X/Esc 뒤로" }),
-        TextStyle.WINDOW,
-      ),
-    );
+    const controls =
+      this.view === "slots"
+        ? this.referenceText("←→ 탭  ↑↓ 선택  확인 장착  X/Esc 닫기", "←→ tab  ↑↓ select  confirm: equip  X/Esc close")
+        : i18next.t("trainerCard:ui.loadoutControls", { defaultValue: "↑↓ 선택   Z/Enter 확인   X/Esc 뒤로" });
+    this.fitRewardText(controls, 13, 159, globalScene.scaledCanvas.width - 26, 10);
 
-    if (this.view === "cards") {
-      const current = this.getCardChoices()[this.selectedRow];
-      if (current) {
-        globalScene.ui.showTooltip(this.formatCardName(current), current.description);
-      } else {
-        globalScene.ui.hideTooltip();
-      }
+    const equippedId = this.view === "slots" ? trainerCardManager.getEquipped()[this.selectedRow] : null;
+    const current =
+      this.view === "cards"
+        ? this.getCardChoices()[this.selectedRow]
+        : allTrainerCards.find(card => card.id === equippedId);
+    if (current) {
+      globalScene.ui.showTooltip(this.formatCardName(current), this.getCardDescription(current));
     } else {
       globalScene.ui.hideTooltip();
     }
@@ -804,6 +1156,12 @@ export class TrainerCardUiHandler extends UiHandler {
   }
 
   private processLoadoutInput(button: Button): boolean {
+    if (this.view !== "cards" && (button === Button.LEFT || button === Button.RIGHT)) {
+      const index = REFERENCE_TABS.indexOf(this.view);
+      const delta = button === Button.LEFT ? -1 : 1;
+      return this.switchReferenceTab(REFERENCE_TABS[(index + delta + REFERENCE_TABS.length) % REFERENCE_TABS.length]);
+    }
+
     const rows = this.getRows();
 
     if (button === Button.CANCEL) {
@@ -823,12 +1181,31 @@ export class TrainerCardUiHandler extends UiHandler {
       }
       const delta = button === Button.UP ? -1 : 1;
       this.selectedRow = (this.selectedRow + delta + rows.length) % rows.length;
+      this.ownedDetailPage = 0;
       this.render();
       return true;
     }
 
     if (button !== Button.ACTION || rows.length === 0) {
       return false;
+    }
+
+    // Reference tabs are read-only; confirm never equips or changes strategy.
+    if (this.view === "strategy") {
+      return false;
+    }
+    if (this.view === "owned") {
+      const card = this.getOwnedCards()[this.selectedRow];
+      if (!card) {
+        return false;
+      }
+      const pages = Math.max(1, Math.ceil(this.getOwnedDescriptionLines(card).length / REFERENCE_DETAIL_LINES));
+      if (pages <= 1) {
+        return false;
+      }
+      this.ownedDetailPage = (this.ownedDetailPage + 1) % pages;
+      this.render();
+      return true;
     }
 
     if (this.view === "slots") {

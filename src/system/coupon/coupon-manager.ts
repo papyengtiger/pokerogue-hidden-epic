@@ -1,5 +1,6 @@
 import { globalScene } from "#app/global-scene";
 import { type CouponData, type CouponReward, coupons } from "#system/coupon/coupon-data";
+import { VoucherType } from "#system/voucher";
 
 export enum CouponRedeemResult {
   SUCCESS = "SUCCESS",
@@ -117,6 +118,24 @@ export class CouponManager {
         gameData.addRoguePoints(reward.amount);
         return true;
 
+      case "VOUCHER": {
+        // Directly credit the same persistent voucher balance used by egg gacha.
+        // Voucher amounts are not storage items or pre-hatched eggs.
+        const current = gameData.voucherCounts[reward.voucherType] ?? 0;
+        const next = current + reward.amount;
+        if (
+          !Number.isSafeInteger(current)
+          || current < 0
+          || !Number.isSafeInteger(reward.amount)
+          || reward.amount <= 0
+          || !Number.isSafeInteger(next)
+        ) {
+          return false;
+        }
+        gameData.voucherCounts[reward.voucherType] = next;
+        return true;
+      }
+
       case "BANK_GOLD": {
         const before = gameData.bankMoney;
         const result = gameData.addBankMoney(reward.amount);
@@ -155,6 +174,32 @@ export class CouponManager {
 
     const coupon = validation.coupon;
     const gameData = globalScene.gameData;
+
+    // Check the complete voucher payout before changing any balances.
+    // This also handles future coupons containing two rewards of the same type.
+    const voucherTotals = new Map<VoucherType, number>();
+    for (const reward of coupon.rewards) {
+      if (reward.type !== "VOUCHER") {
+        continue;
+      }
+      const current = gameData.voucherCounts[reward.voucherType] ?? 0;
+      const next = (voucherTotals.get(reward.voucherType) ?? current) + reward.amount;
+      if (
+        typeof VoucherType[reward.voucherType] !== "string"
+        || !Number.isSafeInteger(current)
+        || current < 0
+        || !Number.isSafeInteger(reward.amount)
+        || reward.amount <= 0
+        || !Number.isSafeInteger(next)
+      ) {
+        return {
+          result: CouponRedeemResult.REWARD_FAILED,
+          coupon,
+          message: "바우처 보유량 또는 지급량이 올바르지 않습니다.",
+        };
+      }
+      voucherTotals.set(reward.voucherType, next);
+    }
 
     // 혹시 기존 세이브라 usedCoupons가 없다면 생성
     gameData.usedCoupons ??= [];

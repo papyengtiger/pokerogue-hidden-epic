@@ -1,3 +1,10 @@
+import {
+  extraStrikeMultiplier,
+  finishPowerHeal,
+  formEffectState,
+  formMoveState,
+  nativeFormHolder,
+} from "#abilities/form-ability-effects";
 /* biome-ignore-start lint/correctness/noUnusedImports: tsdoc imports */
 import type { BattleScene } from "#app/battle-scene";
 import type { SpeciesFormChangeRevertWeatherFormTrigger } from "#data/form-change-triggers";
@@ -2187,7 +2194,7 @@ export class AddSecondStrikeAbAttr extends PreAttackAbAttr {
   /**
    * @param damageMultiplier - The damage multiplier for the second strike, relative to the first
    */
-  constructor(private damageMultiplier: number) {
+  constructor(private damageMultiplier: number | readonly number[]) {
     super(false);
   }
 
@@ -2202,13 +2209,19 @@ export class AddSecondStrikeAbAttr extends PreAttackAbAttr {
    * Add one to the move's hit count, and, if the pokemon has only one hit left, sets the damage multiplier
    * to the damage multiplier of this ability.
    */
-  override apply({ hitCount, multiplier, pokemon }: AddSecondStrikeAbAttrParams): void {
+  override apply({ hitCount, multiplier, pokemon, move, simulated }: AddSecondStrikeAbAttrParams): void {
+    const ratios = typeof this.damageMultiplier === "number" ? [this.damageMultiplier] : this.damageMultiplier;
     if (hitCount?.value) {
-      hitCount.value += 1;
+      hitCount.value += ratios.length;
+      if (!simulated) {
+        formMoveState(pokemon, move).ratios.push(...ratios);
+      }
     }
-
-    if (multiplier?.value && pokemon.turnData.hitsLeft === 1) {
-      multiplier.value = this.damageMultiplier;
+    if (multiplier?.value) {
+      const ratio = extraStrikeMultiplier(pokemon, move);
+      if (ratio !== undefined) {
+        multiplier.value = ratio;
+      }
     }
   }
 }
@@ -3928,6 +3941,49 @@ export class PostSummonWeatherChangeAbAttr extends PostSummonAbAttr {
   }
 }
 
+/**
+ * Terraform Zero on a holder without Terapagos's native Stellar transformation.
+ * Clear both effects in one ability application so the once-per-battle condition
+ * cannot consume the weather removal before the terrain removal.
+ */
+export class TerraformZeroOnSummonAbAttr extends PostSummonAbAttr {
+  constructor() {
+    // Only actual entry, not gaining this ability while already on the field.
+    super(true, false);
+  }
+
+  override canApply({ pokemon }: AbAttrBaseParams): boolean {
+    if (
+      (pokemon.species.speciesId === SpeciesId.TERAPAGOS && !pokemon.isFusion())
+      || blocksFieldCreationByAbsoluteZone(pokemon)
+      || pokemon.waveData.abilitiesApplied.has(AbilityId.TERAFORM_ZERO)
+    ) {
+      return false;
+    }
+
+    const arena = globalScene.arena;
+    return arena.canSetWeather(WeatherType.NONE) || arena.canSetTerrain(TerrainType.NONE);
+  }
+
+  override apply({ pokemon, simulated }: AbAttrBaseParams): void {
+    if (simulated) {
+      return;
+    }
+
+    const arena = globalScene.arena;
+    let cleared = false;
+    if (arena.canSetWeather(WeatherType.NONE)) {
+      cleared = arena.trySetWeather(WeatherType.NONE, pokemon) || cleared;
+    }
+    if (arena.canSetTerrain(TerrainType.NONE)) {
+      cleared = arena.trySetTerrain(TerrainType.NONE, true, pokemon) || cleared;
+    }
+    if (cleared) {
+      pokemon.waveData.abilitiesApplied.add(AbilityId.TERAFORM_ZERO);
+    }
+  }
+}
+
 export class PostSummonTerrainChangeAbAttr extends PostSummonAbAttr {
   private terrainType: TerrainType;
 
@@ -4211,6 +4267,9 @@ export class PostSummonFormChangeByWeatherAbAttr extends PostSummonAbAttr {
    * Determine if the pokemon has a forme change that is triggered by the weather
    */
   override canApply({ pokemon }: AbAttrBaseParams): boolean {
+    if (!nativeFormHolder(pokemon, this.ability)) {
+      return false;
+    }
     // 날씨 효과를 무시하는 아이템 확인 (예: Utility Umbrella)
     const ignoreWeather = globalScene
       .getActiveModifiers(IgnoreWeatherEffectsItemModifier)
@@ -5424,7 +5483,7 @@ export class PostWeatherChangeFormChangeAbAttr extends PostWeatherChangeAbAttr {
     const isCherrimWithFlowerGift =
       pokemon.species.speciesId === SpeciesId.CHERRIM && this.ability === AbilityId.FLOWER_GIFT;
 
-    return isCastformWithForecast || isCherrimWithFlowerGift;
+    return !pokemon.isFusion() && (isCastformWithForecast || isCherrimWithFlowerGift);
   }
 
   /**
@@ -6079,6 +6138,140 @@ export class PostTurnFormChangeAbAttr extends PostTurnAbAttr {
  * Attribute used for abilities (Bad Dreams) that damages the opponents for being asleep
  * @sealed
  */
+/** A power construct transformation and its heal are separate from species. */
+function canActivatePowerConstruct(pokemon: Pokemon): boolean {
+  return !pokemon.isFainted() && pokemon.getHpRatio() <= 0.5 && !formEffectState(pokemon).powerUsed;
+}
+function activatePowerConstruct(pokemon: Pokemon): void {
+  if (!canActivatePowerConstruct(pokemon)) {
+    return;
+  }
+  const state = formEffectState(pokemon);
+  state.powerUsed = true;
+  state.powerHealPending = true;
+  if (
+    nativeFormHolder(pokemon, AbilityId.POWER_CONSTRUCT)
+    && ["50-pc", "10-pc"].includes(pokemon.getFormKey())
+    && pokemonFormChanges[pokemon.species.speciesId]?.some(
+      fc => fc.findTrigger(SpeciesFormChangeAbilityTrigger) && fc.canChange(pokemon),
+    )
+  ) {
+    globalScene.triggerPokemonFormChange(pokemon, SpeciesFormChangeAbilityTrigger, false);
+  } else {
+    finishPowerHeal(pokemon);
+    pokemon.updateInfo();
+  }
+}
+class PowerConstructSummonAbAttr extends PostSummonAbAttr {
+  override canApply({ pokemon, simulated }: AbAttrBaseParams): boolean {
+    return !simulated && canActivatePowerConstruct(pokemon);
+  }
+  override apply({ pokemon, simulated }: AbAttrBaseParams): void {
+    if (!simulated) {
+      activatePowerConstruct(pokemon);
+    }
+  }
+}
+class PowerConstructTurnAbAttr extends PostTurnAbAttr {
+  override canApply({ pokemon, simulated }: AbAttrBaseParams): boolean {
+    return !simulated && canActivatePowerConstruct(pokemon);
+  }
+  override apply({ pokemon, simulated }: AbAttrBaseParams): void {
+    if (!simulated) {
+      activatePowerConstruct(pokemon);
+    }
+  }
+}
+class HungerTurnAbAttr extends PostTurnAbAttr {
+  override canApply({ pokemon, simulated }: AbAttrBaseParams): boolean {
+    return (
+      !simulated
+      && !pokemon.isFainted()
+      && (!nativeFormHolder(pokemon, AbilityId.HUNGER_SWITCH) || !pokemon.isTerastallized)
+    );
+  }
+  override apply({ pokemon, simulated }: AbAttrBaseParams): void {
+    if (simulated) {
+      return;
+    }
+    if (nativeFormHolder(pokemon, AbilityId.HUNGER_SWITCH)) {
+      globalScene.triggerPokemonFormChange(pokemon, SpeciesFormChangeAbilityTrigger, false);
+    } else {
+      const state = formEffectState(pokemon);
+      state.hunger = !state.hunger;
+    }
+  }
+}
+class HungerAttackAbAttr extends PostAttackAbAttr {
+  override canApply({ pokemon, opponent, move, damage, simulated }: PostMoveInteractionAbAttrParams): boolean {
+    return (
+      !simulated
+      && damage > 0
+      && pokemon !== opponent
+      && !opponent.isFainted()
+      && move.category !== MoveCategory.STATUS
+      && !move.hitsSubstitute(pokemon, opponent)
+      && !opponent.hasAbilityWithAttr("IgnoreMoveEffectsAbAttr")
+      && !formMoveState(pokemon, move).hungerTargets.has(opponent.id)
+    );
+  }
+  override apply({ pokemon, opponent, move, simulated }: PostMoveInteractionAbAttrParams): void {
+    if (simulated) {
+      return;
+    }
+    const state = formMoveState(pokemon, move);
+    if (state.hungerTargets.has(opponent.id)) {
+      return;
+    }
+    state.hungerTargets.add(opponent.id);
+    if (pokemon.randBattleSeedInt(100) >= 50) {
+      return;
+    }
+    const hungry = nativeFormHolder(pokemon, AbilityId.HUNGER_SWITCH)
+      ? pokemon.getFormKey() === "hangry"
+      : formEffectState(pokemon).hunger;
+    if (hungry) {
+      opponent.addTag(BattlerTagType.FLINCHED, 1, move.id, pokemon.id);
+    } else {
+      opponent.trySetStatus(StatusEffect.PARALYSIS, pokemon);
+    }
+  }
+}
+class HeroSwitchOutAbAttr extends PreSwitchOutAbAttr {
+  override canApply({ pokemon, simulated }: AbAttrBaseParams): boolean {
+    return !simulated && !pokemon.isFainted();
+  }
+  override apply({ pokemon, simulated }: AbAttrBaseParams): void {
+    if (simulated || pokemon.isFainted()) {
+      return;
+    }
+    const state = formEffectState(pokemon);
+    state.heroActivated = true;
+    state.heroReturnPending = true;
+    if (nativeFormHolder(pokemon, AbilityId.ZERO_TO_HERO) && pokemon.getFormKey() === "zero") {
+      globalScene.triggerPokemonFormChange(pokemon, SpeciesFormChangeAbilityTrigger, false);
+    }
+  }
+}
+class HeroReturnAbAttr extends PostSummonAbAttr {
+  override canApply({ pokemon, simulated }: AbAttrBaseParams): boolean {
+    return !simulated && formEffectState(pokemon).heroReturnPending;
+  }
+  override apply({ pokemon, simulated }: AbAttrBaseParams): void {
+    if (simulated || !formEffectState(pokemon).heroReturnPending) {
+      return;
+    }
+    formEffectState(pokemon).heroReturnPending = false;
+    globalScene.phaseManager.unshiftNew(
+      "StatStageChangePhase",
+      pokemon.getBattlerIndex(),
+      true,
+      [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD],
+      1,
+    );
+  }
+}
+
 export class PostTurnHurtIfSleepingAbAttr extends PostTurnAbAttr {
   override canApply({ pokemon, simulated }: AbAttrBaseParams): boolean {
     return pokemon.getOpponents().some(opp => {
@@ -7475,8 +7668,15 @@ export class FormBlockDamageAbAttr extends ReceivedMoveDamageMultiplierAbAttr {
    * Removes the appropriate `BattlerTagType` when hit by an attack and is in its defense form.
    */
   override apply({ pokemon, simulated, damage }: PreDefendModifyDamageAbAttrParams): void {
+    damage.value = this.multiplier;
     if (!simulated) {
-      damage.value = this.multiplier;
+      const state = formEffectState(pokemon);
+      if (this.tagType === BattlerTagType.DISGUISE) {
+        state.disguiseSpent = true;
+      }
+      if (this.tagType === BattlerTagType.ICE_FACE) {
+        state.iceSpent = true;
+      }
       pokemon.removeTag(this.tagType);
       if (this.recoilDamageFunc) {
         pokemon.damageAndUpdate(this.recoilDamageFunc(pokemon), {
@@ -8171,6 +8371,7 @@ const AbilityAttrs = Object.freeze({
   PostSummonClearAllyStatStagesAbAttr,
   DownloadAbAttr,
   PostSummonWeatherChangeAbAttr,
+  TerraformZeroOnSummonAbAttr,
   PostSummonTerrainChangeAbAttr,
   PostSummonHealStatusAbAttr,
   PostSummonFormChangeAbAttr,
@@ -8645,7 +8846,6 @@ export function initAbilities() {
     new Ability(AbilityId.FORECAST, 3, -2)
       .uncopiable()
       .unreplaceable()
-      .attr(NoFusionAbilityAbAttr)
       .attr(PostSummonFormChangeByWeatherAbAttr, AbilityId.FORECAST)
       .attr(PostWeatherChangeFormChangeAbAttr, AbilityId.FORECAST, [ WeatherType.NONE, WeatherType.SANDSTORM, WeatherType.STRONG_WINDS, WeatherType.FOG ]),
     new Ability(AbilityId.STICKY_HOLD, 3)
@@ -8843,9 +9043,8 @@ export function initAbilities() {
       .unsuppressable()
       .unreplaceable(),
     new Ability(AbilityId.FLOWER_GIFT, 4, -2)
-      .conditionalAttr(getWeatherCondition(WeatherType.SUNNY || WeatherType.HARSH_SUN), StatMultiplierAbAttr, [ Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD ], 1.5)
-      .conditionalAttr(getWeatherCondition(WeatherType.SUNNY || WeatherType.HARSH_SUN), AllyStatMultiplierAbAttr, [ Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD ], 1.5)
-      .attr(NoFusionAbilityAbAttr)
+      .conditionalAttr(getWeatherCondition(WeatherType.SUNNY, WeatherType.HARSH_SUN), StatMultiplierAbAttr, [ Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD ], 1.5)
+      .conditionalAttr(getWeatherCondition(WeatherType.SUNNY, WeatherType.HARSH_SUN), AllyStatMultiplierAbAttr, [ Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD ], 1.5)
       .attr(PostSummonFormChangeByWeatherAbAttr, AbilityId.FLOWER_GIFT)
       .attr(PostWeatherChangeFormChangeAbAttr, AbilityId.FLOWER_GIFT, [ WeatherType.NONE, WeatherType.SANDSTORM, WeatherType.STRONG_WINDS, WeatherType.FOG, WeatherType.HAIL, WeatherType.HEAVY_RAIN, WeatherType.SNOW, WeatherType.RAIN ])
       .uncopiable()
@@ -8997,10 +9196,10 @@ export function initAbilities() {
       .attr(MoveTypePowerBoostAbAttr, PokemonType.STEEL, 1.2)
       .bypassFaint(),
     new Ability(AbilityId.ZEN_MODE, 5)
-      .attr(PostBattleInitFormChangeAbAttr, () => 0)
-      .attr(PostSummonFormChangeAbAttr, p => p.getHpRatio() <= 0.5 ? 1 : 0)
-      .attr(PostTurnFormChangeAbAttr, p => p.getHpRatio() <= 0.5 ? 1 : 0)
-      .attr(NoFusionAbilityAbAttr)
+      .conditionalAttr(p => nativeFormHolder(p, AbilityId.ZEN_MODE), PostBattleInitFormChangeAbAttr, () => 0)
+      .conditionalAttr(p => nativeFormHolder(p, AbilityId.ZEN_MODE), PostSummonFormChangeAbAttr, p => p.getHpRatio() <= 0.5 ? 1 : 0)
+      .conditionalAttr(p => nativeFormHolder(p, AbilityId.ZEN_MODE), PostTurnFormChangeAbAttr, p => p.getHpRatio() <= 0.5 ? 1 : 0)
+      .attr(MovePowerBoostAbAttr, (_u, _t, m) => m.category !== MoveCategory.STATUS, 2)
       .uncopiable()
       .unreplaceable()
       .unsuppressable()
@@ -9066,7 +9265,8 @@ export function initAbilities() {
       .ignorable()
       .partial(), // Mold Breaker ally should not be affected by Sweet Veil
     new Ability(AbilityId.STANCE_CHANGE, 6)
-      .attr(NoFusionAbilityAbAttr)
+      .attr(MovePowerBoostAbAttr, (u, _t, m) => formEffectState(u).stanceOffensive && m.category !== MoveCategory.STATUS, 1.25)
+      .attr(ReceivedMoveDamageMultiplierAbAttr, (p, _u, m) => !formEffectState(p).stanceOffensive && m.category !== MoveCategory.STATUS, 0.75)
       .uncopiable()
       .unreplaceable()
       .unsuppressable(),
@@ -9136,14 +9336,14 @@ export function initAbilities() {
     new Ability(AbilityId.SHIELDS_DOWN, 7, -1)
       // Change into Meteor Form on switch-in or turn end if HP >= 50%,
       // or Core Form if HP <= 50%.
-      .attr(PostBattleInitFormChangeAbAttr, p => p.formIndex % 7)
-      .attr(PostSummonFormChangeAbAttr, p => p.formIndex % 7 + (p.getHpRatio() <= 0.5 ? 7 : 0))
-      .attr(PostTurnFormChangeAbAttr, p => p.formIndex % 7 + (p.getHpRatio() <= 0.5 ? 7 : 0))
+      .conditionalAttr(p => nativeFormHolder(p, AbilityId.SHIELDS_DOWN), PostBattleInitFormChangeAbAttr, p => p.formIndex % 7)
+      .conditionalAttr(p => nativeFormHolder(p, AbilityId.SHIELDS_DOWN), PostSummonFormChangeAbAttr, p => p.formIndex % 7 + (p.getHpRatio() <= 0.5 ? 7 : 0))
+      .conditionalAttr(p => nativeFormHolder(p, AbilityId.SHIELDS_DOWN), PostTurnFormChangeAbAttr, p => p.formIndex % 7 + (p.getHpRatio() <= 0.5 ? 7 : 0))
       // All variants of Meteor Form are immune to status effects & Yawn
-      .conditionalAttr(p => p.formIndex < 7, StatusEffectImmunityAbAttr)
-      .conditionalAttr(p => p.formIndex < 7, BattlerTagImmunityAbAttr, BattlerTagType.DROWSY)
-      .attr(NoFusionAbilityAbAttr)
+      .conditionalAttr(p => nativeFormHolder(p, AbilityId.SHIELDS_DOWN) ? p.formIndex < 7 : p.getHpRatio() > 0.5, StatusEffectImmunityAbAttr)
+      .conditionalAttr(p => nativeFormHolder(p, AbilityId.SHIELDS_DOWN) ? p.formIndex < 7 : p.getHpRatio() > 0.5, BattlerTagImmunityAbAttr, BattlerTagType.DROWSY)
       .attr(NoTransformAbilityAbAttr)
+      .conditionalAttr(p => p.getHpRatio() <= 0.5, StatMultiplierAbAttr, [Stat.ATK, Stat.SPATK], 1.5)
       .uncopiable()
       .unreplaceable()
       .unsuppressable()
@@ -9177,27 +9377,26 @@ export function initAbilities() {
     new Ability(AbilityId.SURGE_SURFER, 7)
       .conditionalAttr(getTerrainCondition(TerrainType.ELECTRIC), StatMultiplierAbAttr, Stat.SPD, 2),
     new Ability(AbilityId.SCHOOLING, 7, -1)
-      .attr(PostBattleInitFormChangeAbAttr, () => 0)
-      .attr(PostSummonFormChangeAbAttr, p => p.level < 20 || p.getHpRatio() <= 0.25 ? 0 : 1)
-      .attr(PostTurnFormChangeAbAttr, p => p.level < 20 || p.getHpRatio() <= 0.25 ? 0 : 1)
-      .attr(NoFusionAbilityAbAttr)
+      .conditionalAttr(p => nativeFormHolder(p, AbilityId.SCHOOLING), PostBattleInitFormChangeAbAttr, () => 0)
+      .conditionalAttr(p => nativeFormHolder(p, AbilityId.SCHOOLING), PostSummonFormChangeAbAttr, p => p.level < 20 || p.getHpRatio() <= 0.25 ? 0 : 1)
+      .conditionalAttr(p => nativeFormHolder(p, AbilityId.SCHOOLING), PostTurnFormChangeAbAttr, p => p.level < 20 || p.getHpRatio() <= 0.25 ? 0 : 1)
+      .attr(AddSecondStrikeAbAttr, [0.5, 0.25])
       .uncopiable()
       .unreplaceable()
       .unsuppressable()
       .bypassFaint(),
     new Ability(AbilityId.DISGUISE, 7)
       .attr(NoTransformAbilityAbAttr)
-      .attr(NoFusionAbilityAbAttr)
-      // Add BattlerTagType.DISGUISE if the pokemon is in its disguised form
-      .conditionalAttr(pokemon => pokemon.formIndex === 0, PostSummonAddBattlerTagAbAttr, BattlerTagType.DISGUISE, 0, false)
+            // Add BattlerTagType.DISGUISE if the pokemon is in its disguised form
+      .conditionalAttr(pokemon => nativeFormHolder(pokemon, AbilityId.DISGUISE) ? pokemon.formIndex === 0 : !formEffectState(pokemon).disguiseSpent, PostSummonAddBattlerTagAbAttr, BattlerTagType.DISGUISE, 0, false)
       .attr(FormBlockDamageAbAttr,
         (target, user, move) => !!target.getTag(BattlerTagType.DISGUISE)
           && !canStalwartBypass(user, target, move)
           && target.getMoveEffectiveness(user, move) > 0, 0, BattlerTagType.DISGUISE,
         (pokemon, abilityName) => i18next.t("abilityTriggers:disguiseAvoidedDamage", { pokemonNameWithAffix: getPokemonNameWithAffix(pokemon), abilityName }),
         (pokemon) => toDmgValue(pokemon.getMaxHp() / 8))
-      .attr(PostBattleInitFormChangeAbAttr, () => 0)
-      .attr(PostFaintFormChangeAbAttr, () => 0)
+      .conditionalAttr(p => nativeFormHolder(p, AbilityId.DISGUISE), PostBattleInitFormChangeAbAttr, () => 0)
+      .conditionalAttr(p => nativeFormHolder(p, AbilityId.DISGUISE), PostFaintFormChangeAbAttr, () => 0)
       .uncopiable()
       .unreplaceable()
       .unsuppressable()
@@ -9223,7 +9422,6 @@ export function initAbilities() {
   PostVictoryStatStageChangeAbAttr,
   groupStatChange([Stat.ATK, Stat.SPATK, Stat.SPD], 1),
 )
-  .attr(NoFusionAbilityAbAttr)
   .uncopiable()
   .unreplaceable()
   .unsuppressable()
@@ -9231,11 +9429,11 @@ export function initAbilities() {
     new Ability(AbilityId.POWER_CONSTRUCT, 7)
       // Change to 10% complete or 50% complete on switchout/turn end if at <50% HP;
       // revert to 10% PC or 50% PC before a new battle starts
-      .conditionalAttr(p => p.formIndex === 4 || p.formIndex === 5, PostBattleInitFormChangeAbAttr, p => p.formIndex - 2)
-      .conditionalAttr(p => p.getHpRatio() <= 0.5 && (p.formIndex === 2 || p.formIndex === 3), PostSummonFormChangeAbAttr, p => p.formIndex + 2)
-      .conditionalAttr(p => p.getHpRatio() <= 0.5 && (p.formIndex === 2 || p.formIndex === 3), PostTurnFormChangeAbAttr, p => p.formIndex + 2)
-      .conditionalAttr(p => p.formIndex === 4 || p.formIndex === 5, PostFaintFormChangeAbAttr, p => p.formIndex - 2)
-      .attr(NoFusionAbilityAbAttr)
+      .conditionalAttr(p => nativeFormHolder(p, AbilityId.POWER_CONSTRUCT) && (p.formIndex === 4 || p.formIndex === 5), PostBattleInitFormChangeAbAttr, p => p.formIndex - 2)
+      .attr(PowerConstructSummonAbAttr)
+      .attr(PowerConstructTurnAbAttr)
+      .attr(AddSecondStrikeAbAttr, [0.75, 0.5, 0.25])
+      .conditionalAttr(p => nativeFormHolder(p, AbilityId.POWER_CONSTRUCT) && (p.formIndex === 4 || p.formIndex === 5), PostFaintFormChangeAbAttr, p => p.formIndex - 2)
       .uncopiable()
       .unreplaceable()
       .unsuppressable()
@@ -9355,7 +9553,6 @@ export function initAbilities() {
      */
     new Ability(AbilityId.GULP_MISSILE, 8)
       .attr(NoTransformAbilityAbAttr)
-      .attr(NoFusionAbilityAbAttr)
       .unsuppressable()
       .uncopiable()
       .unreplaceable()
@@ -9383,9 +9580,8 @@ export function initAbilities() {
       .attr(DoubleBerryEffectAbAttr),
     new Ability(AbilityId.ICE_FACE, 8, -2)
       .attr(NoTransformAbilityAbAttr)
-      .attr(NoFusionAbilityAbAttr)
-      // Add BattlerTagType.ICE_FACE if the pokemon is in ice face form
-      .conditionalAttr(pokemon => pokemon.formIndex === 0, PostSummonAddBattlerTagAbAttr, BattlerTagType.ICE_FACE, 0, false)
+            // Add BattlerTagType.ICE_FACE if the pokemon is in ice face form
+      .conditionalAttr(pokemon => nativeFormHolder(pokemon, AbilityId.ICE_FACE) ? pokemon.formIndex === 0 : !formEffectState(pokemon).iceSpent, PostSummonAddBattlerTagAbAttr, BattlerTagType.ICE_FACE, 0, false)
       // When summoned with active HAIL or SNOW, add BattlerTagType.ICE_FACE
       .conditionalAttr(getWeatherCondition(WeatherType.HAIL, WeatherType.SNOW), PostSummonAddBattlerTagAbAttr, BattlerTagType.ICE_FACE, 0)
       // When weather changes to HAIL or SNOW while pokemon is fielded, add BattlerTagType.ICE_FACE
@@ -9393,7 +9589,7 @@ export function initAbilities() {
       .attr(FormBlockDamageAbAttr,
         (target, _user, move) => move.category === MoveCategory.PHYSICAL && !!target.getTag(BattlerTagType.ICE_FACE), 0, BattlerTagType.ICE_FACE,
         (pokemon, abilityName) => i18next.t("abilityTriggers:iceFaceAvoidedDamage", { pokemonNameWithAffix: getPokemonNameWithAffix(pokemon), abilityName }))
-      .attr(PostBattleInitFormChangeAbAttr, () => 0)
+      .conditionalAttr(p => nativeFormHolder(p, AbilityId.ICE_FACE), PostBattleInitFormChangeAbAttr, () => 0)
       .uncopiable()
       .unreplaceable()
       .unsuppressable()
@@ -9433,11 +9629,9 @@ export function initAbilities() {
       .attr(ShinyChanceAbAttr)
       .ignorable(),
     new Ability(AbilityId.HUNGER_SWITCH, 8)
-      .attr(PostTurnFormChangeAbAttr, p => p.getFormKey() ? 0 : 1)
-      .attr(PostTurnFormChangeAbAttr, p => p.getFormKey() ? 1 : 0)
+      .attr(HungerTurnAbAttr)
+      .attr(HungerAttackAbAttr)
       .attr(NoTransformAbilityAbAttr)
-      .attr(NoFusionAbilityAbAttr)
-      .condition((pokemon) => !pokemon.isTerastallized)
       .uncopiable()
       .unreplaceable(),
     new Ability(AbilityId.QUICK_DRAW, 8)
@@ -9518,9 +9712,9 @@ export function initAbilities() {
       .unreplaceable()
       .unsuppressable()
       .attr(NoTransformAbilityAbAttr)
-      .attr(NoFusionAbilityAbAttr)
-      .attr(PostBattleInitFormChangeAbAttr, () => 0)
-      .attr(PreSwitchOutFormChangeAbAttr, (pokemon) => !pokemon.isFainted() ? 1 : pokemon.formIndex)
+      .conditionalAttr(p => nativeFormHolder(p, AbilityId.ZERO_TO_HERO), PostBattleInitFormChangeAbAttr, () => 0)
+      .attr(HeroSwitchOutAbAttr)
+      .attr(HeroReturnAbAttr)
       .bypassFaint(),
     new Ability(AbilityId.COMMANDER, 9)
       .attr(CommanderAbAttr)
@@ -9636,7 +9830,8 @@ export function initAbilities() {
       .unreplaceable()
       .attr(NoTransformAbilityAbAttr),
     new Ability(AbilityId.TERA_SHIFT, 9, 2)
-      .attr(PostSummonFormChangeAbAttr, p => p.getFormKey() ? 0 : 1)
+      .conditionalAttr(p => nativeFormHolder(p, AbilityId.TERA_SHIFT), PostSummonFormChangeAbAttr, p => p.getFormKey() === "" ? 1 : p.formIndex)
+      .attr(PostSummonStatStageChangeAbAttr, [Stat.DEF, Stat.SPDEF], 1, true)
       .uncopiable()
       .unreplaceable()
       .unsuppressable()
@@ -9648,6 +9843,7 @@ export function initAbilities() {
       .unreplaceable()
       .ignorable(),
     new Ability(AbilityId.TERAFORM_ZERO, 9)
+      .attr(TerraformZeroOnSummonAbAttr)
       .attr(ClearWeatherAbAttr, [ WeatherType.SUNNY, WeatherType.RAIN, WeatherType.SANDSTORM, WeatherType.HAIL, WeatherType.SNOW, WeatherType.FOG, WeatherType.HEAVY_RAIN, WeatherType.HARSH_SUN, WeatherType.STRONG_WINDS ])
       .attr(ClearTerrainAbAttr, [ TerrainType.MISTY, TerrainType.ELECTRIC, TerrainType.GRASSY, TerrainType.PSYCHIC ])
       .uncopiable()

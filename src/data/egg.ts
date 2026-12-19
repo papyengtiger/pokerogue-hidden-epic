@@ -1,7 +1,7 @@
 import type { BattleScene } from "#app/battle-scene";
 import { globalScene } from "#app/global-scene";
 import Overrides from "#app/overrides";
-import { speciesEggMoves } from "#balance/egg-moves";
+import { getHatchableEggMoveIndices, getSpeciesEggMoveSlots } from "#balance/egg-moves";
 import { pokemonPrevolutions } from "#balance/pokemon-evolutions";
 import {
   EGG_PITY_EPIC_THRESHOLD,
@@ -75,7 +75,7 @@ const EGG_EXCLUDED_MARKS = new Set<MarkId>([
 
 /** Egg options to override egg properties */
 export interface IEggOptions {
-  /** ID. Used to check if egg type will be manaphy (`id % 204 === 0`) */
+  /** Egg ID; also used to recognize old, species-less Manaphy eggs when loading. */
   id?: number;
   /** Timestamp when this egg got created */
   timestamp?: number;
@@ -104,7 +104,7 @@ export interface IEggOptions {
   isShiny?: boolean;
   /** Defines the variant of the pokemon that will hatch from this egg. If no `variantTier` is given the normal variant rates will apply. */
   variantTier?: VariantTier;
-  /** Defines which egg move will be unlocked. `3` = rare egg move. */
+  /** Index in the default-form egg move list. -1 means no hatchable move. */
   eggMoveIndex?: number;
   /**
    * Defines if the egg will hatch with the hidden ability of this species.
@@ -124,6 +124,8 @@ export class Egg {
 
   private _id: number;
   private _tier: EggTier;
+  /** Transient roll category. Once chosen, the saved species identifies a Manaphy egg. */
+  private _manaphyRoll = false;
   private _sourceType: EggSourceType | undefined;
   private _hatchWaves: number;
   private _timestamp: number;
@@ -203,6 +205,18 @@ export class Egg {
       this._sourceType = eggOptions?.sourceType!; // TODO: is this bang correct?
       // Ensure _sourceType is defined before invoking rollEggTier(), as it is referenced
       this._tier = eggOptions?.tier ?? Overrides.EGG_TIER_OVERRIDE ?? this.rollEggTier();
+
+      // A guaranteed Epic gacha pull can be either ordinary Epic or Manaphy.
+      // An explicitly specified species, saved egg or debug tier is not rerolled.
+      if (
+        eggOptions?.pulled
+        && eggOptions.tier === EggTier.EPIC
+        && eggOptions.id === undefined
+        && !eggOptions.species
+      ) {
+        this._manaphyRoll = randSeedInt(2) === 0;
+      }
+
       // If egg was pulled, check if egg pity needs to override the egg tier
       if (eggOptions?.pulled) {
         // Needs this._tier and this._sourceType to work
@@ -210,6 +224,19 @@ export class Egg {
       }
 
       this._id = eggOptions?.id ?? randInt(EGG_SEED, EGG_SEED * this._tier);
+
+      // Backwards compatibility only: previously saved, species-less Common
+      // eggs used their ID modulo 204 to indicate a Manaphy egg.
+      // Fresh Common eggs must never use this test, or the new odds would be inflated.
+      if (
+        eggOptions?.id !== undefined
+        && !eggOptions.pulled
+        && !eggOptions.species
+        && eggOptions.tier === EggTier.COMMON
+        && this._id % 204 === 0
+      ) {
+        this._manaphyRoll = true;
+      }
 
       this._sourceType = eggOptions?.sourceType ?? undefined;
       this._hatchWaves = eggOptions?.hatchWaves ?? this.getEggTierDefaultHatchWaves();
@@ -219,6 +246,13 @@ export class Egg {
       this._isShiny = eggOptions?.isShiny ?? (Overrides.EGG_SHINY_OVERRIDE || this.rollShiny());
       this._variantTier = eggOptions?.variantTier ?? Overrides.EGG_VARIANT_OVERRIDE ?? this.rollVariant();
       this._species = eggOptions?.species ?? this.rollSpecies()!; // TODO: Is this bang correct?
+
+      // Promote all resolved Manaphy/Phione eggs to the real Epic tier, including
+      // old saves and same-species eggs. Do not change saved remaining waves.
+      if (this._species === SpeciesId.PHIONE || this._species === SpeciesId.MANAPHY) {
+        this._tier = EggTier.EPIC;
+        this._hatchWaves = eggOptions?.hatchWaves ?? this.getEggTierDefaultHatchWaves();
+      }
 
       this._overrideHiddenAbility = eggOptions?.overrideHiddenAbility ?? false;
 
@@ -262,9 +296,7 @@ export class Egg {
 
   public isManaphyEgg(): boolean {
     return (
-      this._species === SpeciesId.PHIONE
-      || this._species === SpeciesId.MANAPHY
-      || (this._tier === EggTier.COMMON && !(this._id % 204) && !this._species)
+      this._species === SpeciesId.PHIONE || this._species === SpeciesId.MANAPHY || (!this._species && this._manaphyRoll)
     );
   }
 
@@ -427,23 +459,17 @@ export class Egg {
   }
 
   /**
-   * Rolls which egg move slot the egg will have.
-   * 1/x chance for rare, (x-1)/3 chance for each common move.
-   * x is determined by Egg Tier. Boosted rates used for eggs obtained through Move Up Gacha and Candy.
-   * @returns the slot for the egg move
+   * Roll a normal egg move. Secret egg moves (the original four slots)
+   * are exclusively unlocked by candy purchases.
    */
   private rollEggMoveIndex(): number {
-    const eggMoves = speciesEggMoves[this._species];
-
-    if (!eggMoves?.length) {
-      return 0;
-    }
-
-    return randSeedInt(eggMoves.length);
+    const slots = getSpeciesEggMoveSlots(this._species);
+    const candidates = getHatchableEggMoveIndices(slots);
+    return candidates.length > 0 ? candidates[randSeedInt(candidates.length)] : -1;
   }
 
   private getEggTierDefaultHatchWaves(eggTier?: EggTier): number {
-    if (this._species === SpeciesId.PHIONE || this._species === SpeciesId.MANAPHY) {
+    if (this.isManaphyEgg()) {
       return HATCH_WAVES_MANAPHY_EGG;
     }
 
@@ -462,11 +488,23 @@ export class Egg {
     const tierValueOffset =
       this._sourceType === EggSourceType.GACHA_LEGENDARY ? GACHA_LEGENDARY_UP_THRESHOLD_OFFSET : 0;
     const tierValue = randInt(256);
-    return tierValue >= GACHA_DEFAULT_COMMON_EGG_THRESHOLD + tierValueOffset
+    const commonThreshold = GACHA_DEFAULT_COMMON_EGG_THRESHOLD + tierValueOffset;
+    const rareThreshold = GACHA_DEFAULT_RARE_EGG_THRESHOLD + tierValueOffset;
+    const epicThreshold = GACHA_DEFAULT_EPIC_EGG_THRESHOLD + tierValueOffset;
+
+    // Epic occupies [epicThreshold, rareThreshold). Reserve exactly the same
+    // number of outcomes from the Common band for Manaphy; do not take outcomes
+    // from ordinary Epic, Rare or Legendary. This tracks future rate changes.
+    const epicOutcomes = Math.max(0, Math.min(256, Math.ceil(rareThreshold)) - Math.max(0, Math.ceil(epicThreshold)));
+    if (tierValue >= commonThreshold && tierValue < Math.ceil(commonThreshold) + epicOutcomes) {
+      this._manaphyRoll = true;
+      return EggTier.EPIC;
+    }
+    return tierValue >= commonThreshold
       ? EggTier.COMMON
-      : tierValue >= GACHA_DEFAULT_RARE_EGG_THRESHOLD + tierValueOffset
+      : tierValue >= rareThreshold
         ? EggTier.RARE
-        : tierValue >= GACHA_DEFAULT_EPIC_EGG_THRESHOLD + tierValueOffset
+        : tierValue >= epicThreshold
           ? EggTier.EPIC
           : EggTier.LEGENDARY;
   }
@@ -476,15 +514,15 @@ export class Egg {
       return null;
     }
     /**
-     * Manaphy eggs have a 1/8 chance of being Manaphy and 7/8 chance of being Phione
+     * Manaphy eggs use the configured MANAPHY_EGG_MANAPHY_RATE to choose Manaphy or Phione.
      * Legendary eggs pulled from the legendary gacha have a 50% of being converted into
      * the species that was the legendary focus at the time
      */
     if (this.isManaphyEgg()) {
       /**
        * Adding a technicality to make unit tests easier: By making this check pass
-       * when Utils.randSeedInt(8) = 1, and by making the generatePlayerPokemon() species
-       * check pass when Utils.randSeedInt(8) = 0, we can tell them apart during tests.
+       * when Utils.randSeedInt(MANAPHY_EGG_MANAPHY_RATE) = 1, and by making the generatePlayerPokemon() species
+       * check pass when Utils.randSeedInt(MANAPHY_EGG_MANAPHY_RATE) = 0, we can tell them apart during tests.
        */
       const rand = randSeedInt(MANAPHY_EGG_MANAPHY_RATE) !== 1;
       return rand ? SpeciesId.PHIONE : SpeciesId.MANAPHY;
@@ -636,6 +674,8 @@ export class Egg {
       this._tier = EggTier.LEGENDARY;
     } else if (globalScene.gameData.eggPity[EggTier.EPIC] >= EGG_PITY_EPIC_THRESHOLD && this._tier === EggTier.COMMON) {
       this._tier = EggTier.EPIC;
+      // The shared Epic pity treats both equally.
+      this._manaphyRoll = randSeedInt(2) === 0;
     } else if (globalScene.gameData.eggPity[EggTier.RARE] >= EGG_PITY_RARE_THRESHOLD && this._tier === EggTier.COMMON) {
       this._tier = EggTier.RARE;
     }
@@ -663,7 +703,7 @@ export class Egg {
   }
 
   private getEggTier(): EggTier {
-    return speciesEggTiers[this.species] ?? EggTier.COMMON;
+    return this.isManaphyEgg() ? EggTier.EPIC : (speciesEggTiers[this.species] ?? EggTier.COMMON);
   }
 
   ////
@@ -707,5 +747,6 @@ export function getLegendaryGachaSpeciesForTimestamp(timestamp: number): Species
  * @returns The egg tier of a given pokemon species
  */
 export function getEggTierForSpecies(pokemonSpecies: PokemonSpecies): EggTier {
-  return speciesEggTiers[pokemonSpecies.getRootSpeciesId()];
+  const speciesId = pokemonSpecies.getRootSpeciesId();
+  return speciesId === SpeciesId.PHIONE || speciesId === SpeciesId.MANAPHY ? EggTier.EPIC : speciesEggTiers[speciesId];
 }

@@ -2,6 +2,7 @@ import { globalScene } from "#app/global-scene";
 import { Phase } from "#app/phase";
 import type { EggHatchData } from "#data/egg-hatch-data";
 import { UiMode } from "#enums/ui-mode";
+import type { EggLapsePhase } from "#phases/egg-lapse-phase";
 
 /**
  * Class that represents the egg summary phase
@@ -12,7 +13,10 @@ export class EggSummaryPhase extends Phase {
   public readonly phaseName = "EggSummaryPhase";
   private eggHatchData: EggHatchData[];
 
-  constructor(eggHatchData: EggHatchData[]) {
+  constructor(
+    eggHatchData: EggHatchData[],
+    private readonly eggLapsePhase?: EggLapsePhase,
+  ) {
     super();
     this.eggHatchData = eggHatchData;
   }
@@ -24,7 +28,11 @@ export class EggSummaryPhase extends Phase {
     const updateNextPokemon = (i: number) => {
       if (i >= this.eggHatchData.length) {
         globalScene.ui.setModeForceTransition(UiMode.EGG_HATCH_SUMMARY, this.eggHatchData).then(() => {
-          globalScene.fadeOutBgm(undefined, false);
+          if (this.eggLapsePhase) {
+            this.eggLapsePhase.beginHatchBgm();
+          } else {
+            globalScene.fadeOutBgm(undefined, false);
+          }
         });
       } else {
         this.eggHatchData[i].setDex();
@@ -41,6 +49,7 @@ export class EggSummaryPhase extends Phase {
   end() {
     globalScene.time.delayedCall(250, () => globalScene.setModifiersVisible(true));
     globalScene.ui.setModeForceTransition(UiMode.MESSAGE).then(() => {
+      this.eggLapsePhase?.restoreHatchBgm();
       super.end();
     });
   }

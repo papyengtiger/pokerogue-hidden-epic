@@ -2,6 +2,7 @@ import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
 import { allMoves } from "#data/data-lists";
+import { completeEggHatchTurn, queueReadyEggHatch } from "#data/egg-turn-progress";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
 import { PokemonBattleData } from "#data/pokemon-data";
 import { TerrainType } from "#data/terrain";
@@ -281,10 +282,18 @@ export class TurnEndPhase extends FieldPhase {
       mod.onTurnEnd();
     }
 
+    // Count the just-completed turn, before incrementTurn() changes its identity.
+    completeEggHatchTurn();
     globalScene.currentBattle.incrementTurn();
 
     if ((globalScene.currentBattle as any)?.isPracticeBattle) {
       globalScene.phaseManager.pushNew("PracticeResultPhase");
+    } else {
+      // The hatch scene runs after queued turn-end effects and before the next command.
+      const battleIsEnding =
+        globalScene.phaseManager.hasPhaseOfType("BattleEndPhase")
+        || globalScene.phaseManager.hasPhaseOfType("GameOverPhase");
+      queueReadyEggHatch(!battleIsEnding);
     }
 
     this.end();

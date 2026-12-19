@@ -36,6 +36,11 @@ export const BATTLE_STATS = [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SP
 /** Type used to describe the stats that have stages which can be incremented and decremented in battle. */
 export type BattleStat = (typeof BATTLE_STATS)[number];
 
+/** Check runtime input before indexing a Pokémon's stat-stage array. */
+export function isBattleStat(stat: unknown): stat is BattleStat {
+  return typeof stat === "number" && (BATTLE_STATS as readonly number[]).includes(stat);
+}
+
 /** A constant array comprised of {@linkcode Stat} the values that make up {@linkcode TempBattleStat}. */
 export const TEMP_BATTLE_STATS = [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD, Stat.ACC] as const;
 /** Type used to describe the stats that have X item (`TEMP_STAT_STAGE_BOOSTER`) equivalents. */
@@ -70,7 +75,13 @@ export function getStatStageChangeDescriptionKey(stages: number, isIncrease: boo
  * @returns the translation key corresponding to the given {@linkcode Stat}
  */
 export function getStatKey(stat: Stat) {
-  return `pokemonInfo:stat.${Stat[stat].toLowerCase()}`;
+  const name = typeof stat === "number" ? Stat[stat] : undefined;
+  if (typeof name !== "string") {
+    console.warn("[Stat] Invalid stat translation request", { stat, stack: new Error().stack });
+    // A generic, existing translation is safer than mislabeling the stat or crashing.
+    return "battle:stats";
+  }
+  return `pokemonInfo:stat.${name.toLowerCase()}`;
 }
 
 /**
@@ -79,5 +90,10 @@ export function getStatKey(stat: Stat) {
  * @returns the translation key corresponding to the given {@linkcode Stat}
  */
 export function getShortenedStatKey(stat: PermanentStat) {
-  return `pokemonInfo:stat.${Stat[stat].toLowerCase()}Shortened`;
+  const name = typeof stat === "number" && PERMANENT_STATS.includes(stat) ? Stat[stat] : undefined;
+  if (typeof name !== "string") {
+    console.warn("[Stat] Invalid shortened stat translation request", { stat, stack: new Error().stack });
+    return "battle:stats";
+  }
+  return `pokemonInfo:stat.${name.toLowerCase()}Shortened`;
 }

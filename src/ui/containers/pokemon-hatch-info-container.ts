@@ -1,15 +1,14 @@
 import { globalScene } from "#app/global-scene";
 import { getStarterColors } from "#app/global-vars/starter-colors";
-import { speciesEggMoves } from "#balance/egg-moves";
 import { allMoves } from "#data/data-lists";
 import { getEggTierForSpecies } from "#data/egg";
 import type { EggHatchData } from "#data/egg-hatch-data";
 import { Gender } from "#data/gender";
 import { getMarkData } from "#data/mark";
 import { MarkId } from "#enums/mark-id";
+import { PokemonType } from "#enums/pokemon-type";
 import { SpeciesId } from "#enums/species-id";
 import { TextStyle } from "#enums/text-style";
-import { PokemonType } from "#enums/pokemon-type";
 import type { PlayerPokemon } from "#field/pokemon";
 import { addTextObject } from "#ui/text";
 import { padInt, rgbHexToRgba } from "#utils/common";
@@ -31,7 +30,13 @@ export class PokemonHatchInfoContainer extends PokemonInfoContainer {
   private pokemonCandyOverlayIcon: Phaser.GameObjects.Sprite;
   private pokemonCandyCountText: Phaser.GameObjects.Text;
   private pokemonMarkText: Phaser.GameObjects.Text;
-
+  private eggMoveRows: {
+    container: Phaser.GameObjects.Container;
+    bg: Phaser.GameObjects.NineSlice;
+    label: Phaser.GameObjects.Text;
+    labelScaleX: number;
+    labelScaleY: number;
+  }[] = [];
 
   constructor(listContainer: Phaser.GameObjects.Container, x = 115, y = 9) {
     super(x, y);
@@ -84,38 +89,28 @@ export class PokemonHatchInfoContainer extends PokemonInfoContainer {
     this.pokemonCandyCountText.setOrigin(0, 0);
     this.pokemonListContainer.add(this.pokemonCandyCountText);
 
-    this.pokemonEggMoveContainer = globalScene.add.container(0, 0);
-this.pokemonEggMoveContainer.setScale(0.44);
-this.pokemonEggMoveContainer.setVisible(false);
+    // Two independent rows: normal hatches use only the first row.
+    this.eggMoveRows = [];
+    for (let i = 0; i < 2; i++) {
+      const container = globalScene.add.container(0, i * 7.5);
+      container.setScale(0.44);
+      container.setVisible(false);
 
-this.pokemonEggMoveBg = globalScene.add.nineslice(
-  70,
-  0,
-  "type_bgs",
-  "unknown",
-  92,
-  14,
-  2,
-  2,
-  2,
-  2,
-);
-this.pokemonEggMoveBg.setOrigin(1, 0);
+      const bg = globalScene.add.nineslice(70, 0, "type_bgs", "unknown", 92, 14, 2, 2, 2, 2);
+      bg.setOrigin(1, 0);
 
-this.pokemonEggMoveLabel = addTextObject(
-  70 - this.pokemonEggMoveBg.width / 2,
-  0,
-  "",
-  TextStyle.MOVE_LABEL,
-);
-this.pokemonEggMoveLabel.setOrigin(0.5, 0);
-
-this.pokemonEggMoveContainer.add([
-  this.pokemonEggMoveBg,
-  this.pokemonEggMoveLabel,
-]);
-
-super.add(this.pokemonEggMoveContainer);
+      const label = addTextObject(70 - bg.width / 2, 0, "", TextStyle.MOVE_LABEL);
+      label.setOrigin(0.5, 0);
+      container.add([bg, label]);
+      super.add(container);
+      this.eggMoveRows.push({
+        container,
+        bg,
+        label,
+        labelScaleX: label.scaleX,
+        labelScaleY: label.scaleY,
+      });
+    }
   }
 
   /**
@@ -152,7 +147,6 @@ super.add(this.pokemonEggMoveContainer);
    * @param hatchInfo The EggHatchData of the pokemon / new hatch to show
    */
   showHatchInfo(hatchInfo: EggHatchData) {
-
     const pokemon = hatchInfo.pokemon;
     const species = pokemon.species;
     this.displayPokemon(pokemon);
@@ -183,29 +177,23 @@ super.add(this.pokemonEggMoveContainer);
       this.pokemonNameText.setFontSize("64px").setText(species.name);
     }
 
-    const rootSpeciesId = species.getRootSpeciesId();
-const eggMoveId =
-  speciesEggMoves[rootSpeciesId]?.[hatchInfo.eggMoveIndex];
-
-const eggMove =
-  eggMoveId !== undefined
-    ? allMoves[eggMoveId]
-    : null;
-
-// 이번 부화로 새로 해금된 알기술만 표시
-if (eggMove && hatchInfo.eggMoveUnlocked) {
-  this.pokemonEggMoveBg.setFrame(
-    PokemonType[eggMove.type].toString().toLowerCase(),
-  );
-
-  this.pokemonEggMoveLabel.setText(`(+) ${eggMove.name}`);
-  this.pokemonEggMoveContainer.setVisible(true);
-} else {
-  // 이미 보유 중이던 알기술이 나온 경우에는 아무것도 표시하지 않음
-  this.pokemonEggMoveLabel.setText("");
-  this.pokemonEggMoveContainer.setVisible(false);
-}
-    // will always have at least one egg move
+    // Use the actual newly unlocked move IDs, including edited egg moves
+    // and the bonus from Move Up gacha. Already-owned moves stay hidden.
+    for (const [index, row] of this.eggMoveRows.entries()) {
+      const moveId = hatchInfo.unlockedEggMoves[index];
+      const move = moveId !== undefined ? allMoves[moveId] : undefined;
+      row.container.setVisible(!!move);
+      row.label.setScale(row.labelScaleX, row.labelScaleY);
+      row.label.setText(move ? `(+) ${move.name}` : "");
+      if (move) {
+        row.bg.setFrame(PokemonType[move.type].toString().toLowerCase());
+        // Keep long localized names within the existing badge width.
+        if (row.label.displayWidth > row.bg.width - 4) {
+          const fit = (row.bg.width - 4) / row.label.displayWidth;
+          row.label.setScale(row.labelScaleX * fit, row.labelScaleY * fit);
+        }
+      }
+    }
 
     if (species.speciesId === SpeciesId.MANAPHY || species.speciesId === SpeciesId.PHIONE) {
       this.pokemonHatchedIcon.setFrame("manaphy");

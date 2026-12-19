@@ -1,7 +1,15 @@
-import { dexAbilityId, dexEggMoves, dexPassiveId, isDexEditorInputBlocked, openDexEditor } from "#app/dex-candy-editor";
+import { dexAbilityId, dexPassiveId, isDexEditorInputBlocked, openDexEditor } from "#app/dex-candy-editor";
 import { globalScene } from "#app/global-scene";
 import { getStarterColors } from "#app/global-vars/starter-colors";
 import Overrides from "#app/overrides";
+import {
+  buySecretEggMove,
+  type EggMoveSlot,
+  getEggMoveOwner,
+  getSpeciesEggMoveSlots,
+  isEggMoveUnlocked,
+  isSecretEggMoveSlot,
+} from "#balance/egg-moves";
 import { starterPassiveAbilities } from "#balance/passives";
 import type { SpeciesFormEvolution } from "#balance/pokemon-evolutions";
 import { pokemonEvolutions, pokemonPrevolutions, pokemonStarters } from "#balance/pokemon-evolutions";
@@ -16,6 +24,7 @@ import {
 import { speciesTmMoves } from "#balance/tms";
 import { allAbilities, allMoves, allSpecies, catchableSpecies } from "#data/data-lists";
 import { Egg, getEggTierForSpecies } from "#data/egg";
+import { canAddEggs, formatEggCapacityError } from "#data/egg-capacity";
 import { GrowthRate, getGrowthRateColor } from "#data/exp";
 import {
   SpeciesFormChangeAbilityTrigger,
@@ -249,6 +258,7 @@ export class PokedexPageUiHandler extends MessageUiHandler {
   private formIndex: number;
   private speciesLoaded: Map<SpeciesId, boolean> = new Map<SpeciesId, boolean>();
   private levelMoves: LevelMoves;
+  private eggMoveSlots: EggMoveSlot[] = [];
   private eggMoves: MoveId[] = [];
   private hasEggMoves: boolean[] = [];
   private tmMoves: MoveId[] = [];
@@ -856,10 +866,20 @@ export class PokedexPageUiHandler extends MessageUiHandler {
       this.baseTotal = species.baseTotal;
     }
 
-    this.eggMoves = dexEggMoves(globalScene, this.starterId) as MoveId[];
-    this.hasEggMoves = Array.from(
-      { length: this.eggMoves.length },
-      (_, em) => (globalScene.gameData.starterData[this.starterId].eggMoves & (1 << em)) !== 0,
+    const eggOwner = getEggMoveOwner(species.speciesId);
+    const eggEntry = globalScene.gameData.starterData[eggOwner];
+    this.eggMoveSlots = getSpeciesEggMoveSlots(species.speciesId, formIndex, eggEntry);
+    this.eggMoves = this.eggMoveSlots.map(({ move }) => move);
+    this.hasEggMoves = this.eggMoveSlots.map(
+      ({ slot, move }) =>
+        isEggMoveUnlocked(eggEntry, slot)
+        || (!isSecretEggMoveSlot(slot)
+          && this.eggMoveSlots.some(
+            candidate =>
+              isSecretEggMoveSlot(candidate.slot)
+              && candidate.move === move
+              && isEggMoveUnlocked(eggEntry, candidate.slot),
+          )),
     );
 
     this.ability1 = dexAbilityId(
@@ -1424,37 +1444,52 @@ export class PokedexPageUiHandler extends MessageUiHandler {
                   return true;
                 }
 
-                ui.showText(i18next.t("pokedexUiHandler:showEggMoves"), null, () => {
-                  if (this.hasEggMoves[0]) {
-                    this.moveInfoOverlay.show(allMoves[this.eggMoves[0]]);
+                const eggOwner = getEggMoveOwner(this.species.speciesId);
+                const eggCost = getPassiveCandyCount(speciesStarterCosts[eggOwner]);
+                const showEggMove = (index: number) => {
+                  const { slot, move } = this.eggMoveSlots[index];
+                  const entry = globalScene.gameData.starterData[eggOwner];
+                  const unlocked = this.hasEggMoves[index];
+                  const secret = isSecretEggMoveSlot(slot);
+                  this.moveInfoOverlay.show(allMoves[move]);
+                  if (secret) {
+                    this.showText(
+                      unlocked
+                        ? "비전 알기술 · 해금 완료"
+                        : `비전 알기술 · 미해금\n사탕 업그레이드: ${eggCost}개 (보유 ${entry?.candyCount ?? 0}개)`,
+                    );
                   } else {
-                    this.moveInfoOverlay.clear();
+                    const sameAsSecret = this.eggMoveSlots.some(
+                      candidate => isSecretEggMoveSlot(candidate.slot) && candidate.move === move,
+                    );
+                    this.showText(
+                      unlocked
+                        ? "일반 알기술 · 해금 완료"
+                        : sameAsSecret
+                          ? "비전 알기술과 동일한 기술입니다. 비전 슬롯에서 해금하세요."
+                          : "일반 알기술 · 미해금 (알 부화로 해금)",
+                    );
                   }
+                };
+                ui.showText("비전 알기술은 사탕, 일반 알기술은 부화로 해금합니다.", null, () => {
+                  showEggMove(0);
 
                   ui.setModeWithoutClear(UiMode.OPTION_SELECT, {
-                    options: this.eggMoves
-                      .map((m, i) => {
-                        const option: OptionSelectItem = {
-                          label: this.hasEggMoves[i] ? allMoves[m].name : "???",
+                    options: this.eggMoveSlots
+                      .map(
+                        ({ slot, move }, i): OptionSelectItem => ({
+                          label: `${isSecretEggMoveSlot(slot) ? "[비전] " : ""}${allMoves[move].name}`,
                           style: this.hasEggMoves[i] ? TextStyle.SETTINGS_VALUE : TextStyle.SHADOW_TEXT,
                           handler: () => false,
-                          onHover: () => {
-                            if (this.hasEggMoves[i]) {
-                              this.moveInfoOverlay.show(allMoves[m]);
-                            } else {
-                              this.moveInfoOverlay.clear();
-                            }
-                          },
-                        };
-
-                        return option;
-                      })
+                          onHover: () => showEggMove(i),
+                        }),
+                      )
                       .concat(
-                        this.eggMoves.flatMap((_, slot): OptionSelectItem[] =>
-                          this.hasEggMoves[slot] && this.canUseCandies
+                        this.eggMoveSlots.flatMap(({ slot }, i): OptionSelectItem[] =>
+                          isSecretEggMoveSlot(slot) && this.hasEggMoves[i] && this.canUseCandies
                             ? [
                                 {
-                                  label: `알기술 ${slot + 1} 변경 (사탕)`,
+                                  label: `비전 알기술 ${slot + 1} 변경 (사탕)`,
                                   handler: () => openDexEditor(globalScene, this, "egg", slot),
                                 },
                               ]
@@ -2203,6 +2238,39 @@ export class PokedexPageUiHandler extends MessageUiHandler {
                 });
               }
 
+              // Each locked secret egg move costs the same as one passive.
+              const eggOwner = getEggMoveOwner(this.species.speciesId);
+              const eggEntry = globalScene.gameData.starterData[eggOwner];
+              const eggCost = getPassiveCandyCount(speciesStarterCosts[eggOwner]);
+              for (const { slot, move } of this.eggMoveSlots) {
+                if (!eggEntry || !isSecretEggMoveSlot(slot) || isEggMoveUnlocked(eggEntry, slot)) {
+                  continue;
+                }
+                const affordable = Overrides.FREE_CANDY_UPGRADE_OVERRIDE || eggEntry.candyCount >= eggCost;
+                options.push({
+                  label: `×${eggCost} [비전] ${allMoves[move].name}`,
+                  handler: () => {
+                    const entry = globalScene.gameData.starterData[eggOwner];
+                    if (!buySecretEggMove(entry, slot, eggCost, !!Overrides.FREE_CANDY_UPGRADE_OVERRIDE)) {
+                      return false;
+                    }
+                    globalScene.gameData.saveSystem().then(success => {
+                      if (!success) {
+                        return globalScene.reset(true);
+                      }
+                    });
+                    this.starterSetup();
+                    this.setSpeciesDetails(this.species);
+                    globalScene.playSound("se/buy");
+                    ui.setMode(UiMode.POKEDEX_PAGE, "refresh");
+                    return true;
+                  },
+                  style: affordable ? TextStyle.WINDOW : TextStyle.SHADOW_TEXT,
+                  item: "candy",
+                  itemArgs: affordable ? getStarterColors(eggOwner) : ["808080", "808080"],
+                });
+              }
+
               // Reduce cost option
               const valueReduction = starterData.valueReduction;
               if (valueReduction < valueReductionMax) {
@@ -2241,10 +2309,10 @@ export class PokedexPageUiHandler extends MessageUiHandler {
                 label: `×${sameSpeciesEggCost} ${i18next.t("pokedexUiHandler:sameSpeciesEgg")}`,
                 handler: () => {
                   if (Overrides.FREE_CANDY_UPGRADE_OVERRIDE || candyCount >= sameSpeciesEggCost) {
-                    if (globalScene.gameData.eggs.length >= 99 && !Overrides.UNLIMITED_EGG_COUNT_OVERRIDE) {
+                    if (!Overrides.UNLIMITED_EGG_COUNT_OVERRIDE && !canAddEggs(globalScene.gameData.eggs.length)) {
                       // Egg list full, show error message at the top of the screen and abort
                       this.showText(
-                        i18next.t("egg:tooManyEggs"),
+                        formatEggCapacityError(i18next.t("egg:tooManyEggs")),
                         undefined,
                         () => this.showText("", 0, () => (this.tutorialActive = false)),
                         2000,
@@ -2291,6 +2359,7 @@ export class PokedexPageUiHandler extends MessageUiHandler {
               });
               ui.setModeWithoutClear(UiMode.OPTION_SELECT, {
                 options,
+                maxOptions: 8,
                 yOffset: 47,
               });
               success = true;

@@ -274,6 +274,9 @@ export class SpeciesFormChangeWeatherTrigger extends SpeciesFormChangeTrigger {
   }
 
   canChange(pokemon: Pokemon): boolean {
+    if (pokemon.isFusion()) {
+      return false;
+    }
     const hasMegaSol =
       pokemon.getAbility().hasAttr("MegaSolAbAttr") || !!pokemon.getPassiveAbility()?.hasAttr("MegaSolAbAttr");
 
@@ -314,6 +317,9 @@ export class SpeciesFormChangeRevertWeatherFormTrigger extends SpeciesFormChange
   }
 
   canChange(pokemon: Pokemon): boolean {
+    if (pokemon.isFusion()) {
+      return false;
+    }
     if (pokemon.hasAbility(this.ability, false, true)) {
       const hasMegaSol =
         pokemon.getAbility().hasAttr("MegaSolAbAttr") || !!pokemon.getPassiveAbility()?.hasAttr("MegaSolAbAttr");

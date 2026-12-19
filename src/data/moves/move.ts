@@ -22,6 +22,7 @@ import {
   EncoreTag,
   GulpMissileTag,
   HelpingHandTag,
+  interruptFrenzy,
   MeFirstPowerTag,
   type RolloutTag,
   SemiInvulnerableTag,
@@ -145,7 +146,7 @@ import {
   type MoveRestriction,
 } from "#moves/move-condition";
 import { hasModifierSided, moveHeldItemOneStack_Sided } from "#moves/move-held-item-one-stack";
-import { frenzyMissFunc, getCounterAttackTarget, getMoveTargets } from "#moves/move-utils";
+import { getCounterAttackTarget, getMoveTargets } from "#moves/move-utils";
 import { NATURAL_GIFT_BERRY_TO_MOVE } from "#moves/natural-gift-utils";
 import { PokemonMove } from "#moves/pokemon-move";
 import type { RecycleSnapshot } from "#moves/recycle-snapshot";
@@ -2973,7 +2974,8 @@ export class CounterRedirectAttr extends MoveAttr {
 
 export class BideStartAttr extends MoveEffectAttr {
   constructor() {
-    super(false, { trigger: MoveEffectTrigger.PRE_APPLY, lastHitOnly: true });
+    // Bide's charging effect belongs to the user, not an opponent.
+    super(true, { trigger: MoveEffectTrigger.PRE_APPLY, lastHitOnly: true });
   }
 
   apply(user: Pokemon, target: Pokemon, move: Move, args: any[]): boolean {
@@ -8669,9 +8671,12 @@ export class BypassRedirectAttr extends MoveAttr {
   }
 }
 
+const endFrenzyOnFailedHit: UserMoveConditionFunc = (user, move) => interruptFrenzy(user, move.id);
+
 export class FrenzyAttr extends MoveEffectAttr {
   constructor() {
-    super(true, { lastHitOnly: true });
+    // Dual Rink/spread conversion must not advance the same frenzy twice.
+    super(true, { lastHitOnly: true, firstTargetOnly: true });
   }
 
   canApply(user: Pokemon, target: Pokemon, move: Move, args: any[]) {
@@ -8686,21 +8691,37 @@ export class FrenzyAttr extends MoveEffectAttr {
     // TODO: Disable if used via dancer
     // TODO: Add support for moves that don't add the frenzy tag (Uproar, Rollout, etc.)
 
-    // If frenzy is not active, add a tag and push 1-2 extra turns of attacks to the user's move queue.
-    // Otherwise, tick down the existing tag.
-    if (!user.getTag(BattlerTagType.FRENZY) && user.getMoveQueue().length === 0) {
-      const turnCount = user.hasAbility(AbilityId.RAMPAGE)
-        ? 2 // initial attack + two queued attacks = three turns
-        : user.randBattleSeedIntRange(1, 2); // excludes initial use
-      for (let i = 0; i < turnCount; i++) {
-        user.pushMoveQueue({ move: move.id, targets: [target.getBattlerIndex()], useMode: MoveUseMode.IGNORE_PP });
+    const frenzy = user.getTag(BattlerTagType.FRENZY);
+    if (frenzy) {
+      // Only the attack that started the rampage can consume its remaining turns.
+      if (frenzy.sourceMove !== move.id) {
+        return false;
       }
-      user.addTag(BattlerTagType.FRENZY, turnCount, move.id, user.id);
-    } else {
       applyMoveAttrs("AddBattlerTagAttr", user, target, move, args);
       user.lapseTag(BattlerTagType.FRENZY);
+      return true;
+    }
+    if (user.getMoveQueue().length > 0) {
+      return false;
     }
 
+    const turnCount = user.hasAbility(AbilityId.RAMPAGE)
+      ? 2 // initial attack + two queued attacks = three turns
+      : user.randBattleSeedIntRange(1, 2);
+    // Do not reserve turns if a tag immunity prevented the rampage from starting.
+    if (!user.addTag(BattlerTagType.FRENZY, turnCount, move.id, user.id)) {
+      return false;
+    }
+    // Queue entries retain a valid-shaped provisional target, but never determine
+    // the next turn's actual opponent. CommandPhase/MovePhase reselect from live foes.
+    const provisional =
+      user
+        .getOpponents(true)
+        .find(p => !p.isFainted())
+        ?.getBattlerIndex() ?? target.getBattlerIndex();
+    for (let i = 0; i < turnCount; i++) {
+      user.pushMoveQueue({ move: move.id, targets: [provisional], useMode: MoveUseMode.IGNORE_PP });
+    }
     return true;
   }
 }
@@ -9252,7 +9273,7 @@ export class GulpMissileTagAttr extends MoveEffectAttr {
       return false;
     }
 
-    if (user.hasAbility(AbilityId.GULP_MISSILE) && user.species.speciesId === SpeciesId.CRAMORANT) {
+    if (user.hasAbility(AbilityId.GULP_MISSILE)) {
       if (user.getHpRatio() >= 0.5) {
         user.addTag(BattlerTagType.GULP_MISSILE_ARROKUDA, 0, move.id);
       } else {
@@ -9265,8 +9286,8 @@ export class GulpMissileTagAttr extends MoveEffectAttr {
   }
 
   getUserBenefitScore(user: Pokemon, target: Pokemon, move: Move): number {
-    const isCramorant = user.hasAbility(AbilityId.GULP_MISSILE) && user.species.speciesId === SpeciesId.CRAMORANT;
-    return isCramorant && !user.getTag(GulpMissileTag) ? 10 : 0;
+    const hasGulpMissile = user.hasAbility(AbilityId.GULP_MISSILE);
+    return hasGulpMissile && !user.getTag(GulpMissileTag) ? 10 : 0;
   }
 }
 
@@ -12719,8 +12740,8 @@ export function initMoves() {
       .recklessMove(),
     new AttackMove(MoveId.THRASH, PokemonType.NORMAL, MoveCategory.PHYSICAL, 120, 100, 10, -1, 0, 1)
       .attr(FrenzyAttr)
-      .attr(MissEffectAttr, frenzyMissFunc)
-      .attr(NoEffectAttr, frenzyMissFunc)
+      .attr(MissEffectAttr, endFrenzyOnFailedHit)
+      .attr(NoEffectAttr, endFrenzyOnFailedHit)
       .target(MoveTarget.RANDOM_NEAR_ENEMY),
     new AttackMove(MoveId.DOUBLE_EDGE, PokemonType.NORMAL, MoveCategory.PHYSICAL, 120, 100, 15, -1, 0, 1)
       .attr(RecoilAttr, false, 0.33)
@@ -12915,8 +12936,8 @@ export function initMoves() {
       .reflectable(),
     new AttackMove(MoveId.PETAL_DANCE, PokemonType.GRASS, MoveCategory.SPECIAL, 120, 100, 10, -1, 0, 1)
       .attr(FrenzyAttr)
-      .attr(MissEffectAttr, frenzyMissFunc)
-      .attr(NoEffectAttr, frenzyMissFunc)
+      .attr(MissEffectAttr, endFrenzyOnFailedHit)
+      .attr(NoEffectAttr, endFrenzyOnFailedHit)
       .makesContact()
       .danceMove()
       .target(MoveTarget.RANDOM_NEAR_ENEMY),
@@ -13486,8 +13507,8 @@ export function initMoves() {
       ),
     new AttackMove(MoveId.OUTRAGE, PokemonType.DRAGON, MoveCategory.PHYSICAL, 120, 100, 10, -1, 0, 2)
       .attr(FrenzyAttr)
-      .attr(MissEffectAttr, frenzyMissFunc)
-      .attr(NoEffectAttr, frenzyMissFunc)
+      .attr(MissEffectAttr, endFrenzyOnFailedHit)
+      .attr(NoEffectAttr, endFrenzyOnFailedHit)
       .target(MoveTarget.RANDOM_NEAR_ENEMY),
     new StatusMove(MoveId.SANDSTORM, PokemonType.ROCK, -1, 10, -1, 0, 2)
       .attr(WeatherChangeAttr, WeatherType.SANDSTORM)
@@ -14074,7 +14095,7 @@ export function initMoves() {
     new AttackMove(MoveId.SILVER_WIND, PokemonType.BUG, MoveCategory.SPECIAL, 60, 100, 5, 10, 0, 3)
       .attr(StatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true)
       .windMove(),
-    new StatusMove(MoveId.METAL_SOUND, PokemonType.STEEL, 85, 40, -1, 0, 3)
+    new StatusMove(MoveId.METAL_SOUND, PokemonType.STEEL, 100, 40, -1, 0, 3)
       .attr(StatStageChangeAttr, [Stat.SPDEF], -2)
       .attr(SplashZBoostAccuracyAttr)
       .attr(ZStatStageChangeAttr, [Stat.SPATK], 3, true)
@@ -15722,7 +15743,7 @@ export function initMoves() {
       .attr(HealStatusEffectAttr, false, getNonVolatileStatusEffects())
       .triageMove()
       .reflectable(),
-    new AttackMove(MoveId.REVELATION_DANCE, PokemonType.NORMAL, MoveCategory.SPECIAL, 90, 100, 15, -1, 0, 7)
+    new AttackMove(MoveId.REVELATION_DANCE, PokemonType.NORMAL, MoveCategory.SPECIAL, 100, 100, 15, -1, 0, 7)
       .danceMove()
       .attr(MatchUserTypeAttr),
     new AttackMove(MoveId.CORE_ENFORCER, PokemonType.DRAGON, MoveCategory.SPECIAL, 110, 100, 10, -1, 0, 7)
@@ -16498,8 +16519,8 @@ export function initMoves() {
     new AttackMove(MoveId.RAGING_FURY, PokemonType.FIRE, MoveCategory.PHYSICAL, 120, 100, 10, -1, 0, 8)
       .makesContact(false)
       .attr(FrenzyAttr)
-      .attr(MissEffectAttr, frenzyMissFunc)
-      .attr(NoEffectAttr, frenzyMissFunc)
+      .attr(MissEffectAttr, endFrenzyOnFailedHit)
+      .attr(NoEffectAttr, endFrenzyOnFailedHit)
       .target(MoveTarget.RANDOM_NEAR_ENEMY),
     new AttackMove(MoveId.WAVE_CRASH, PokemonType.WATER, MoveCategory.PHYSICAL, 120, 100, 10, -1, 0, 8)
       .attr(RecoilAttr, false, 0.33)
@@ -17825,8 +17846,8 @@ export function initMoves() {
     new AttackMove(MoveId.BERSERK_DANCE, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 120, 100, 10, -1, 0, 224)
       .attr(FrenzyAttr)
       .danceMove()
-      .attr(MissEffectAttr, frenzyMissFunc)
-      .attr(NoEffectAttr, frenzyMissFunc)
+      .attr(MissEffectAttr, endFrenzyOnFailedHit)
+      .attr(NoEffectAttr, endFrenzyOnFailedHit)
       .target(MoveTarget.RANDOM_NEAR_ENEMY),
     new AttackMove(MoveId.GROUND_DANCE, PokemonType.GROUND, MoveCategory.PHYSICAL, 80, 100, 15, -1, 0, 224)
       .danceMove()
@@ -17864,14 +17885,14 @@ export function initMoves() {
     new AttackMove(MoveId.SPECTER_DANCE, PokemonType.GHOST, MoveCategory.PHYSICAL, 120, 100, 10, -1, 0, 224)
       .attr(FrenzyAttr)
       .danceMove()
-      .attr(MissEffectAttr, frenzyMissFunc)
-      .attr(NoEffectAttr, frenzyMissFunc)
+      .attr(MissEffectAttr, endFrenzyOnFailedHit)
+      .attr(NoEffectAttr, endFrenzyOnFailedHit)
       .target(MoveTarget.RANDOM_NEAR_ENEMY),
     new AttackMove(MoveId.DARKEST_DANCE, PokemonType.DARK, MoveCategory.PHYSICAL, 120, 100, 10, -1, 0, 224)
       .attr(FrenzyAttr)
       .danceMove()
-      .attr(MissEffectAttr, frenzyMissFunc)
-      .attr(NoEffectAttr, frenzyMissFunc)
+      .attr(MissEffectAttr, endFrenzyOnFailedHit)
+      .attr(NoEffectAttr, endFrenzyOnFailedHit)
       .target(MoveTarget.RANDOM_NEAR_ENEMY),
     new AttackMove(MoveId.DRAGON_HORN, PokemonType.DRAGON, MoveCategory.PHYSICAL, 80, 100, 25, -1, 0, 224)
       .attr(CritOnlyAttr)
@@ -21213,8 +21234,8 @@ export function initMoves() {
       .soundBased(),
     new AttackMove(MoveId.GALE_WRATH, PokemonType.FLYING, MoveCategory.PHYSICAL, 120, 100, 10, -1, 0, 2)
       .attr(FrenzyAttr)
-      .attr(MissEffectAttr, frenzyMissFunc)
-      .attr(NoEffectAttr, frenzyMissFunc)
+      .attr(MissEffectAttr, endFrenzyOnFailedHit)
+      .attr(NoEffectAttr, endFrenzyOnFailedHit)
       .target(MoveTarget.RANDOM_NEAR_ENEMY),
     new SelfStatusMove(MoveId.WYVERN_STREAM, PokemonType.DRAGON, -1, 10, -1, 0, 224)
       .target(MoveTarget.USER)

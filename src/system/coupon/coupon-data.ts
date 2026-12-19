@@ -1,6 +1,13 @@
+import { VoucherType } from "#system/voucher";
+
 export type CouponReward =
   | {
       type: "ROGUE_POINTS";
+      amount: number;
+    }
+  | {
+      type: "VOUCHER";
+      voucherType: VoucherType;
       amount: number;
     }
   | {
@@ -328,6 +335,105 @@ export const coupons: Record<string, CouponData> = {
     rewards: [
       { type: "STORAGE_ITEM", itemId: "GOLDEN_EXP_CHARM", amount: 20 },
       { type: "STORAGE_ITEM", itemId: "LUCKY_EGG", amount: 10 },
+    ],
+  },
+
+  /** 2026 겨울 편의성 및 육성 개편 기념 신규 쿠폰 7종 (KST) */
+  QOL2026: {
+    code: "QOL2026",
+    name: "편의성 개선 업데이트 기념",
+    startAt: "2026-12-19T00:00:00+09:00",
+    endAt: "2027-01-10T23:59:59+09:00",
+    rewards: [
+      { type: "VOUCHER", voucherType: VoucherType.REGULAR, amount: 50 },
+      { type: "VOUCHER", voucherType: VoucherType.PLUS, amount: 20 },
+      { type: "VOUCHER", voucherType: VoucherType.PREMIUM, amount: 10 },
+      { type: "VOUCHER", voucherType: VoucherType.GOLDEN, amount: 5 },
+      { type: "ROGUE_POINTS", amount: 20000 },
+    ],
+  },
+
+  BULKGACHA2026: {
+    code: "BULKGACHA2026",
+    name: "대량 알뽑기 개편 기념",
+    startAt: "2026-12-19T00:00:00+09:00",
+    endAt: "2027-01-10T23:59:59+09:00",
+    rewards: [
+      { type: "VOUCHER", voucherType: VoucherType.REGULAR, amount: 100 },
+      { type: "VOUCHER", voucherType: VoucherType.PLUS, amount: 30 },
+      { type: "VOUCHER", voucherType: VoucherType.PREMIUM, amount: 20 },
+      { type: "VOUCHER", voucherType: VoucherType.GOLDEN, amount: 20 },
+      { type: "ROGUE_POINTS", amount: 15000 },
+    ],
+  },
+
+  EGGMOVES2026: {
+    code: "EGGMOVES2026",
+    name: "알기술 육성 개편 지원",
+    startAt: "2026-12-19T00:00:00+09:00",
+    endAt: "2027-01-10T23:59:59+09:00",
+    rewards: [
+      { type: "VOUCHER", voucherType: VoucherType.REGULAR, amount: 50 },
+      { type: "VOUCHER", voucherType: VoucherType.PLUS, amount: 20 },
+      { type: "VOUCHER", voucherType: VoucherType.PREMIUM, amount: 20 },
+      { type: "VOUCHER", voucherType: VoucherType.GOLDEN, amount: 10 },
+      { type: "ROGUE_POINTS", amount: 20000 },
+    ],
+  },
+
+  TURNHATCH2026: {
+    code: "TURNHATCH2026",
+    name: "턴 기준 알 부화 개편 기념",
+    startAt: "2026-12-19T00:00:00+09:00",
+    endAt: "2027-01-10T23:59:59+09:00",
+    rewards: [
+      { type: "VOUCHER", voucherType: VoucherType.REGULAR, amount: 50 },
+      { type: "VOUCHER", voucherType: VoucherType.PLUS, amount: 20 },
+      { type: "VOUCHER", voucherType: VoucherType.PREMIUM, amount: 10 },
+      { type: "VOUCHER", voucherType: VoucherType.GOLDEN, amount: 10 },
+      { type: "ROGUE_POINTS", amount: 15000 },
+    ],
+  },
+
+  CARDSTRATEGY2026: {
+    code: "CARDSTRATEGY2026",
+    name: "전략 및 카드 편의성 개선 기념",
+    startAt: "2026-12-19T00:00:00+09:00",
+    endAt: "2027-01-10T23:59:59+09:00",
+    rewards: [
+      { type: "VOUCHER", voucherType: VoucherType.REGULAR, amount: 30 },
+      { type: "VOUCHER", voucherType: VoucherType.PLUS, amount: 10 },
+      { type: "VOUCHER", voucherType: VoucherType.PREMIUM, amount: 10 },
+      { type: "VOUCHER", voucherType: VoucherType.GOLDEN, amount: 10 },
+      { type: "ROGUE_POINTS", amount: 25000 },
+    ],
+  },
+
+  SHINYWAVE2026: {
+    code: "SHINYWAVE2026",
+    name: "신규 이로치 탐사 기념",
+    startAt: "2026-12-19T00:00:00+09:00",
+    endAt: "2027-01-10T23:59:59+09:00",
+    rewards: [
+      { type: "VOUCHER", voucherType: VoucherType.REGULAR, amount: 50 },
+      { type: "VOUCHER", voucherType: VoucherType.PLUS, amount: 30 },
+      { type: "VOUCHER", voucherType: VoucherType.PREMIUM, amount: 15 },
+      { type: "VOUCHER", voucherType: VoucherType.GOLDEN, amount: 15 },
+      { type: "ROGUE_POINTS", amount: 20000 },
+    ],
+  },
+
+  EPICFINALE2026: {
+    code: "EPICFINALE2026",
+    name: "2026 마지막 감사 특전",
+    startAt: "2026-12-19T00:00:00+09:00",
+    endAt: "2027-01-10T23:59:59+09:00",
+    rewards: [
+      { type: "VOUCHER", voucherType: VoucherType.REGULAR, amount: 100 },
+      { type: "VOUCHER", voucherType: VoucherType.PLUS, amount: 50 },
+      { type: "VOUCHER", voucherType: VoucherType.PREMIUM, amount: 25 },
+      { type: "VOUCHER", voucherType: VoucherType.GOLDEN, amount: 25 },
+      { type: "ROGUE_POINTS", amount: 30000 },
     ],
   },
 };

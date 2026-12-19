@@ -4,13 +4,21 @@ import {
   getActiveLawAbilityHolder,
 } from "#abilities/ability";
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
+import { formEffectState, nativeFormHolder } from "#abilities/form-ability-effects";
 import { MOVE_COLOR } from "#app/constants/colors";
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
 import { BerryModifier, DanceMoveModifier, LegendPlateModifier } from "#app/modifier/modifier";
 import Overrides from "#app/overrides";
 import { PokemonPhase } from "#app/phases/pokemon-phase";
-import { BideTag, CenterOfAttentionTag, FlinchedTag } from "#data/battler-tags";
+import {
+  BideTag,
+  CenterOfAttentionTag,
+  discardOrphanedFrenzy,
+  FlinchedTag,
+  interruptFrenzy,
+  selectFrenzyTargets,
+} from "#data/battler-tags";
 import {
   finishPriorityBerryAction,
   getBerryName,
@@ -19,7 +27,7 @@ import {
 } from "#data/berry";
 import { allMoves } from "#data/data-lists";
 import { getExtremeCardFactor } from "#data/extreme/extreme-debuffs";
-import { SpeciesFormChangePreMoveTrigger } from "#data/form-change-triggers";
+import { SpeciesFormChangeAbilityTrigger, SpeciesFormChangePreMoveTrigger } from "#data/form-change-triggers";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
 import { getStatusEffectActivationText } from "#data/status-effect";
 import { getTerrainBlockMessage } from "#data/terrain";
@@ -46,7 +54,7 @@ import { TrainerCardId } from "#enums/trainer-card-id";
 import { BerryUsedEvent, MoveUsedEvent } from "#events/battle-scene";
 import type { Pokemon } from "#field/pokemon";
 import { applyMoveAttrs } from "#moves/apply-attrs";
-import { frenzyMissFunc, getMoveTargets, isDualRinkConverted } from "#moves/move-utils";
+import { getMoveTargets, isDualRinkConverted } from "#moves/move-utils";
 import { NATURAL_GIFT_BERRY_TO_MOVE } from "#moves/natural-gift-utils";
 import type { PokemonMove } from "#moves/pokemon-move";
 import { trainerCardManager } from "#system/trainer-card-manager";
@@ -245,6 +253,7 @@ export class MovePhase extends PokemonPhase {
       }
     }
 
+    this.resolveFrenzyTarget();
     this.resolveRedirectTarget();
     this.resolveCounterAttackTarget();
 
@@ -482,6 +491,9 @@ export class MovePhase extends PokemonPhase {
       this.usePP();
     }
 
+    if (user.hasAbility(AbilityId.STANCE_CHANGE)) {
+      formEffectState(user).stanceOffensive = move.category !== MoveCategory.STATUS;
+    }
     if (!isFollowUp) {
       globalScene.triggerPokemonFormChange(user, SpeciesFormChangePreMoveTrigger);
     }
@@ -914,6 +926,31 @@ export class MovePhase extends PokemonPhase {
     }
   }
 
+  /** Revalidate random rampage targets at execution, after earlier battlers have acted. */
+  private resolveFrenzyTarget(): void {
+    const user = this.pokemon;
+    if (!isVirtual(this.useMode)) {
+      discardOrphanedFrenzy(user);
+    }
+    const move = this.move.getMove();
+    if (!move.hasAttr("FrenzyAttr") || isDualRinkConverted(user, move)) {
+      return;
+    }
+    const currentTargetValid =
+      this.targets.length === 1
+      && user
+        .getOpponents(true)
+        .some(p => p.isActive(true) && !p.isFainted() && !p.switchOutStatus && p.getBattlerIndex() === this.targets[0]);
+    // Player queued commands have already selected a fresh random target.
+    // Enemy and companion AIs need this selection at execution on every continuation.
+    const aiControlled = !user.isPlayer() || globalScene.getCompanionParty().some(p => p.id === user.id);
+    const continuing = user.getTag(BattlerTagType.FRENZY)?.sourceMove === move.id;
+    if (!currentTargetValid || (aiControlled && continuing && !isVirtual(this.useMode))) {
+      this.targets = selectFrenzyTargets(user);
+      this.moveHistoryEntry.targets = [...this.targets];
+    }
+  }
+
   /**
    * Modify `this.targets` in place based on move redirection effects.
    */
@@ -1235,7 +1272,9 @@ export class MovePhase extends PokemonPhase {
       this.fail();
       // clear out 2 turn moves
       // TODO: Make a helper for this atp
-      this.pokemon.getMoveQueue().shift();
+      if (isVirtual(this.useMode) || !interruptFrenzy(this.pokemon, this.move.moveId)) {
+        this.pokemon.getMoveQueue().shift();
+      }
       this.pokemon.pushMoveHistory(this.moveHistoryEntry);
       return true;
     }
@@ -1300,6 +1339,16 @@ export class MovePhase extends PokemonPhase {
     }
 
     if (charging) {
+      if (
+        user.hasAbility(AbilityId.ZERO_TO_HERO)
+        && move.isChargingMove()
+        && move.hasChargeAttr("SemiInvulnerableAttr")
+      ) {
+        formEffectState(user).heroActivated = true;
+        if (nativeFormHolder(user, AbilityId.ZERO_TO_HERO) && user.getFormKey() === "zero") {
+          globalScene.triggerPokemonFormChange(user, SpeciesFormChangeAbilityTrigger, false);
+        }
+      }
       this.chargeMove();
     } else {
       this.executeMove();
@@ -1564,9 +1613,8 @@ export class MovePhase extends PokemonPhase {
 
     const pokemon = this.pokemon;
 
-    if (this.cancelled && pokemon.summonData.tags.some(t => t.tagType === BattlerTagType.FRENZY)) {
-      frenzyMissFunc(pokemon, this.move.getMove());
-    }
+    // Both cancellation and failure can otherwise strand a frenzy tag and its queue.
+    const interruptedFrenzy = !isVirtual(this.useMode) && interruptFrenzy(pokemon, this.move.moveId);
 
     const moveHistoryEntry = this.moveHistoryEntry;
     // TODO: probably redundant; everything that sets `failed/cancelled` changes the history entry
@@ -1576,9 +1624,10 @@ export class MovePhase extends PokemonPhase {
     pokemon.lapseTags(BattlerTagLapseType.MOVE_EFFECT);
     pokemon.lapseTags(BattlerTagLapseType.AFTER_MOVE);
 
-    // This clears out 2 turn moves after they've been used
-    // TODO: Remove post move queue refactor
-    pokemon.getMoveQueue().shift();
+    // interruptFrenzy removed its own reserved moves; do not shift an unrelated reservation.
+    if (!interruptedFrenzy) {
+      pokemon.getMoveQueue().shift();
+    }
   }
 
   /** Signifies the current move should fail but still use PP */
@@ -1652,6 +1701,9 @@ export class MovePhase extends PokemonPhase {
 
     this.showFailedText(failureMessage);
 
+    if (!isVirtual(this.useMode)) {
+      interruptFrenzy(pokemon, move.id);
+    }
     // Remove the user from its semi-invulnerable state (if applicable)
     pokemon.lapseTags(BattlerTagLapseType.MOVE_EFFECT);
   }

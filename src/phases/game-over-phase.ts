@@ -7,6 +7,7 @@ import { bypassLogin } from "#constants/app-constants";
 import { anotherStory } from "#data/another/another-story";
 import { modifierTypes } from "#data/data-lists";
 import { getCharVariantFromDialogue } from "#data/dialogue";
+import { completeEggHatchTurn, hasReadyEggsForBattle } from "#data/egg-turn-progress";
 import { GENESIS_PUBLIC_ENABLED } from "#data/genesis/genesis-battles";
 import { getGenesisEnding } from "#data/genesis/genesis-story";
 import type { PokemonSpecies } from "#data/pokemon-species";
@@ -121,6 +122,17 @@ export class GameOverPhase extends BattlePhase {
 
   start() {
     super.start();
+
+    // A final faint can jump directly here without TurnEndPhase or BattleEndPhase.
+    completeEggHatchTurn();
+    if (hasReadyEggsForBattle()) {
+      // PhaseTree runs siblings FIFO: hatch first, then resume the same GameOver arguments.
+      // Do not start ending/retry logic until the ready eggs have been processed.
+      globalScene.phaseManager.removeAllPhasesOfType("EggLapsePhase");
+      globalScene.phaseManager.unshiftNew("EggLapsePhase", false);
+      globalScene.phaseManager.unshiftNew("GameOverPhase", this.isVictory, this.clearType);
+      return this.end();
+    }
 
     globalScene.phaseManager.hideAbilityBar();
 

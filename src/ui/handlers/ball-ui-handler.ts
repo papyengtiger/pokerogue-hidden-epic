@@ -29,6 +29,9 @@ export class BallUiHandler extends UiHandler {
   private readonly ballIcons: Phaser.GameObjects.Image[] = [];
   private readonly iconColumnWidth = 16;
 
+  /** Filtered menu rows. The cursor is a row index, never a PokeballType. */
+  private ownedBallTypes: PokeballType[] = [];
+
   private cursorObj: Phaser.GameObjects.Image | null;
 
   private scale = 0.1666666667;
@@ -55,11 +58,9 @@ export class BallUiHandler extends UiHandler {
 
     this.scale = getTextStyleOptions(TextStyle.WINDOW).scale;
 
-    const pokeballTypeCount = this.getPokeballTypeCount();
-
-    // 창 너비 계산용으로 전체 이름을 한 번 만든다.
+    // 너비는 전체 볼 이름을 기준으로 고정하고, 실제 목록에는 보유한 볼만 넣는다.
     const allOptionsTextContent = [
-      ...Array.from({ length: pokeballTypeCount }, (_, pb) => getPokeballName(pb)),
+      ...this.getRegisteredBallTypes().map(type => getPokeballName(type)),
       i18next.t("commandUiHandler:ballCancel"),
     ].join("\n");
 
@@ -77,7 +78,7 @@ export class BallUiHandler extends UiHandler {
     this.pokeballSelectContainer.setVisible(false);
     ui.add(this.pokeballSelectContainer);
 
-    // 창 높이는 항상 visibleRows만큼만 유지한다.
+    // 초기 높이는 최대 행 수 기준으로 설정하고, 목록 갱신 시 필요한 만큼 줄인다.
     this.pokeballSelectBg = addWindow(
       0,
       0,
@@ -121,18 +122,17 @@ export class BallUiHandler extends UiHandler {
     this.pokeballSelectContainer.add(this.effectContainer);
 
     this.scrollOffset = 0;
+    this.refreshOwnedBallTypes();
     this.setCursor(0);
   }
 
   show(args: any[]): boolean {
     super.show(args);
 
+    // 재진입할 때 현재 보유량 기준으로 메뉴를 다시 구성한다.
+    const nextCursor = this.refreshOwnedBallTypes();
     this.pokeballSelectContainer.setVisible(true);
-
-    // 볼 종류/개수가 바뀐 경우까지 반영한다.
-    this.ensureCursorVisible();
-    this.updateVisibleList();
-    this.setCursor(this.cursor);
+    this.setCursor(nextCursor);
 
     return true;
   }
@@ -154,12 +154,17 @@ export class BallUiHandler extends UiHandler {
 
       success = true;
 
-      if (button === Button.ACTION && this.cursor < pokeballTypeCount) {
-        if (globalScene.pokeballCounts[this.cursor]) {
+      const selectedType = this.ownedBallTypes[this.cursor];
+      if (button === Button.ACTION && selectedType !== undefined) {
+        if ((globalScene.pokeballCounts[selectedType] ?? 0) > 0) {
+          // 화면 행 번호가 아니라 실제 볼 ID를 명령에 전달한다.
           // 명령 확정/소굴 포획 대상 선택/오류 메시지의 모드 전환은 CommandPhase가 전담한다.
-          const accepted = commandPhase.handleCommand(Command.BALL, this.cursor);
+          const accepted = commandPhase.handleCommand(Command.BALL, selectedType);
           success = accepted || !commandPhase.isWaitingForCommand();
         } else {
+          // 선택 후 재고가 바뀌었더라도 다른 볼을 대신 사용하지 않는다.
+          // 목록을 갱신하고 다시 선택하도록 한다.
+          this.updateCounts();
           ui.playError();
           success = false;
         }
@@ -189,12 +194,43 @@ export class BallUiHandler extends UiHandler {
     return success;
   }
 
+  /** 등록된 실제 볼 ID를 기존 순서(숫자 ID 오름차순)로 가져온다. */
+  private getRegisteredBallTypes(): PokeballType[] {
+    return Object.keys(globalScene.pokeballCounts)
+      .map(Number)
+      .filter(type => Number.isSafeInteger(type) && type >= 0)
+      .sort((a, b) => a - b) as PokeballType[];
+  }
+
   /**
-   * 현재 등록된 몬스터볼 종류 수.
-   * "취소"는 포함하지 않는다.
+   * 보유한 볼만 다시 구성하고, 원래 선택한 볼이 남아 있다면
+   * 목록에서 위치가 바뀌어도 같은 볼을 계속 가리키도록 한다.
    */
+  private refreshOwnedBallTypes(): number {
+    const oldTypes = this.ownedBallTypes;
+    const oldCursor = this.cursor ?? 0;
+    const selectedType = oldTypes[oldCursor];
+    const wasCancel = oldTypes.length > 0 && oldCursor === oldTypes.length;
+
+    this.ownedBallTypes = this.getRegisteredBallTypes().filter(type => (globalScene.pokeballCounts[type] ?? 0) > 0);
+
+    if (wasCancel) {
+      return this.ownedBallTypes.length;
+    }
+    if (selectedType !== undefined) {
+      const newIndex = this.ownedBallTypes.indexOf(selectedType);
+      if (newIndex >= 0) {
+        return newIndex;
+      }
+    }
+    // 선택한 볼이 소진되었으면 가장 가까운 남은 행으로 이동한다.
+    // 볼이 하나도 없으면 0번 행은 취소다.
+    return Math.max(0, Math.min(oldCursor, this.ownedBallTypes.length - 1));
+  }
+
+  /** 현재 보유한 몬스터볼 종류 수. "취소"는 포함하지 않는다. */
   private getPokeballTypeCount(): number {
-    return Object.keys(globalScene.pokeballCounts).length;
+    return this.ownedBallTypes.length;
   }
 
   /**
@@ -229,13 +265,20 @@ export class BallUiHandler extends UiHandler {
 
     const endIndex = Math.min(totalEntries, this.scrollOffset + this.visibleRows);
 
+    // 볼이 적을 때 빈 행을 남기지 않고, 창의 아래쪽 고정 위치는 유지한다.
+    const rows = Math.min(totalEntries, this.visibleRows);
+    this.pokeballSelectBg.height = 32 + rows * 80 * this.scale;
+    this.optionsText.setPositionRelative(this.pokeballSelectBg, 42 + this.iconColumnWidth, 9);
+    this.countsText.setPositionRelative(this.pokeballSelectBg, 18, 9);
+
     const optionLines: string[] = [];
     const countLines: string[] = [];
 
     for (let index = this.scrollOffset; index < endIndex; index++) {
       if (index < pokeballTypeCount) {
-        optionLines.push(getPokeballName(index));
-        countLines.push(`×${globalScene.pokeballCounts[index] ?? 0}`);
+        const type = this.ownedBallTypes[index];
+        optionLines.push(getPokeballName(type));
+        countLines.push(`×${globalScene.pokeballCounts[type] ?? 0}`);
       } else {
         // 마지막 인덱스는 취소
         optionLines.push(i18next.t("commandUiHandler:ballCancel"));
@@ -263,7 +306,7 @@ export class BallUiHandler extends UiHandler {
       if (index < 0 || index >= pokeballTypeCount) {
         continue;
       }
-      const type = index as PokeballType;
+      const type = this.ownedBallTypes[index];
       const atlasKey = getPokeballAtlasKey(type);
       const itemKey = PokeballType[type]?.toLowerCase();
       const itemFrame = [itemKey, atlasKey].find(
@@ -285,31 +328,40 @@ export class BallUiHandler extends UiHandler {
   }
 
   /**
-   * 외부에서 볼 개수만 갱신하고 싶을 때도
-   * 현재 스크롤 범위만 다시 그린다.
+   * 외부에서 보유량이 갱신되면 볼 목록, 스크롤, 커서, 설명을 함께 갱신한다.
    */
   updateCounts() {
-    this.updateVisibleList();
-    this.updateEffectWindow();
+    if (!this.pokeballSelectContainer) {
+      return;
+    }
+    const nextCursor = this.refreshOwnedBallTypes();
+    if (this.pokeballSelectContainer.visible) {
+      this.setCursor(nextCursor);
+    } else {
+      // 화면이 닫힌 상태에서는 커서 이미지를 다시 생성하지 않는다.
+      super.setCursor(nextCursor);
+      this.ensureCursorVisible();
+      this.updateVisibleList();
+    }
   }
 
   private updateEffectWindow(): void {
     if (!this.effectContainer) {
       return;
     }
-    const valid = this.cursor >= 0 && this.cursor < this.getPokeballTypeCount();
+    const type = this.ownedBallTypes[this.cursor];
+    const valid = type !== undefined;
     this.effectContainer.setVisible(valid);
-    if (!valid) {
-      return;
-    }
-
-    const type = this.cursor;
-    this.effectTitle.setText(getPokeballName(type));
-    const description = getPokeballEffectDescription(type);
     for (const row of this.previewRows) {
       row.destroy();
     }
     this.previewRows = [];
+    if (type === undefined) {
+      return;
+    }
+
+    this.effectTitle.setText(getPokeballName(type));
+    const description = getPokeballEffectDescription(type);
     const lines: { text: string; color: string }[] = [];
     if (this.pokeballSelectContainer.visible && globalScene.currentBattle) {
       const targets = globalScene.getEnemyField().filter(p => p && p.hp > 0);
@@ -358,7 +410,8 @@ export class BallUiHandler extends UiHandler {
   }
 
   setCursor(cursor: number): boolean {
-    const ret = super.setCursor(cursor);
+    // 목록이 줄어들어도 마지막 취소 행을 넘지 않는다.
+    const ret = super.setCursor(Phaser.Math.Clamp(cursor, 0, this.getPokeballTypeCount()));
 
     this.ensureCursorVisible();
     this.updateVisibleList();

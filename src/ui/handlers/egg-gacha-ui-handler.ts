@@ -3,6 +3,7 @@ import Overrides from "#app/overrides";
 import { handleTutorial, Tutorial } from "#app/tutorial";
 import type { IEggOptions } from "#data/egg";
 import { Egg, getLegendaryGachaSpeciesForTimestamp } from "#data/egg";
+import { canAddEggs, formatEggCapacityError } from "#data/egg-capacity";
 import { Button } from "#enums/buttons";
 import { EggSourceType } from "#enums/egg-source-types";
 import { EggTier } from "#enums/egg-type";
@@ -40,6 +41,7 @@ export class EggGachaUiHandler extends MessageUiHandler {
   private transitionCancelled: boolean;
   private summaryFinished: boolean;
   private defaultText: string;
+  private voucherCountDialog?: HTMLDialogElement;
 
   /** The tween chain playing the egg drop animation sequence */
   private eggDropTweenChain?: Phaser.Tweens.TweenChain;
@@ -217,23 +219,17 @@ export class EggGachaUiHandler extends MessageUiHandler {
         eggGachaOptionSelectWidth = 96;
     }
 
-    this.eggGachaOptionSelectBg = addWindow(0, 0, eggGachaOptionSelectWidth, 16 + 576 * this.scale).setOrigin(1);
+    this.eggGachaOptionSelectBg = addWindow(0, 0, eggGachaOptionSelectWidth, 16 + 480 * this.scale).setOrigin(1);
     this.eggGachaOptionsContainer = globalScene.add
       .container(globalScene.scaledCanvas.width, 148)
       .add(this.eggGachaOptionSelectBg);
     this.eggGachaContainer.add(this.eggGachaOptionsContainer);
 
     const multiplierOne = "x1";
-    const multiplierTen = "x10";
     const pullOptions = [
       {
         multiplier: multiplierOne,
         description: `1 ${i18next.t("egg:pull")}`,
-        icon: getVoucherTypeIcon(VoucherType.REGULAR),
-      },
-      {
-        multiplier: multiplierTen,
-        description: `10 ${i18next.t("egg:pulls")}`,
         icon: getVoucherTypeIcon(VoucherType.REGULAR),
       },
       {
@@ -516,17 +512,28 @@ export class EggGachaUiHandler extends MessageUiHandler {
   /**
    * Handle pulling eggs from the gacha machine; plays the animations, adds the eggs, and saves game data
    * @param pullCount - The number of eggs to pull
+   * @param batchSize - Number of eggs in each original guaranteed pull
    */
-  async pull(pullCount = 0): Promise<void> {
+  async pull(pullCount = 0, batchSize = pullCount): Promise<void> {
     if (Overrides.EGG_GACHA_PULL_COUNT_OVERRIDE) {
       pullCount = Overrides.EGG_GACHA_PULL_COUNT_OVERRIDE;
+      batchSize = pullCount;
     }
-
-    // Set the eggs
-    const eggs = this.pullEggs(pullCount);
 
     this.eggGachaOptionsContainer.setVisible(false);
     this.setTransitioning(true);
+
+    // Each original voucher-sized batch keeps its own guaranteed egg tier.
+    // Regular vouchers use batches of ten, with any remainder drawn normally.
+    const eggs: Egg[] = [];
+    batchSize = Math.max(1, batchSize);
+    for (let remaining = pullCount; remaining > 0; ) {
+      const count = Math.min(remaining, batchSize);
+      for (const egg of this.pullEggs(count)) {
+        eggs.push(egg);
+      }
+      remaining -= count;
+    }
 
     const saveSuccess = await (globalScene.currentBattle
       ? globalScene.gameData.saveAll(true, true, true)
@@ -543,15 +550,15 @@ export class EggGachaUiHandler extends MessageUiHandler {
       return;
     }
 
-    const gachaContainer = this.gachaContainers[this.gachaCursor];
-    for (let i = 0; i < pullCount; ++i) {
-      if (this.transitionCancelled) {
-        break;
-      }
-      const eggSprite = globalScene.add.sprite(127, 75, "egg", `egg_${eggs[i].getKey()}`).setScale(0.5);
+    // Preserve the original animation for a single egg. Bulk pulls go straight
+    // to the totals instead of playing hundreds of drop animations.
+    if (eggs.length === 1 && !this.transitionCancelled) {
+      const gachaContainer = this.gachaContainers[this.gachaCursor];
+      const eggSprite = globalScene.add.sprite(127, 75, "egg", `egg_${eggs[0].getKey()}`).setScale(0.5);
       gachaContainer.addAt(eggSprite, 2);
-      // biome-ignore lint/performance/noAwaitInLoops: The point of this loop is to play the animations, one after another
-      await this.doPullAnim(eggSprite, i).finally(() => gachaContainer.remove(eggSprite, true));
+      await this.doPullAnim(eggSprite, 0).finally(() => gachaContainer.remove(eggSprite, true));
+    } else if (eggs.length > 1) {
+      globalScene.playSound("se/gacha_dispense");
     }
 
     this.showSummary(eggs);
@@ -573,72 +580,82 @@ export class EggGachaUiHandler extends MessageUiHandler {
     }
   }
 
-  showSummary(eggs: Egg[]): void {
-    // the overlay will appear faster if the egg pulling animation was skipped
-    const overlayEaseInDuration = this.getDelayValue(750);
+  private bulkText(ko: string, en: string): string {
+    return (i18next.resolvedLanguage ?? i18next.language ?? "en").toLowerCase().startsWith("ko") ? ko : en;
+  }
 
+  showSummary(eggs: Egg[]): void {
     this.summaryFinished = false;
     this.transitionCancelled = false;
     this.setTransitioning(true);
-    this.eggGachaSummaryContainer.setVisible(true);
+    this.eggGachaSummaryContainer.setVisible(true).setAlpha(1).removeAll(true);
 
-    const eggScale = eggs.length < 20 ? 1 : 0.5;
+    // Manaphy eggs are a separate result category, not a second count of Epic eggs.
+    const grouped = new Map<string, { egg: Egg; count: number }>();
+    for (const egg of eggs) {
+      const key = egg.isManaphyEgg() ? "manaphy" : `tier-${egg.tier}`;
+      const existing = grouped.get(key);
+      if (existing) {
+        existing.count++;
+      } else {
+        grouped.set(key, { egg, count: 1 });
+      }
+    }
+    const groups = [...grouped.values()].sort(
+      (a, b) => Number(a.egg.isManaphyEgg()) - Number(b.egg.isManaphyEgg()) || a.egg.tier - b.egg.tier,
+    );
 
+    const width = this.eggGachaOverlay.displayWidth;
+    const height = this.eggGachaOverlay.displayHeight - this.eggGachaMessageBox.displayHeight;
+    const panel = addWindow(10, 6, width - 20, height - 12).setOrigin(0);
+    const title = addTextObject(
+      width / 2,
+      12,
+      this.bulkText(
+        `총 획득한 알: ${eggs.length.toLocaleString("ko-KR")}개`,
+        `Total eggs: ${eggs.length.toLocaleString("en-US")}`,
+      ),
+      TextStyle.WINDOW,
+    ).setOrigin(0.5, 0);
+    this.eggGachaSummaryContainer.add([panel, title]);
+
+    const cols = Math.min(3, Math.max(1, groups.length));
+    const rows = Math.max(1, Math.ceil(groups.length / cols));
+    const rowHeight = (height - 36) / rows;
+    const iconScale = Math.min(1, rowHeight / 50);
+
+    groups.forEach(({ egg, count }, index) => {
+      const row = Math.floor(index / cols);
+      const col = index % cols;
+      const itemsInRow = Math.min(cols, groups.length - row * cols);
+      const cellWidth = (width - 28) / cols;
+      const x = width / 2 + (col - (itemsInRow - 1) / 2) * cellWidth;
+      const y = 32 + row * rowHeight + 12 * iconScale;
+
+      const icon = globalScene.add.sprite(x, y, "egg", `egg_${egg.getKey()}`).setScale(iconScale);
+      const label = addTextObject(x, y + 13 * iconScale, egg.getEggDescriptor(), TextStyle.PARTY, {
+        align: "center",
+      }).setOrigin(0.5, 0);
+      label.setTint(getEggTierTextTint(egg.isManaphyEgg() ? EggTier.EPIC : egg.tier));
+      const quantity = addTextObject(
+        x,
+        y + 25 * iconScale,
+        `×${count.toLocaleString(i18next.resolvedLanguage ?? "en")}`,
+        TextStyle.WINDOW,
+      ).setOrigin(0.5, 0);
+
+      this.eggGachaSummaryContainer.add([icon, label, quantity]);
+    });
+
+    this.showText(this.bulkText("확인 또는 취소 버튼을 눌러 닫기", "Press confirm or cancel to close."));
     globalScene.tweens.add({
       targets: this.eggGachaOverlay,
       alpha: 0.5,
       ease: "Sine.easeOut",
-      duration: overlayEaseInDuration,
+      duration: this.getDelayValue(200),
       onComplete: () => {
-        const rowItems = 5;
-        const rows = Math.ceil(eggs.length / rowItems);
-        const cols = Math.min(eggs.length, rowItems);
-        const height = this.eggGachaOverlay.displayHeight - this.eggGachaMessageBox.displayHeight;
-
-        // Create sprites for each egg
-        const eggContainers = eggs.map((egg, t) => {
-          const col = t % rowItems;
-          const row = Math.floor(t / rowItems);
-          const sliceWidth = this.eggGachaOverlay.displayWidth / (cols + 2);
-          const sliceHeight = height / (rows + 2);
-          const yOffset = (sliceHeight / 2) * (row / Math.max(rows - 1, 1)) + sliceHeight / 4;
-          const ret = globalScene.add.container(
-            sliceWidth * (col + 1) + sliceWidth * 0.5,
-            sliceHeight * (row + 1) + yOffset,
-          );
-          ret.setScale(0.0001);
-
-          const eggSprite = globalScene.add.sprite(0, 0, "egg", `egg_${egg.getKey()}`);
-          ret.add(eggSprite);
-
-          const eggText = addTextObject(0, 14, egg.getEggDescriptor(), TextStyle.PARTY, { align: "center" });
-          eggText.setOrigin(0.5, 0);
-          eggText.setTint(getEggTierTextTint(!egg.isManaphyEgg() ? egg.tier : EggTier.EPIC));
-          ret.add(eggText);
-
-          this.eggGachaSummaryContainer.addAt(ret, 0);
-          return ret;
-        });
-
-        // If action/cancel was pressed when the overlay was easing in, show all eggs at once
-        // Otherwise show the eggs one by one with a small delay between each
-        eggContainers.forEach((eggContainer, index) => {
-          const delay = !this.transitionCancelled ? this.getDelayValue(index * 100) : 0;
-          globalScene.time.delayedCall(delay, () =>
-            globalScene.tweens.add({
-              targets: eggContainer,
-              duration: this.getDelayValue(350),
-              scale: eggScale,
-              ease: "Sine.easeOut",
-              onComplete: () => {
-                if (index === eggs.length - 1) {
-                  this.setTransitioning(false);
-                  this.summaryFinished = true;
-                }
-              },
-            }),
-          );
-        });
+        this.setTransitioning(false);
+        this.summaryFinished = true;
       },
     });
   }
@@ -655,6 +672,7 @@ export class EggGachaUiHandler extends MessageUiHandler {
         this.setTransitioning(false);
         this.summaryFinished = false;
         this.eggGachaOptionsContainer.setVisible(true);
+        this.showText(this.defaultText);
       },
     });
   }
@@ -720,70 +738,248 @@ export class EggGachaUiHandler extends MessageUiHandler {
     this.transitionCancelled = false;
   }
 
-  /**
-   * Convert a cursor index to a voucher type and count
-   * @param cursor - The cursor index corresponding to the voucher type
-   * @returns The voucher type, vouchers used, and pulls given, or an empty array if the cursor is not on a voucher
-   */
-  private static cursorToVoucher(cursor: number): [VoucherType, number, number] | undefined {
+  /** Convert a cursor index to a voucher type and eggs per voucher. */
+  private static cursorToVoucher(cursor: number): [VoucherType, number] | undefined {
     switch (cursor) {
       case 0:
-        return [VoucherType.REGULAR, 1, 1];
+        return [VoucherType.REGULAR, 1];
       case 1:
-        return [VoucherType.REGULAR, 10, 10];
+        return [VoucherType.PLUS, 5];
       case 2:
-        return [VoucherType.PLUS, 1, 5];
+        return [VoucherType.PREMIUM, 10];
       case 3:
-        return [VoucherType.PREMIUM, 1, 10];
-      case 4:
-        return [VoucherType.GOLDEN, 1, 25];
+        return [VoucherType.GOLDEN, 25];
+    }
+  }
+
+  /** Check capacity and inventory again immediately before spending vouchers. */
+  private getVoucherPullError(voucherType: VoucherType, count: number, eggsPerVoucher: number): string | undefined {
+    const pulls = count * eggsPerVoucher;
+    if (!Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(pulls)) {
+      return this.bulkText("사용 개수를 확인해주세요.", "Enter a valid voucher quantity.");
+    }
+    const freePulls = Overrides.EGG_FREE_GACHA_PULLS_OVERRIDE;
+    const actualPulls = Overrides.EGG_GACHA_PULL_COUNT_OVERRIDE || pulls;
+    if (
+      !freePulls
+      && !Overrides.UNLIMITED_EGG_COUNT_OVERRIDE
+      && !canAddEggs(globalScene.gameData.eggs.length, actualPulls)
+    ) {
+      return formatEggCapacityError(i18next.t("egg:tooManyEggs"));
+    }
+    if (!freePulls && globalScene.gameData.voucherCounts[voucherType] < count) {
+      return i18next.t("egg:notEnoughVouchers");
+    }
+    return undefined;
+  }
+
+  /** Calculate how many vouchers fit in the remaining egg storage. */
+  private getMaxVoucherCount(voucherType: VoucherType, eggsPerVoucher: number): number {
+    const freePulls = Overrides.EGG_FREE_GACHA_PULLS_OVERRIDE;
+    // Bound multiplication to safe integers, even in debug/cheat modes.
+    const safeLimit = Math.floor(Number.MAX_SAFE_INTEGER / eggsPerVoucher);
+    const owned = globalScene.gameData.voucherCounts[voucherType];
+    let high = freePulls ? 999 : Math.min(safeLimit, Math.max(0, Math.floor(owned)));
+    if (!Number.isSafeInteger(high)) {
+      return 0;
+    }
+    if (freePulls || Overrides.UNLIMITED_EGG_COUNT_OVERRIDE) {
+      return high;
+    }
+    let low = 0;
+    const current = globalScene.gameData.eggs.length;
+    while (low < high) {
+      const mid = low + Math.ceil((high - low) / 2);
+      const actualPulls = Overrides.EGG_GACHA_PULL_COUNT_OVERRIDE || mid * eggsPerVoucher;
+      if (canAddEggs(current, actualPulls)) {
+        low = mid;
+      } else {
+        high = mid - 1;
+      }
+    }
+    return low;
+  }
+
+  private closeVoucherCountDialog(): void {
+    const dialog = this.voucherCountDialog;
+    this.voucherCountDialog = undefined;
+    if (dialog) {
+      if (dialog.open) {
+        dialog.close();
+      }
+      dialog.remove();
     }
   }
 
   /**
-   * Process an action input received during voucher selection.
-   *
-   * @remarks
-   *
-   * Handles playing the error sound and showing the error message, but does not handle playing the success sound.
-   *
-   * @param cursor - The index of the voucher menu option
-   * @returns True if the success sound should be played, false if the error sound should be played, or undefined if the cursor is out of range.
+   * Use a native numeric input so keyboard and mobile players can enter an
+   * exact quantity. A native modal keeps the underlying game UI inert.
    */
-  private handleVoucherSelectAction(cursor: number): boolean | undefined {
-    // Cursors that are out of range should not be processed
-    if (cursor < 0 || cursor > 5) {
-      return;
-    }
-    const ui = this.getUi();
-    const voucher = EggGachaUiHandler.cursorToVoucher(cursor);
-    if (!voucher) {
-      ui.revertMode();
-      return true;
-    }
-    const [voucherType, vouchersConsumed, pulls] = voucher;
-
-    let errorKey: string | undefined;
-    const freePulls = Overrides.EGG_FREE_GACHA_PULLS_OVERRIDE;
-
-    if (!freePulls && globalScene.gameData.eggs.length + pulls > 99) {
-      errorKey = "egg:tooManyEggs";
-    } else if (!freePulls && globalScene.gameData.voucherCounts[voucherType] < vouchersConsumed) {
-      errorKey = "egg:notEnoughVouchers";
-    }
-
-    if (errorKey) {
-      this.showError(i18next.t(errorKey));
+  private openVoucherCountDialog(voucherType: VoucherType, eggsPerVoucher: number): boolean {
+    const max = this.getMaxVoucherCount(voucherType, eggsPerVoucher);
+    if (max < 1) {
+      this.showError(
+        this.getVoucherPullError(voucherType, 1, eggsPerVoucher)
+          ?? this.bulkText("사용 가능한 바우처가 없습니다.", "No vouchers can be used."),
+      );
       return false;
     }
+    this.closeVoucherCountDialog();
 
-    if (!freePulls) {
-      this.consumeVouchers(voucherType, vouchersConsumed);
-    }
+    const dialog = document.createElement("dialog");
+    dialog.setAttribute("aria-label", this.bulkText("바우처 사용 개수", "Voucher quantity"));
+    dialog.style.cssText =
+      "width:min(340px,90vw);box-sizing:border-box;padding:20px;border:2px solid #b5c5dc;"
+      + "border-radius:10px;background:#243246;color:#fff;box-shadow:0 8px 40px #000a;"
+      + "font-family:system-ui,sans-serif;font-size:16px;max-height:90vh;overflow:auto;";
 
-    // TODO: Remove this dangling proimse if necessary when the UI's input event handling supports async functions
-    void this.pull(pulls);
+    const form = document.createElement("form");
+    form.style.cssText = "display:grid;gap:12px;margin:0;";
+    const heading = document.createElement("strong");
+    const voucherNames: Partial<Record<VoucherType, string>> = {
+      [VoucherType.REGULAR]: this.bulkText("일반", "Regular"),
+      [VoucherType.PLUS]: this.bulkText("플러스", "Plus"),
+      [VoucherType.PREMIUM]: this.bulkText("프리미엄", "Premium"),
+      [VoucherType.GOLDEN]: this.bulkText("골든", "Golden"),
+    };
+    const voucherName = voucherNames[voucherType] ?? "";
+    heading.textContent = this.bulkText(`${voucherName} 바우처 사용 개수`, `${voucherName} voucher quantity`);
+    heading.style.fontSize = "18px";
+    const details = document.createElement("div");
+    details.textContent = this.bulkText(
+      `바우처 1개당 알 ${eggsPerVoucher}개 · 최대 ${max}개 사용 가능`,
+      `${eggsPerVoucher} egg(s) per voucher · Max ${max} vouchers`,
+    );
+    details.style.cssText = "font-size:13px;color:#d4e0f0;";
+
+    const input = document.createElement("input");
+    input.type = "number";
+    input.inputMode = "numeric";
+    input.min = "1";
+    input.max = String(max);
+    input.step = "1";
+    input.required = true;
+    input.value = "1";
+    input.setAttribute("aria-label", this.bulkText("사용 개수", "Quantity"));
+    input.style.cssText =
+      "width:100%;min-width:0;box-sizing:border-box;padding:10px;text-align:center;"
+      + "border:1px solid #a4b7ce;border-radius:6px;background:#111a29;color:#fff;font:inherit;font-size:20px;";
+
+    const makeButton = (text: string, primary = false): HTMLButtonElement => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = text;
+      button.style.cssText =
+        "padding:10px 12px;border:1px solid #91a9c8;border-radius:6px;font:inherit;"
+        + `cursor:pointer;color:#fff;background:${primary ? "#385d93" : "#354760"};`;
+      return button;
+    };
+    const quantityRow = document.createElement("div");
+    quantityRow.style.cssText = "display:grid;grid-template-columns:44px minmax(0,1fr) 44px auto;gap:5px;";
+    const minus = makeButton("−");
+    const plus = makeButton("+");
+    const maximum = makeButton(this.bulkText("최대", "Max"));
+    quantityRow.append(minus, input, plus, maximum);
+
+    const preview = document.createElement("div");
+    preview.setAttribute("aria-live", "polite");
+    preview.style.cssText = "min-height:20px;overflow-wrap:anywhere;font-size:14px;";
+    const buttonRow = document.createElement("div");
+    buttonRow.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:8px;";
+    const cancel = makeButton(this.bulkText("취소", "Cancel"));
+    const confirm = makeButton(this.bulkText("뽑기", "Pull"), true);
+    confirm.type = "submit";
+    buttonRow.append(cancel, confirm);
+    form.append(heading, details, quantityRow, preview, buttonRow);
+    dialog.append(form);
+
+    const refresh = () => {
+      const quantity = Number(input.value);
+      const valid = Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= max;
+      confirm.disabled = !valid;
+      confirm.style.opacity = valid ? "1" : "0.5";
+      if (valid) {
+        const pulls = Overrides.EGG_GACHA_PULL_COUNT_OVERRIDE || quantity * eggsPerVoucher;
+        preview.textContent = this.bulkText(
+          `획득할 알: ${pulls.toLocaleString("ko-KR")}개`,
+          `Eggs to pull: ${pulls.toLocaleString("en-US")}`,
+        );
+        preview.style.color = "#fff";
+      } else {
+        preview.textContent = this.bulkText(
+          `1~${max} 사이의 정수를 입력하세요.`,
+          `Enter a whole number from 1 to ${max}.`,
+        );
+        preview.style.color = "#ffb4b4";
+      }
+    };
+    const adjust = (delta: number) => {
+      const current = Number(input.value);
+      input.value = String(Math.max(1, Math.min(max, (Number.isSafeInteger(current) ? current : 1) + delta)));
+      refresh();
+    };
+    input.addEventListener("input", refresh);
+    minus.addEventListener("click", () => adjust(-1));
+    plus.addEventListener("click", () => adjust(1));
+    maximum.addEventListener("click", () => {
+      input.value = String(max);
+      refresh();
+    });
+    cancel.addEventListener("click", () => this.closeVoucherCountDialog());
+    dialog.addEventListener("cancel", event => {
+      event.preventDefault();
+      this.closeVoucherCountDialog();
+    });
+    // Do not let text entry trigger game shortcuts.
+    dialog.addEventListener("keydown", event => event.stopPropagation());
+    dialog.addEventListener("keyup", event => event.stopPropagation());
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      if (this.voucherCountDialog !== dialog) {
+        return;
+      }
+      const quantity = Number(input.value);
+      if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > max) {
+        refresh();
+        return;
+      }
+      const error = this.getVoucherPullError(voucherType, quantity, eggsPerVoucher);
+      if (error) {
+        preview.textContent = error;
+        preview.style.color = "#ffb4b4";
+        this.getUi().playError();
+        return;
+      }
+      this.closeVoucherCountDialog();
+      if (!Overrides.EGG_FREE_GACHA_PULLS_OVERRIDE) {
+        this.consumeVouchers(voucherType, quantity);
+      }
+      this.getUi().playSelect();
+      // Regular vouchers retain the old 10-pull Rare guarantee. Each Plus,
+      // Premium and Golden voucher is rolled as its original 5/10/25-egg batch.
+      const batchSize = voucherType === VoucherType.REGULAR ? 10 : eggsPerVoucher;
+      void this.pull(quantity * eggsPerVoucher, batchSize);
+    });
+
+    this.voucherCountDialog = dialog;
+    document.body.append(dialog);
+    dialog.showModal();
+    refresh();
+    input.focus();
+    input.select();
     return true;
+  }
+
+  private handleVoucherSelectAction(cursor: number): boolean | undefined {
+    if (cursor < 0 || cursor > 4) {
+      return;
+    }
+    const voucher = EggGachaUiHandler.cursorToVoucher(cursor);
+    if (!voucher) {
+      this.getUi().revertMode();
+      return true;
+    }
+    return this.openVoucherCountDialog(...voucher);
   }
 
   /**
@@ -823,7 +1019,7 @@ export class EggGachaUiHandler extends MessageUiHandler {
         }
         break;
       case Button.DOWN:
-        if (this.cursor < 5) {
+        if (this.cursor < 4) {
           success = this.setCursor(this.cursor + 1);
         }
         break;
@@ -861,6 +1057,10 @@ export class EggGachaUiHandler extends MessageUiHandler {
    * @returns - Whether an input event occured.
    */
   processInput(button: Button): boolean {
+    // The modal owns keyboard/touch input until its quantity has been confirmed or cancelled.
+    if (this.voucherCountDialog) {
+      return true;
+    }
     let success: boolean | undefined;
     if (this.transitioning) {
       success = this.processTransitionInput(button);
@@ -942,6 +1142,7 @@ export class EggGachaUiHandler extends MessageUiHandler {
   }
 
   clear(): void {
+    this.closeVoucherCountDialog();
     super.clear();
     this.setGachaCursor(-1);
     this.eggGachaContainer.setVisible(false);

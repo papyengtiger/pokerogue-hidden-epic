@@ -1,4 +1,5 @@
 import { globalScene } from "#app/global-scene";
+import { MAX_EGG_COUNT } from "#data/egg-capacity";
 import { Button } from "#enums/buttons";
 import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
@@ -19,6 +20,7 @@ export class EggListUiHandler extends MessageUiHandler {
   private eggIcons: Phaser.GameObjects.Sprite[];
   private eggSprite: Phaser.GameObjects.Sprite;
   private eggNameText: Phaser.GameObjects.Text;
+  private eggCapacityText: Phaser.GameObjects.Text;
   private eggDateText: Phaser.GameObjects.Text;
   private eggHatchWavesText: Phaser.GameObjects.Text;
   private eggGachaInfoText: Phaser.GameObjects.Text;
@@ -49,6 +51,7 @@ export class EggListUiHandler extends MessageUiHandler {
     this.iconAnimHandler.setup();
 
     this.eggNameText = addTextObject(8, 68, "", TextStyle.SUMMARY).setOrigin(0);
+    this.eggCapacityText = addTextObject(5, 3, "", TextStyle.EGG_LIST).setOrigin(0);
 
     this.eggDateText = addTextObject(8, 91, "", TextStyle.EGG_LIST);
 
@@ -93,6 +96,7 @@ export class EggListUiHandler extends MessageUiHandler {
       this.eggListIconContainer,
       this.cursorObj,
       this.eggSprite,
+      this.eggCapacityText,
       scrollBar,
     ]);
   }
@@ -106,10 +110,21 @@ export class EggListUiHandler extends MessageUiHandler {
 
     this.eggListContainer.setVisible(true);
 
-    this.scrollGridHandler.setTotalElements(globalScene.gameData.eggs.length);
+    const eggCount = globalScene.gameData.eggs.length;
+    this.eggCapacityText.setText(`${eggCount}/${MAX_EGG_COUNT}`);
+    this.scrollGridHandler.setTotalElements(eggCount);
 
     this.updateEggIcons();
-    this.setCursor(0);
+    this.cursorObj.setVisible(eggCount > 0);
+    this.eggSprite.setVisible(eggCount > 0);
+    if (eggCount > 0) {
+      this.setCursor(0);
+    } else {
+      this.eggNameText.setText("");
+      this.eggDateText.setText("");
+      this.eggHatchWavesText.setText("");
+      this.eggGachaInfoText.setText("");
+    }
 
     return true;
   }
@@ -156,6 +171,9 @@ export class EggListUiHandler extends MessageUiHandler {
    */
   private setEggDetails(index: number): void {
     const egg = globalScene.gameData.eggs[index];
+    if (!egg) {
+      return;
+    }
     this.eggSprite.setFrame(`egg_${egg.getKey()}`);
     this.eggNameText.setText(`${i18next.t("egg:egg")} (${egg.getEggDescriptor()})`);
     this.eggDateText.setText(
@@ -178,7 +196,7 @@ export class EggListUiHandler extends MessageUiHandler {
     if (button === Button.CANCEL) {
       ui.revertMode();
       success = true;
-    } else {
+    } else if (globalScene.gameData.eggs.length > 0) {
       success = this.scrollGridHandler.processInput(button);
     }
 
@@ -190,6 +208,9 @@ export class EggListUiHandler extends MessageUiHandler {
   }
 
   setCursor(cursor: number): boolean {
+    if (!this.eggIcons?.[cursor] || !globalScene.gameData.eggs[cursor + this.scrollGridHandler.getItemOffset()]) {
+      return false;
+    }
     let changed = false;
 
     const lastCursor = this.cursor;

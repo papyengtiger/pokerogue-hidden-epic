@@ -531,9 +531,11 @@ export class Arena {
    */
   triggerWeatherBasedFormChanges(): void {
     globalScene.getField(true).forEach(p => {
-      const isCastformWithForecast = p.hasAbility(AbilityId.FORECAST) && p.species.speciesId === SpeciesId.CASTFORM;
+      const isCastformWithForecast =
+        p.hasAbility(AbilityId.FORECAST) && !p.isFusion() && p.species.speciesId === SpeciesId.CASTFORM;
 
-      const isCherrimWithFlowerGift = p.hasAbility(AbilityId.FLOWER_GIFT) && p.species.speciesId === SpeciesId.CHERRIM;
+      const isCherrimWithFlowerGift =
+        p.hasAbility(AbilityId.FLOWER_GIFT) && !p.isFusion() && p.species.speciesId === SpeciesId.CHERRIM;
 
       const hasMegaSol = p.getAbility().hasAttr("MegaSolAbAttr") || !!p.getPassiveAbility()?.hasAttr("MegaSolAbAttr");
 
@@ -550,9 +552,9 @@ export class Arena {
   triggerWeatherBasedFormChangesToNormal(): void {
     globalScene.getField(true).forEach(p => {
       const isCastformWithForecast =
-        p.hasAbility(AbilityId.FORECAST, false, true) && p.species.speciesId === SpeciesId.CASTFORM;
+        p.hasAbility(AbilityId.FORECAST, false, true) && !p.isFusion() && p.species.speciesId === SpeciesId.CASTFORM;
       const isCherrimWithFlowerGift =
-        p.hasAbility(AbilityId.FLOWER_GIFT, false, true) && p.species.speciesId === SpeciesId.CHERRIM;
+        p.hasAbility(AbilityId.FLOWER_GIFT, false, true) && !p.isFusion() && p.species.speciesId === SpeciesId.CHERRIM;
 
       if (isCastformWithForecast || isCherrimWithFlowerGift) {
         return globalScene.triggerPokemonFormChange(p, SpeciesFormChangeRevertWeatherFormTrigger);

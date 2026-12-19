@@ -2,6 +2,7 @@ import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { globalScene } from "#app/global-scene";
 import { grantAnotherWaveRewards } from "#data/another/another-wave-rewards";
 import { isNaturalCombatTrapTag } from "#data/battler-tags";
+import { completeEggHatchTurn, queueReadyEggHatch } from "#data/egg-turn-progress";
 import { grantGenesisWaveRewards } from "#data/genesis/genesis-wave-rewards";
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
 import { clearTrapChanges } from "#data/trap/trap-change-state";
@@ -29,6 +30,10 @@ export class BattleEndPhase extends BattlePhase {
 
   start() {
     super.start();
+
+    // A KO, capture, escape, or scripted battle end can bypass TurnEndPhase.
+    // Read the Oval Charm before any post-battle modifier lapse.
+    completeEggHatchTurn();
 
     const isKecleonTheftVictory = this.isVictory && kecleonShopManager.isTheftBattleActive();
 
@@ -152,6 +157,8 @@ export class BattleEndPhase extends BattlePhase {
     }
 
     globalScene.updateModifiers();
+    // Place after cleanup so Endless queue clearing cannot drop the hatch phase.
+    queueReadyEggHatch(false);
     this.end();
   }
 }

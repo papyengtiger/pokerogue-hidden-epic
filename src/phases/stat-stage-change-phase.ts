@@ -8,7 +8,7 @@ import { OctolockTag } from "#data/battler-tags";
 import { ArenaTagSide } from "#enums/arena-tag-side";
 import { ArenaTagType } from "#enums/arena-tag-type";
 import type { BattlerIndex } from "#enums/battler-index";
-import { type BattleStat, getStatKey, getStatStageChangeDescriptionKey, Stat } from "#enums/stat";
+import { type BattleStat, getStatKey, getStatStageChangeDescriptionKey, isBattleStat, Stat } from "#enums/stat";
 import { StatChangeSource } from "#enums/stat-change-source";
 import type { Pokemon } from "#field/pokemon";
 import {
@@ -86,10 +86,10 @@ export class StatStageChangePhase extends PokemonPhase {
       const changes = Array.isArray(options.changes) ? options.changes : [options.changes];
 
       this.selfTarget = options.sourcePokemon != null && options.sourcePokemon === this.getPokemon();
-      this.stats = changes.map(c => c.stat);
+      this.stats = changes.map(c => c?.stat);
       this.stages = changes[0]?.stages ?? 0;
-      if (changes.some(c => c.stages !== this.stages)) {
-        this.individualStages = changes.map(c => c.stages);
+      if (changes.some(c => c?.stages !== this.stages)) {
+        this.individualStages = changes.map(c => c?.stages);
       }
       this.showMessage = true;
       this.ignoreAbilities = !!options.ignoreAbilities;
@@ -108,6 +108,7 @@ export class StatStageChangePhase extends PokemonPhase {
       this.expectedPokemonId = undefined;
       this.groupEntryBoost = false;
 
+      this.sanitizeStatChanges();
       this.statList = this.stats;
       this.stage = this.stages;
       return;
@@ -128,8 +129,43 @@ export class StatStageChangePhase extends PokemonPhase {
     this.groupEntryBoost = groupEntryBoost;
     this.messageBatchSlot = messageBatchSlot;
 
+    this.sanitizeStatChanges();
     this.statList = this.stats;
-    this.stage = stages;
+    this.stage = this.stages;
+  }
+
+  /** Drop only malformed requests, retaining valid stats and their exact individual amounts. */
+  private sanitizeStatChanges(): void {
+    const validStats: BattleStat[] = [];
+    const validStages: number[] = [];
+    let invalid = false;
+    for (let i = 0; i < this.stats.length; i++) {
+      const stat = this.stats[i];
+      const amount = this.individualStages ? this.individualStages[i] : this.stages;
+      if (!isBattleStat(stat) || !Number.isFinite(amount)) {
+        invalid = true;
+        console.warn("[SSCP] Invalid stat change ignored", {
+          battlerIndex: this.battlerIndex,
+          expectedPokemonId: this.expectedPokemonId,
+          stat,
+          amount,
+          requestedStats: this.stats,
+          requestedStages: this.individualStages ?? this.stages,
+          stack: new Error().stack,
+        });
+        continue;
+      }
+      validStats.push(stat);
+      validStages.push(amount);
+    }
+    if (!invalid) {
+      return;
+    }
+    this.stats = validStats;
+    this.stages = validStages[0] ?? 0;
+    this.individualStages = validStages.some(amount => amount !== this.stages) ? validStages : undefined;
+    this.statList = this.stats;
+    this.stage = this.stages;
   }
 
   start() {
@@ -147,6 +183,13 @@ export class StatStageChangePhase extends PokemonPhase {
 
     if (this.expectedPokemonId != null && pokemon.id !== this.expectedPokemonId) {
       console.log("[SSCP] target mismatch", { expected: this.expectedPokemonId, got: pokemon.id });
+      this.finishStatMessageBatch([]);
+      return this.end();
+    }
+
+    // A queued phase may have merged with another request after construction.
+    this.sanitizeStatChanges();
+    if (this.stats.length === 0) {
       this.finishStatMessageBatch([]);
       return this.end();
     }
@@ -374,7 +417,8 @@ export class StatStageChangePhase extends PokemonPhase {
     this.statList = filteredStats;
     this.stage = stages.value;
 
-    this.onChange && this.onChange(this.getPokemon(), filteredStats, relLevels);
+    // Callbacks observe the changes; they must not mutate the arrays used by this phase.
+    this.onChange && this.onChange(this.getPokemon(), [...filteredStats], [...relLevels]);
 
     let applied = false;
     const end = () => {
@@ -577,6 +621,10 @@ export class StatStageChangePhase extends PokemonPhase {
   private getCombinedStatMessage(pokemon: Pokemon, entries: StatMessageEntry[]): string {
     const groups = new Map<string, StatMessageEntry[]>();
     for (const entry of entries) {
+      if (!isBattleStat(entry.stat) || !Number.isFinite(entry.delta) || !Number.isFinite(entry.attempted)) {
+        console.warn("[SSCP] Invalid stat message entry ignored", entry);
+        continue;
+      }
       // At +6/-6, preserve the original "cannot go higher/lower" message.
       if (entry.delta === 0 && entry.attempted === 0) {
         continue;
@@ -705,7 +753,10 @@ export class StatStageChangePhase extends PokemonPhase {
     }
 
     Object.keys(relStageStatIndexes).forEach(rl => {
-      const relStageStats = stats.filter((_, i) => relStageStatIndexes[rl].includes(i));
+      const relStageStats = stats.filter((stat, i) => isBattleStat(stat) && relStageStatIndexes[rl].includes(i));
+      if (relStageStats.length === 0) {
+        return;
+      }
       let statsFragment = "";
 
       if (relStageStats.length > 1) {

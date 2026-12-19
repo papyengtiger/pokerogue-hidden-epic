@@ -1,6 +1,7 @@
 import { blocksOffensiveAbility, canShootingDown } from "#abilities/ability";
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { blocksNonDirectDamage } from "#abilities/block-non-direct-damage";
+import { beginFormMove, originalFormMove, withFormMoveCategory } from "#abilities/form-ability-effects";
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
 import {
@@ -30,10 +31,19 @@ import { ConditionalProtectTag } from "#data/arena-tag";
 import { isGMaxMove, isMaxMove } from "#data/balance/trs";
 import { isExclusiveZCrystal, zmovesSpecies } from "#data/balance/zmoves";
 import { MoveAnim } from "#data/battle-anims";
-import { DamageProtectedTag, ProtectedTag, SemiInvulnerableTag, SubstituteTag, TypeBoostTag } from "#data/battler-tags";
+import {
+  DamageProtectedTag,
+  interruptFrenzy,
+  ProtectedTag,
+  SemiInvulnerableTag,
+  SubstituteTag,
+  selectFrenzyTargets,
+  TypeBoostTag,
+} from "#data/battler-tags";
 import { SpeciesFormChangePostMoveTrigger } from "#data/form-change-triggers";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
 import type { TypeDamageMultiplier } from "#data/type";
+import { AbilityId } from "#enums/ability-id";
 import { ArenaTagSide } from "#enums/arena-tag-side";
 import { ArenaTagType } from "#enums/arena-tag-type";
 import { BattlerIndex } from "#enums/battler-index";
@@ -48,7 +58,7 @@ import { MoveFlags } from "#enums/move-flags";
 import { MoveId } from "#enums/move-id";
 import { MoveResult } from "#enums/move-result";
 import { MoveTarget } from "#enums/move-target";
-import { isReflected, MoveUseMode } from "#enums/move-use-mode";
+import { isReflected, isVirtual, MoveUseMode } from "#enums/move-use-mode";
 import { MultiHitType } from "#enums/multi-hit-type";
 import { PokemonType } from "#enums/pokemon-type";
 import { Stat } from "#enums/stat";
@@ -56,7 +66,7 @@ import { BerryUsedEvent } from "#events/battle-scene";
 import type { Pokemon } from "#field/pokemon";
 import { applyFilteredMoveAttrs, applyMoveAttrs } from "#moves/apply-attrs";
 import type { Move, MoveAttr } from "#moves/move";
-import { getEffectiveSpreadTarget, getMoveTargets, isFieldTargeted } from "#moves/move-utils";
+import { getEffectiveSpreadTarget, getMoveTargets, isDualRinkConverted, isFieldTargeted } from "#moves/move-utils";
 import { PokemonMove } from "#moves/pokemon-move";
 import { recordRecycleSnapshot } from "#moves/recycle-snapshot";
 import { PokemonPhase } from "#phases/pokemon-phase";
@@ -710,6 +720,21 @@ export class MoveEffectPhase extends PokemonPhase {
       return;
     }
 
+    const original = originalFormMove(this.move);
+    // A prior action can remove the chosen target after MovePhase scheduled us.
+    // Only change the target before the first strike, never mid-multi-hit.
+    if (user.turnData.hitsLeft === -1 && original.hasAttr("FrenzyAttr") && !isDualRinkConverted(user, original)) {
+      const hasLiveTarget = this.getTargets().some(p => p.isActive(true) && !p.isFainted() && !p.switchOutStatus);
+      if (!hasLiveTarget) {
+        this.targets = selectFrenzyTargets(user);
+        this.hitChecks = new Array(this.targets.length).fill([HitCheckResult.PENDING, 0]);
+      }
+    }
+    const categoryTarget = this.getFirstTarget();
+    this.move =
+      user.hasAbility(AbilityId.ZEN_MODE) && categoryTarget
+        ? withFormMoveCategory(original, user.getMoveCategory(categoryTarget, original))
+        : original;
     const move = this.move;
     const battleTurn = globalScene.currentBattle.turn;
     const td: any = user.turnData;
@@ -786,6 +811,9 @@ export class MoveEffectPhase extends PokemonPhase {
       : this.conductHitChecks(user, fieldMove);
 
     if (resolvedTargets.length === 0) {
+      if (user.turnData.hitsLeft === -1 && move.hasAttr("FrenzyAttr") && !isVirtual(this.useMode)) {
+        interruptFrenzy(user, move.id);
+      }
       this.end();
       return;
     }
@@ -846,6 +874,7 @@ export class MoveEffectPhase extends PokemonPhase {
      * effects of the move itself, Parental Bond, and Multi-Lens to do so.
      */
     if (user.turnData.hitsLeft === -1) {
+      beginFormMove(user, move);
       const hitCount = new NumberHolder(1);
 
       // ✅ Dragon Darts 특례: 타겟 모드에 따라 hitCount를 고정한다
@@ -1509,8 +1538,10 @@ export class MoveEffectPhase extends PokemonPhase {
       return [HitCheckResult.ERROR, 0];
     }
 
-    // Moves targeting the user bypass all checks
-    if (move.moveTarget === MoveTarget.USER) {
+    // Bide is an ATTACKER-targeted attack, but its charging phase actually
+    // targets the user. Treat only that phase as a self-targeted effect.
+    // Otherwise Normal-type Bide fails against its own Ghost-type user.
+    if (move.moveTarget === MoveTarget.USER || (move.id === MoveId.BIDE && target === user)) {
       return [HitCheckResult.HIT, 1];
     }
 
@@ -1821,6 +1852,13 @@ export class MoveEffectPhase extends PokemonPhase {
     }
 
     this.triggerMoveEffects(MoveEffectTrigger.PRE_APPLY, user, target);
+
+    // On Bide's self-targeted charging turn, PRE_APPLY has already installed
+    // the BideTag. Do not run the outgoing attack/damage/target-effect pipeline.
+    // The existing BideTag release routine handles the actual counterattack.
+    if (this.move.id === MoveId.BIDE && target === user) {
+      return;
+    }
 
     const [hitResult, wasCritical, dmg] = this.applyMove(user, target, effectiveness);
 

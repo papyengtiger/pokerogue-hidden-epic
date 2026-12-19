@@ -4014,7 +4014,7 @@ export const starterPassiveAbilities: StarterPassiveAbilities = {
   [SpeciesId.FLAMIGO]: { 0: [
     AbilityId.MOXIE,
     AbilityId.SIMPLE,
-    AbilityId.WATER_ABSORB,
+    AbilityId.WATER_BUBBLE,
     AbilityId.MOLD_BREAKER,
   ],
   },
