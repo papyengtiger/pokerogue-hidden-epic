@@ -710,16 +710,16 @@ export class SummaryUiHandler extends UiHandler {
       if (this.summaryUiMode === SummaryUiMode.LEARN_MOVE) {
         this.hideMoveSelect();
       } else {
+        const modeVersion = ui.getModeChangeVersion();
         if (this.selectCallback instanceof Function) {
           const selectCallback = this.selectCallback;
           this.selectCallback = null;
           selectCallback(-1);
         }
 
-        if (!fromPartyMode) {
-          ui.setMode(UiMode.MESSAGE);
-        } else {
-          ui.setMode(UiMode.PARTY);
+        // Capture/other callers may already own the return transition.
+        if (ui.getModeChangeVersion() === modeVersion) {
+          void ui.setMode(fromPartyMode ? UiMode.PARTY : UiMode.MESSAGE);
         }
       }
       success = true;
@@ -1734,43 +1734,25 @@ export class SummaryUiHandler extends UiHandler {
       this.hideMoveEffect(true);
     }
 
-    // 기존 코드
+    this.selectCallback = null;
     this.summaryContainer.setVisible(false);
     this.summaryPageContainer.setVisible(false);
 
-    // 🔥 여기부터가 핵심 패치 (추가)
-
-    // 1) STATS 페이지 아이템 아이콘 전부 제거
-    this.statsContainerItemIcons?.removeAll(true);
-
-    // 2) STATS 페이지 컨테이너 자체도 날려버리는 게 가장 안전
-    this.statsContainer?.destroy(true);
-    this.statsContainer = undefined;
-
-    // 3) EXP 바 마스크 graphics 제거 (잔상 주범 가능성 매우 높음)
+    // Detach the mask before destroying its image or source graphics.
+    // clearMask(true) plus a second destroy() used to destroy it twice.
+    this.expOverlay?.clearMask(false);
+    this.expMask?.destroy();
     this.expMaskRect?.destroy(true);
+    this.expOverlay = undefined;
+    this.expMask = undefined;
     this.expMaskRect = undefined;
 
-    // 4) 보조 컨테이너들도 같이 정리
+    this.statsContainerItemIcons?.removeAll(true);
+    this.statsContainer?.destroy(true);
+    this.statsContainer = undefined;
     this.permStatsContainer = undefined;
     this.ivContainer = undefined;
     this.evContainer = undefined;
     this.statsContainerItemIcons = undefined;
-    if (this.expOverlay) {
-      // mask 먼저 해제
-      this.expOverlay.clearMask(true);
-      this.expOverlay = undefined;
-    }
-
-    if (this.expMask) {
-      // GeometryMask 객체 destroy
-      (this.expMask as any).destroy?.();
-      this.expMask = undefined;
-    }
-
-    if (this.expMaskRect) {
-      this.expMaskRect.destroy(true);
-      this.expMaskRect = undefined;
-    }
   }
 }

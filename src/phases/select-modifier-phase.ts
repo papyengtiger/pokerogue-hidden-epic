@@ -70,6 +70,12 @@ export class SelectModifierPhase extends BattlePhase {
   private rewardSelectCallback?: ModifierSelectCallback;
   private rewardCompleted = false;
   private rerollInProgress = false;
+  private rewardEnding = false;
+  private skipQuestionPending = false;
+
+  private isCurrentRewardPhase(): boolean {
+    return globalScene.phaseManager.getCurrentPhase() === this;
+  }
 
   constructor(
     rerollCount = 0,
@@ -148,22 +154,50 @@ export class SelectModifierPhase extends BattlePhase {
     }
 
     const modifierSelectCallback = (rowCursor: number, cursor: number) => {
-      if (this.rerollInProgress || this.rewardCompleted || globalScene.phaseManager.getCurrentPhase() !== this) {
+      if (this.rerollInProgress || this.rewardCompleted || this.rewardEnding
+        || this.skipQuestionPending || !this.isCurrentRewardPhase()) {
         return false;
       }
       if (rowCursor < 0 || cursor < 0) {
-        globalScene.ui.showText(i18next.t("battle:skipItemQuestion"), null, () => {
-          globalScene.ui.setOverlayMode(
-            UiMode.CONFIRM,
-            () => {
-              globalScene.ui.revertMode();
-              globalScene.ui.setMode(UiMode.MESSAGE);
+        this.skipQuestionPending = true;
+        let handled = false;
+        const finishSkip = (skip: boolean): void => {
+          if (handled || !this.isCurrentRewardPhase()) {
+            return;
+          }
+          handled = true;
+          // The previous input handler must finish before the retained reward
+          // screen is restored or the phase is ended. Revert the overlay once.
+          void Promise.resolve().then(async () => {
+            if (!this.isCurrentRewardPhase()) {
+              return;
+            }
+            await globalScene.ui.revertMode();
+            if (!this.isCurrentRewardPhase()) {
+              return;
+            }
+            this.skipQuestionPending = false;
+            if (skip) {
               this.finishRewardSelection();
-            },
-            () => {
-              globalScene.ui.revertMode(); // 핵심
+            } else {
               this.resetModifierSelect(modifierSelectCallback);
-            },
+            }
+          });
+        };
+        globalScene.ui.showText(i18next.t("battle:skipItemQuestion"), 0, () => {
+          if (!this.isCurrentRewardPhase() || handled) {
+            return;
+          }
+          void globalScene.ui.setOverlayMode(
+            UiMode.CONFIRM,
+            () => finishSkip(true),
+            () => finishSkip(false),
+            null,
+            null,
+            null,
+            null,
+            false,
+            "phaseManaged",
           );
         });
         return false;
@@ -297,7 +331,7 @@ export class SelectModifierPhase extends BattlePhase {
   }
 
   private finishRewardSelection(): void {
-    if (this.rewardCompleted) {
+    if (this.rewardCompleted || this.rewardEnding || !this.isCurrentRewardPhase()) {
       return;
     }
 
@@ -316,21 +350,37 @@ export class SelectModifierPhase extends BattlePhase {
         while (cards.length < 3 && offerings.length > 0) {
           cards.push(offerings.splice(globalScene.currentBattle.randSeedInt(offerings.length), 1)[0]);
         }
-        globalScene.ui.clearText();
-        globalScene.ui.setMode(UiMode.MESSAGE);
-        globalScene.ui.showText("익스트림 시련: 불리한 카드를 한 장 선택하세요.", null, () => {
-          globalScene.ui.setMode(UiMode.OPTION_SELECT, {
-            options: cards.map(id => ({
-              label: `${EXTREME_DEBUFF_INFO[id].name} — ${EXTREME_DEBUFF_INFO[id].description}`,
-              handler: () => {
-                state.choices[wave] = { id };
-                console.log("[EXTREME_DEBUFF_CHOSEN]", { wave, id });
-                this.finishRewardSelectionAfterExtremeCard();
-                return true;
-              },
-            })),
-            maxOptions: cards.length,
-            noCancel: true,
+        void Promise.resolve().then(async () => {
+          if (!this.isCurrentRewardPhase()) {
+            return;
+          }
+          await globalScene.ui.setMode(UiMode.MESSAGE);
+          if (!this.isCurrentRewardPhase()) {
+            return;
+          }
+          (globalScene.ui.handlers[UiMode.MODIFIER_SELECT] as ModifierSelectUiHandler).closeRetainedPresentation();
+          globalScene.ui.clearText();
+          globalScene.ui.showText("익스트림 시련: 불리한 카드를 한 장 선택하세요.", 0, () => {
+            if (!this.isCurrentRewardPhase()) {
+              return;
+            }
+            void globalScene.ui.setMode(UiMode.OPTION_SELECT, {
+              options: cards.map(id => ({
+                label: `${EXTREME_DEBUFF_INFO[id].name} — ${EXTREME_DEBUFF_INFO[id].description}`,
+                keepOpen: true,
+                handler: () => {
+                  if (this.rewardEnding || !this.isCurrentRewardPhase()) {
+                    return false;
+                  }
+                  state.choices[wave] = { id };
+                  console.log("[EXTREME_DEBUFF_CHOSEN]", { wave, id });
+                  this.finishRewardSelectionAfterExtremeCard();
+                  return true;
+                },
+              })),
+              maxOptions: cards.length,
+              noCancel: true,
+            });
           });
         });
         return;
@@ -340,17 +390,31 @@ export class SelectModifierPhase extends BattlePhase {
   }
 
   private finishRewardSelectionAfterExtremeCard(): void {
-    globalScene.ui.clearText();
-    globalScene.ui.setMode(UiMode.MESSAGE);
-
-    super.end();
+    if (this.rewardEnding || !this.isCurrentRewardPhase()) {
+      return;
+    }
+    this.rewardEnding = true;
+    const battle = globalScene.currentBattle;
+    // Never let the next encounter start until the reward UI is closed.
+    void Promise.resolve().then(async () => {
+      if (!this.isCurrentRewardPhase() || globalScene.currentBattle !== battle) {
+        return;
+      }
+      await globalScene.ui.setMode(UiMode.MESSAGE);
+      if (!this.isCurrentRewardPhase() || globalScene.currentBattle !== battle) {
+        return;
+      }
+      (globalScene.ui.handlers[UiMode.MODIFIER_SELECT] as ModifierSelectUiHandler).closeRetainedPresentation();
+      globalScene.ui.clearText();
+      super.end();
+    });
   }
 
   private completeRewardSelection(
     selectedOption: ModifierTypeOption,
     modifierSelectCallback: ModifierSelectCallback,
   ): void {
-    if (this.rewardCompleted) {
+    if (this.rewardCompleted || this.rewardEnding || !this.isCurrentRewardPhase()) {
       return;
     }
 
@@ -484,6 +548,10 @@ export class SelectModifierPhase extends BattlePhase {
       shopOptions[
         rowCursor > 2 || shopOptions.length <= SHOP_OPTIONS_ROW_LIMIT ? cursor : cursor + SHOP_OPTIONS_ROW_LIMIT
       ];
+    if (!shopOption) {
+      globalScene.ui.playError();
+      return false;
+    }
     const modifierType = shopOption.type;
     // Apply Black Sludge to healing item cost
     const healingItemCost = new NumberHolder(shopOption.cost);
@@ -544,6 +612,7 @@ export class SelectModifierPhase extends BattlePhase {
     globalScene.ui.clearText();
     globalScene.ui.setMode(UiMode.MESSAGE).then(() => {
       if (globalScene.currentBattle === battle && globalScene.phaseManager.getCurrentPhase() === this) {
+        (globalScene.ui.handlers[UiMode.MODIFIER_SELECT] as ModifierSelectUiHandler).closeRetainedPresentation();
         console.debug("[REROLL_END]", { wave: battle.waveIndex });
         super.end();
       }
@@ -839,9 +908,7 @@ export class SelectModifierPhase extends BattlePhase {
       }
 
       // 기존 유료 아이템 관련 예외 처리
-      globalScene.ui.clearText();
-      globalScene.ui.setMode(UiMode.MESSAGE);
-      super.end();
+      this.finishRewardSelectionAfterExtremeCard();
     }
   }
 
@@ -984,6 +1051,9 @@ export class SelectModifierPhase extends BattlePhase {
 
   /** Restore the reward screen after cancelling a party or move-item selection. */
   private returnToModifierSelect(modifierSelectCallback: ModifierSelectCallback): void {
+    if (this.rewardCompleted || this.rewardEnding || !this.isCurrentRewardPhase()) {
+      return;
+    }
     globalScene.ui.clearText();
     globalScene.ui.setMode(UiMode.MESSAGE).then(() => {
       if (!this.rewardCompleted) {
@@ -994,14 +1064,24 @@ export class SelectModifierPhase extends BattlePhase {
 
   // Function that resets the reward selection screen,
   // e.g. after pressing cancel in the party ui or while learning a move
-  private resetModifierSelect(modifierSelectCallback: ModifierSelectCallback) {
-    globalScene.ui.setMode(
-      UiMode.MODIFIER_SELECT,
+  private resetModifierSelect(modifierSelectCallback: ModifierSelectCallback): void {
+    if (this.rewardCompleted || this.rewardEnding || this.rerollInProgress || !this.isCurrentRewardPhase()) {
+      return;
+    }
+    const ui = globalScene.ui;
+    const args = [
       this.isPlayer(),
       this.typeOptions,
       modifierSelectCallback,
       this.getRerollCost(globalScene.lockModifierTiers),
-    );
+    ];
+    if (ui.getMode() === UiMode.MODIFIER_SELECT) {
+      // setMode on the same mode is intentionally a no-op in UI. Refresh or
+      // resume the actual reward handler with the complete current choices.
+      ui.getHandler<ModifierSelectUiHandler>().show(args);
+    } else {
+      void ui.setMode(UiMode.MODIFIER_SELECT, ...args);
+    }
   }
 
   updateSeed(): void {

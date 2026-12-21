@@ -87,7 +87,7 @@ function getWeakTypes(species: PokemonSpecies, exclude2ndType = false): Set<Poke
   const isAlwaysGroundImmune =
     groundImmunityAbilities.includes(species.ability1)
     && (species.ability2 == null || groundImmunityAbilities.includes(species.ability2))
-    && (species.abilityHidden == null || groundImmunityAbilities.includes(species.ability2));
+    && (species.abilityHidden == null || groundImmunityAbilities.includes(species.abilityHidden));
   for (const ty of getEnumValues(PokemonType)) {
     if (
       ty === PokemonType.UNKNOWN
@@ -99,7 +99,7 @@ function getWeakTypes(species: PokemonSpecies, exclude2ndType = false): Set<Poke
     const multiplier = new NumberHolder(getTypeDamageMultiplier(ty, species.type1));
     applyChallenges(ChallengeType.TYPE_EFFECTIVENESS, multiplier);
 
-    if (multiplier.value >= 2 && !exclude2ndType) {
+    if (!exclude2ndType) {
       const type2 = species.type2;
       if (type2 != null) {
         const multiplier2 = new NumberHolder(getTypeDamageMultiplier(ty, type2));
@@ -163,7 +163,7 @@ function calcPartyTypings(
       }
     }
     if (balanceWeaknesses) {
-      for (const weakType of getWeakTypes(refPokeSpecies)) {
+      for (const weakType of getWeakTypes(refPokeSpecies, i === 0)) {
         pokemonWeaknesses.set(weakType, (pokemonWeaknesses.get(weakType) ?? 0) + 1);
       }
     }
@@ -279,7 +279,7 @@ export function getRandomRivalPartyMemberFunc(
 ): (level: number, strength: PartyMemberStrength) => EnemyPokemon {
   // Protect against out of range slots.
   // Only care about this in dev to be caught during development; it will be excluded in production builds.
-  if ((isBeta || isDev) && slot > config.length) {
+  if ((isBeta || isDev) && (slot < 0 || slot >= config.length)) {
     throw new Error(`Slot ${slot} is out of range for the provided config of length ${config.length}`);
   }
   return (level: number, _strength: PartyMemberStrength) => {

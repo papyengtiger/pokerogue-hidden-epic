@@ -1,3 +1,4 @@
+import { buildAdaptiveThreatProfile, getStartingThreatTier, normalizeStartingBst, type AdaptiveThreatProfile } from "#app/ai/adaptive-threat";
 import { FixedBattleConfig } from "#app/battle";
 import { CHALLENGE_MODE_MYSTERY_ENCOUNTER_WAVES, CLASSIC_MODE_MYSTERY_ENCOUNTER_WAVES } from "#app/constants";
 import { globalScene } from "#app/global-scene";
@@ -67,6 +68,31 @@ interface GameModeConfig {
 
 export class GameMode implements GameModeConfig {
   public difficulty: GameDifficulty = GameDifficulty.NORMAL;
+  /** Frozen maximum starter-form BST for this specific run; old saves default to zero. */
+  public adaptiveStarterBst = 0;
+
+  public setAdaptiveStarterBst(value: unknown): void {
+    this.adaptiveStarterBst = this.allowsAdaptiveEncounters() ? normalizeStartingBst(value) : 0;
+  }
+
+  private allowsAdaptiveEncounters(): boolean {
+    return !this.isPeriodicMode()
+      && this.modeId !== GameModes.PRACTICE
+      && this.modeId !== GameModes.TUTORIAL
+      && !this.isChallenge;
+  }
+
+  public getAdaptiveThreatTier(): number {
+    return this.allowsAdaptiveEncounters() ? getStartingThreatTier(this.adaptiveStarterBst) : 0;
+  }
+
+  public getAdaptiveEncounterProfile(waveIndex: number): AdaptiveThreatProfile | null {
+    if (!this.getAdaptiveThreatTier() || this.isWaveFinal(waveIndex) || this.isEndlessBoss(waveIndex)
+      || this.isFixedBattle(waveIndex)) {
+      return null;
+    }
+    return buildAdaptiveThreatProfile(this.adaptiveStarterBst, waveIndex);
+  }
   /** Parsed custom daily seed, if provided. */
   public dailyConfig?: ReturnType<typeof parseDailySeed>;
   /** Separate from the user's regular trainer-card state. */

@@ -1216,7 +1216,7 @@ export abstract class Move implements Localizable {
         break;
     }
 
-    return !!(this.flags & flag);
+    return this.hasFlag(flag);
   }
 
   /**
@@ -1826,9 +1826,11 @@ export abstract class Move implements Localizable {
         recordItemOverload(source, before, power.value, "주얼/소모 도구 위력 강화");
       }
 
-      td.movePowerMultiplier = 1;
-      td.powerBoostLabels = [];
-      td.lastPowerBoostName = undefined;
+      if (!simulated) {
+        td.movePowerMultiplier = 1;
+        td.powerBoostLabels = [];
+        td.lastPowerBoostName = undefined;
+      }
     }
 
     return power.value;
@@ -5428,7 +5430,7 @@ export class StatStageChangeAttr extends MoveEffectAttr {
           if (this.selfTarget) {
             noEffect = !user.getMoveset().find(m => {
               const mv = m.getMove();
-              return mv.is("AttackMove") && mv.category === MoveCategory.PHYSICAL;
+              return mv.is("AttackMove") && mv.category === MoveCategory.SPECIAL;
             });
           }
           break;
@@ -5436,12 +5438,12 @@ export class StatStageChangeAttr extends MoveEffectAttr {
           if (!this.selfTarget) {
             noEffect = !user.getMoveset().find(m => {
               const mv = m.getMove();
-              return mv.is("AttackMove") && mv.category === MoveCategory.PHYSICAL;
+              return mv.is("AttackMove") && mv.category === MoveCategory.SPECIAL;
             });
           }
           break;
       }
-      if (noEffect) {
+      if (noEffect || levels === 0) {
         continue;
       }
       ret += levels * 4 + (levels > 0 ? -2 : 2);
@@ -12391,6 +12393,7 @@ const MoveAttrs = Object.freeze({
   HalfSacrificialAttr,
   AddSubstituteAttr,
   HealAttr,
+  ZHealBeforeMoveAttr,
   PartyStatusCureAttr,
   FlameBurstAttr,
   SacrificialFullRestoreAttr,
@@ -17634,14 +17637,14 @@ export function initMoves() {
     new AttackMove(MoveId.HYDRO_BOMB, PokemonType.WATER, MoveCategory.SPECIAL, 100, 100, 15, -1, 0, 224)
       .attr(PhotonGeyserCategoryAttr)
       .attr(IgnoreOpponentStatStagesAttr),
-    new AttackMove(MoveId.HYDRO_DRAIN, PokemonType.WATER, MoveCategory.SPECIAL, 85, 100, 10, -1, 0, 224)
-      .attr(HitHealAttr)
-      .triageMove(),
     // Normal DEF/SPDEF boost is awarded on a successful block by WaveGuardProtectedTag.
     new SelfStatusMove(MoveId.WAVE_GUARD, PokemonType.WATER, -1, 10, -1, 4, 224)
       .attr(ProtectAttr, BattlerTagType.WAVE_GUARD)
       .attr(ZStatStageChangeAttr, [Stat.DEF, Stat.SPDEF], 1, true)
       .target(MoveTarget.USER),
+    new AttackMove(MoveId.HYDRO_DRAIN, PokemonType.WATER, MoveCategory.SPECIAL, 85, 100, 10, -1, 0, 224)
+      .attr(HitHealAttr)
+      .triageMove(),
     new AttackMove(MoveId.GRASS_FANG, PokemonType.GRASS, MoveCategory.PHYSICAL, 85, 100, 10, -1, 0, 224)
       .attr(IgnoreOpponentStatStagesAttr)
       .bitingMove(),
@@ -18093,10 +18096,10 @@ export function initMoves() {
     new AttackMove(MoveId.FIRE_SWIP, PokemonType.FIRE, MoveCategory.PHYSICAL, 80, 100, 20, 0, 0, 224)
       .attr(StatusEffectAttr, StatusEffect.BURN)
       .target(MoveTarget.ALL_NEAR_ENEMIES),
-    new AttackMove(MoveId.RAZOR_SCALE, PokemonType.DRAGON, MoveCategory.SPECIAL, 80, 100, 20, -1, 0, 224)
+    new AttackMove(MoveId.RAZOR_FEATHER, PokemonType.FLYING, MoveCategory.PHYSICAL, 80, 100, 20, -1, 0, 224)
       .attr(HighCritAttr)
       .target(MoveTarget.ALL_NEAR_ENEMIES),
-    new AttackMove(MoveId.RAZOR_FEATHER, PokemonType.FLYING, MoveCategory.PHYSICAL, 80, 100, 20, -1, 0, 224)
+    new AttackMove(MoveId.RAZOR_SCALE, PokemonType.DRAGON, MoveCategory.SPECIAL, 80, 100, 20, -1, 0, 224)
       .attr(HighCritAttr)
       .target(MoveTarget.ALL_NEAR_ENEMIES),
     new AttackMove(MoveId.EXTREME_STAR, PokemonType.NORMAL, MoveCategory.SPECIAL, 120, 85, 5, -1, 0, 224),
@@ -18356,8 +18359,8 @@ export function initMoves() {
       224,
     ).boomerangMove(),
     new AttackMove(
-      MoveId.DRAGON_BOOMERANG,
-      PokemonType.DRAGON,
+      MoveId.MEGA_BOOMERANG,
+      PokemonType.FIGHTING,
       MoveCategory.PHYSICAL,
       60,
       -1,
@@ -18367,8 +18370,8 @@ export function initMoves() {
       224,
     ).boomerangMove(),
     new AttackMove(
-      MoveId.MEGA_BOOMERANG,
-      PokemonType.FIGHTING,
+      MoveId.DRAGON_BOOMERANG,
+      PokemonType.DRAGON,
       MoveCategory.PHYSICAL,
       60,
       -1,
@@ -18389,17 +18392,6 @@ export function initMoves() {
       224,
     ).boomerangMove(),
     new AttackMove(
-      MoveId.GALE_BOOMERANG,
-      PokemonType.FLYING,
-      MoveCategory.PHYSICAL,
-      75,
-      100,
-      20,
-      -1,
-      0,
-      224,
-    ).boomerangMove(),
-    new AttackMove(
       MoveId.POISON_BOOMERANG,
       PokemonType.POISON,
       MoveCategory.PHYSICAL,
@@ -18411,11 +18403,11 @@ export function initMoves() {
       224,
     ).boomerangMove(),
     new AttackMove(
-      MoveId.STONE_BOOMERANG,
-      PokemonType.ROCK,
+      MoveId.GALE_BOOMERANG,
+      PokemonType.FLYING,
       MoveCategory.PHYSICAL,
-      60,
-      -1,
+      75,
+      100,
       20,
       -1,
       0,
@@ -18427,6 +18419,17 @@ export function initMoves() {
       MoveCategory.PHYSICAL,
       75,
       100,
+      20,
+      -1,
+      0,
+      224,
+    ).boomerangMove(),
+    new AttackMove(
+      MoveId.STONE_BOOMERANG,
+      PokemonType.ROCK,
+      MoveCategory.PHYSICAL,
+      60,
+      -1,
       20,
       -1,
       0,
@@ -18668,10 +18671,6 @@ export function initMoves() {
       0,
       224,
     ).pinchMove(),
-    new AttackMove(MoveId.BEAK_CLAP, PokemonType.FLYING, MoveCategory.PHYSICAL, 100, 90, 15, -1, 0, 224)
-      .beakMove()
-      .pinchMove(),
-    new AttackMove(MoveId.COLD_SCISSOR, PokemonType.ICE, MoveCategory.PHYSICAL, 100, 90, 15, -1, 0, 224).pinchMove(),
     new AttackMove(MoveId.DRAGON_BEAK, PokemonType.DRAGON, MoveCategory.PHYSICAL, 85, 100, 15, -1, 0, 224).beakMove(),
     new AttackMove(MoveId.BUG_BEAK, PokemonType.BUG, MoveCategory.PHYSICAL, 80, 100, 15, -1, 0, 224).beakMove(),
     new AttackMove(MoveId.FIRE_BEAK, PokemonType.FIRE, MoveCategory.PHYSICAL, 85, 100, 15, -1, 0, 224).beakMove(),
@@ -18683,6 +18682,10 @@ export function initMoves() {
     new AttackMove(MoveId.WOOD_BEAK, PokemonType.GRASS, MoveCategory.PHYSICAL, 80, 100, 15, -1, 0, 224).beakMove(),
     new AttackMove(MoveId.SAND_BEAK, PokemonType.GROUND, MoveCategory.PHYSICAL, 80, 100, 15, -1, 0, 224).beakMove(),
     new AttackMove(MoveId.IRON_BEAK, PokemonType.STEEL, MoveCategory.PHYSICAL, 80, 100, 15, -1, 0, 224).beakMove(),
+    new AttackMove(MoveId.BEAK_CLAP, PokemonType.FLYING, MoveCategory.PHYSICAL, 100, 90, 15, -1, 0, 224)
+      .beakMove()
+      .pinchMove(),
+    new AttackMove(MoveId.COLD_SCISSOR, PokemonType.ICE, MoveCategory.PHYSICAL, 100, 90, 15, -1, 0, 224).pinchMove(),
     new AttackMove(MoveId.POWER_DRIFT, PokemonType.NORMAL, MoveCategory.PHYSICAL, 100, 100, 15, -1, 0, 224)
       .wheelMove()
       .dashMove(),

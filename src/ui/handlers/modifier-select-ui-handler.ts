@@ -59,6 +59,9 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
   private storeButtonContainer: Phaser.GameObjects.Container;
   private storeButtonWidth: number;
   private lastRewardCursor = 0;
+  private presentationId = 0;
+  private presentationReady = false;
+  private presentationCallback: ModifierSelectCallback | null = null;
 
   /** Separate item label above the battle message window, not the dialogue speaker label. */
   private selectedItemHeader: Phaser.GameObjects.Container;
@@ -275,25 +278,44 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
   show(args: any[]): boolean {
     globalScene.disableMenu = false;
 
+    const hasFullArgs = args.length === 4 && Array.isArray(args[1]) && args[2] instanceof Function;
     if (this.active) {
-      if (args.length >= 3) {
-        this.awaitingActionInput = true;
-        this.onActionInput = args[2];
-        const row =
-          this.rowCursor === 1
-            ? this.options
-            : this.rowCursor > 1
-              ? this.shopOptionsRows.at(-(this.rowCursor - 1))
-              : undefined;
-        this.updateSelectedItemHeader(row?.[this.cursor]?.modifierTypeOption.type);
+      const sameRewards = !hasFullArgs
+        || (args[2] === this.presentationCallback
+          && args[1].length === this.options.length
+          && this.options.every((option, index) => option.modifierTypeOption === args[1][index]));
+      if (sameRewards) {
+        // A retained reward screen can be resumed, but never enable input
+        // before all its appearance animations have actually completed.
+        if (hasFullArgs && this.presentationReady) {
+          this.awaitingActionInput = true;
+          this.onActionInput = args[2];
+          this.rerollCost = args[3];
+          this.updateRerollCostText();
+          // Restore the cursor description as well as input after an overlay
+          // such as "skip item?" replaced the message text.
+          this.setCursor(this.cursor);
+        }
+        this.moveInfoOverlay.active = this.moveInfoOverlayActive;
+        return true;
       }
-      this.moveInfoOverlay.active = this.moveInfoOverlayActive;
+      // A new phase or a changed set of reward choices must replace the old
+      // options, not just reuse its callback and empty/destroyed containers.
+      this.clear();
+    }
+
+    if (!hasFullArgs) {
       return false;
     }
 
-    if (args.length !== 4 || !Array.isArray(args[1]) || !(args[2] instanceof Function)) {
-      return false;
-    }
+    const presentationId = ++this.presentationId;
+    this.presentationReady = false;
+    this.presentationCallback = args[2];
+    const battle = globalScene.currentBattle;
+    const phase = globalScene.phaseManager.getCurrentPhase();
+    const isCurrentPresentation = (): boolean =>
+      this.active && this.presentationId === presentationId
+      && globalScene.currentBattle === battle && globalScene.phaseManager.getCurrentPhase() === phase;
 
     super.show(args);
     this.hideSelectedItemHeader();
@@ -334,7 +356,7 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
 
     this.updateRerollCostText();
 
-    const typeOptions = args[1] as ModifierTypeOption[];
+    const typeOptions = [...(args[1] as ModifierTypeOption[])];
     const hasShop = globalScene.gameMode.getShopStatus() && !isTrapShopBanned();
     const baseShopCost = new NumberHolder(globalScene.getWaveMoneyAmount(1));
     globalScene.applyModifier(HealShopCostModifier, true, baseShopCost);
@@ -386,6 +408,8 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
     }
 
     const maxUpgradeCount = typeOptions.map(to => to.upgradeCount).reduce((max, current) => Math.max(current, max), 0);
+    const rewardOptions = [...this.options];
+    const shopOptions = this.shopOptionsRows.flat();
 
     /* Force updateModifiers without pokemonSpecificModifiers */
     globalScene.getModifierBar().updateModifiers(globalScene.modifiers, true);
@@ -400,81 +424,79 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
     // causing errors if reroll is selected
     this.awaitingActionInput = false;
 
-    const { promise: tweenPromise, resolve: tweenResolve } = Promise.withResolvers<void>();
-    let i = 0;
-
-    // #region: animation
-    /** Holds promises that resolve once each reward's *upgrade animation* has finished playing */
+    const { promise: rewardReady, resolve: resolveRewardReady } = Promise.withResolvers<void>();
+    const { promise: shopReady, resolve: resolveShopReady } = Promise.withResolvers<void>();
     const rewardAnimPromises: Promise<void>[] = [];
-    /** Holds promises that resolves once *all* animations for a reward have finished playing */
     const rewardAnimAllSettledPromises: Promise<void>[] = [];
+    let nextReward = 0;
 
-    /*
-     * A counter here is used instead of a loop to "stagger" the apperance of each reward,
-     * using `sine.easeIn` to speed up the appearance of the rewards as each animation progresses.
-     *
-     * The `onComplete` callback for this tween is set to resolve once the upgrade animations
-     * for each reward has finished playing, allowing for the next set of animations to
-     * start to appear.
-     */
+    // At high game speeds or low frame rates, a counter update can skip
+    // multiple indices. Always start every missing reward, including at end.
+    const revealThrough = (count: number, value: number): void => {
+      if (!isCurrentPresentation()) {
+        return;
+      }
+      while (nextReward < count && nextReward < rewardOptions.length) {
+        const index = nextReward++;
+        rewardAnimPromises.push(
+          rewardOptions[index].show(
+            Math.floor((1 - value) * 1250) * 0.325 + 2000 * maxUpgradeCount,
+            -(maxUpgradeCount - typeOptions[index].upgradeCount),
+            rewardAnimAllSettledPromises,
+          ),
+        );
+      }
+    };
+
     globalScene.tweens.addCounter({
       ease: "Sine.easeIn",
       duration: 1250,
-      onUpdate: t => {
-        // The bang here is safe, as `getValue()` only returns null if the tween has been destroyed (which obviously isn't the case inside onUpdate)
-        const value = t.getValue()!;
-        const index = Math.floor(value * typeOptions.length);
-        if (index > i && index <= typeOptions.length) {
-          const option = this.options[i];
-          if (option) {
-            rewardAnimPromises.push(
-              option.show(
-                Math.floor((1 - value) * 1250) * 0.325 + 2000 * maxUpgradeCount,
-                -(maxUpgradeCount - typeOptions[i].upgradeCount),
-                rewardAnimAllSettledPromises,
-              ),
-            );
-          }
-          i++;
+      onUpdate: tween => {
+        if (!isCurrentPresentation()) {
+          return;
         }
+        const value = Math.max(0, Math.min(1, tween.getValue() ?? 0));
+        revealThrough(Math.floor(value * rewardOptions.length), value);
       },
       onComplete: () => {
-        Promise.allSettled(rewardAnimPromises).then(() => tweenResolve());
+        if (!isCurrentPresentation()) {
+          resolveRewardReady();
+          return;
+        }
+        revealThrough(rewardOptions.length, 1);
+        void Promise.allSettled([...rewardAnimPromises, ...rewardAnimAllSettledPromises]).then(() => {
+          resolveRewardReady();
+        });
       },
     });
 
-    /** Holds promises that resolve once each shop item has finished animating */
-    const shopAnimPromises: Promise<void>[] = [];
     globalScene.time.delayedCall(1000 + maxUpgradeCount * 2000, () => {
-      for (const shopOption of this.shopOptionsRows.flat()) {
-        // It is safe to skip awaiting the `show` method here,
-        // as the promise it returns is also part of the promise appended to `shopAnimPromises`,
-        // which is awaited later on.
-        shopOption.show(0, 0, shopAnimPromises, false);
+      if (!isCurrentPresentation()) {
+        resolveShopReady();
+        return;
       }
+      const shopAnimPromises: Promise<void>[] = [];
+      for (const shopOption of shopOptions) {
+        void shopOption.show(0, 0, shopAnimPromises, false);
+      }
+      void Promise.allSettled(shopAnimPromises).then(() => resolveShopReady());
     });
 
-    tweenPromise.then(() => {
+    void Promise.allSettled([rewardReady, shopReady]).then(() => {
+      if (!isCurrentPresentation()) {
+        return;
+      }
       globalScene.time.delayedCall(500, () => {
-        if (partyHasHeldItem) {
-          this.transferButtonContainer.setAlpha(0);
-          this.transferButtonContainer.setVisible(true);
-          globalScene.tweens.add({
-            targets: this.transferButtonContainer,
-            alpha: 1,
-            duration: 250,
-          });
+        if (!isCurrentPresentation()) {
+          return;
         }
 
-        this.rerollButtonContainer.setAlpha(0);
-        this.checkButtonContainer.setAlpha(0);
-        this.lockRarityButtonContainer.setAlpha(0);
-        this.continueButtonContainer.setAlpha(0);
+        this.transferButtonContainer.setVisible(partyHasHeldItem);
         this.rerollButtonContainer.setVisible(true);
         this.bankButtonContainer.setVisible(true);
         this.checkButtonContainer.setVisible(true);
         this.storeButtonContainer.setVisible(true);
-        this.continueButtonContainer.setVisible(this.rerollCost < 0);
+        this.continueButtonContainer.setVisible(this.options.length === 0);
         this.lockRarityButtonContainer.setVisible(canLockRarities);
 
         globalScene.tweens.add({
@@ -488,42 +510,41 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
           alpha: 1,
           duration: 250,
         });
-
         globalScene.tweens.add({
           targets: [this.rerollButtonContainer, this.lockRarityButtonContainer],
           alpha: this.rerollCost < 0 ? 0.5 : 1,
           duration: 250,
         });
 
-        // Ensure that the reward animations have completed before allowing input to proceed.
-        // Required to ensure that the user cannot interact with the UI before the animations
-        // have completed, (which, among other things, would allow the GameObjects to be destroyed
-        // before the animations have completed, causing errors).
-        Promise.allSettled([...shopAnimPromises, ...rewardAnimAllSettledPromises]).then(() => {
-          const updateCursorTarget = () => {
-            if (globalScene.shopCursorTarget === ShopCursorTarget.CHECK_TEAM) {
-              this.setRowCursor(0);
-              this.setCursor(3);
-            } else if (globalScene.shopCursorTarget === ShopCursorTarget.SHOP && !hasShop) {
-              this.setRowCursor(ShopCursorTarget.REWARDS);
-              this.setCursor(0);
-            } else {
-              this.setRowCursor(globalScene.shopCursorTarget);
-              this.setCursor(0);
-            }
-          };
+        const updateCursorTarget = (): void => {
+          if (!isCurrentPresentation() || this.getUi().getMode() !== UiMode.MODIFIER_SELECT) {
+            return;
+          }
+          if (globalScene.shopCursorTarget === ShopCursorTarget.CHECK_TEAM) {
+            this.setRowCursor(0);
+            this.setCursor(4);
+          } else if (globalScene.shopCursorTarget === ShopCursorTarget.SHOP && this.shopOptionsRows.length === 0) {
+            this.setRowCursor(ShopCursorTarget.REWARDS);
+            this.setCursor(0);
+          } else {
+            const row = globalScene.shopCursorTarget;
+            this.setRowCursor(row >= 0 && row <= this.shopOptionsRows.length + 1 ? row : 1);
+            this.setCursor(0);
+          }
+        };
 
-          updateCursorTarget();
-
-          handleTutorial(Tutorial.Select_Item).then(res => {
-            if (res) {
-              updateCursorTarget();
-            }
-
-            this.awaitingActionInput = true;
-            this.onActionInput = args[2];
-            this.syncSelectedItemHeader();
-          });
+        updateCursorTarget();
+        void handleTutorial(Tutorial.Select_Item).then(res => {
+          if (!isCurrentPresentation()) {
+            return;
+          }
+          if (res) {
+            updateCursorTarget();
+          }
+          this.presentationReady = true;
+          this.awaitingActionInput = true;
+          this.onActionInput = this.presentationCallback;
+          this.syncSelectedItemHeader();
         });
       });
     });
@@ -536,10 +557,11 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
   processInput(button: Button): boolean {
     const ui = this.getUi();
 
-    if (!this.awaitingActionInput) {
+    if (!this.presentationReady || !this.awaitingActionInput || ui.getMode() !== UiMode.MODIFIER_SELECT) {
       return false;
     }
 
+    const presentationId = this.presentationId;
     let success = false;
 
     if (button === Button.ACTION) {
@@ -549,7 +571,11 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
         this.awaitingActionInput = false;
         this.onActionInput = null;
         this.syncSelectedItemHeader();
-        if (originalOnActionInput(this.rowCursor, this.cursor)) {
+        const result = originalOnActionInput(this.rowCursor, this.cursor);
+        if (this.presentationId !== presentationId || !this.active) {
+          return true;
+        }
+        if (result) {
           this.moveInfoOverlayActive = this.moveInfoOverlay.active;
           this.moveInfoOverlay.setVisible(false);
           this.moveInfoOverlay.active = false; // this is likely unnecessary, but it should help future prove the UI
@@ -569,6 +595,9 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
           this.hideSelectedItemHeader();
 
           const result = originalOnActionInput(-1, -1);
+          if (this.presentationId !== presentationId || !this.active) {
+            return true;
+          }
 
           if (result) {
             this.moveInfoOverlayActive = this.moveInfoOverlay.active;
@@ -769,6 +798,9 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
   }
 
   setRowCursor(rowCursor: number): boolean {
+    if (rowCursor < 0 || rowCursor > this.shopOptionsRows.length + 1) {
+      return false;
+    }
     const lastRowCursor = this.rowCursor;
 
     if (rowCursor !== lastRowCursor) {
@@ -819,7 +851,7 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
       case 1:
         return this.options.length;
       default:
-        return this.shopOptionsRows.at(-(rowCursor - 1))!.length;
+        return this.shopOptionsRows.at(-(rowCursor - 1))?.length ?? 0;
     }
   }
 
@@ -858,7 +890,17 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
     this.lockRarityButtonText.setShadowColor(getTextColor(textStyle, true));
   }
 
+  /** Some submenus deliberately keep this handler alive behind another mode. */
+  closeRetainedPresentation(): void {
+    if (this.active || this.options.length || this.shopOptionsRows.length) {
+      this.clear();
+    }
+  }
+
   clear() {
+    ++this.presentationId;
+    this.presentationReady = false;
+    this.presentationCallback = null;
     super.clear();
     this.hideSelectedItemHeader();
 
@@ -884,19 +926,14 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
     this.options.splice(0, this.options.length);
     this.shopOptionsRows.splice(0, this.shopOptionsRows.length);
 
-    globalScene.tweens.add({
-      targets: options,
-      scale: 0.01,
-      duration: 250,
-      ease: "Cubic.easeIn",
-      onComplete: () => {
-        options.forEach(o => {
-          o.destroy();
-        });
-      },
-    });
+    // Old delayed reveal callbacks must not touch destroyed sprites, and
+    // old button fade-outs must not hide the next phase's shared buttons.
+    for (const option of options) {
+      option.cancelPresentation();
+      option.destroy();
+    }
 
-    [
+    const buttonContainers = [
       this.rerollButtonContainer,
       this.transferButtonContainer,
       this.bankButtonContainer,
@@ -904,23 +941,11 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
       this.checkButtonContainer,
       this.lockRarityButtonContainer,
       this.continueButtonContainer,
-    ].forEach(container => {
-      if (container.visible) {
-        globalScene.tweens.add({
-          targets: container,
-          alpha: 0,
-          duration: 250,
-          ease: "Cubic.easeIn",
-          onComplete: () => {
-            if (this.options.length === 0) {
-              container.setVisible(false);
-            } else {
-              container.setAlpha(1);
-            }
-          },
-        });
-      }
-    });
+    ];
+    globalScene.tweens.killTweensOf(buttonContainers);
+    for (const container of buttonContainers) {
+      container.setVisible(false).setAlpha(0);
+    }
   }
 
   eraseCursor() {
@@ -940,6 +965,23 @@ class ModifierOption extends Phaser.GameObjects.Container {
   private itemTint: Phaser.GameObjects.Sprite;
   private itemText: Phaser.GameObjects.Text;
   private itemCostText: Phaser.GameObjects.Text;
+  private presentationCancelled = false;
+  private readonly presentationCancellation = Promise.withResolvers<void>();
+  private revealTimer?: Phaser.Time.TimerEvent;
+
+  cancelPresentation(): void {
+    if (this.presentationCancelled) {
+      return;
+    }
+    this.presentationCancelled = true;
+    this.revealTimer?.remove(false);
+    this.revealTimer = undefined;
+    globalScene.tweens.killTweensOf(
+      [this.pb, this.pbTint, this.itemContainer, this.itemTint, this.itemText, this.itemCostText]
+        .filter(target => !!target?.scene),
+    );
+    this.presentationCancellation.resolve();
+  }
 
   constructor(x: number, y: number, modifierTypeOption: ModifierTypeOption) {
     super(globalScene, x, y);
@@ -1030,6 +1072,9 @@ class ModifierOption extends Phaser.GameObjects.Container {
     promiseHolder: Promise<void>[],
     isReward = true,
   ): Promise<void> {
+    if (this.presentationCancelled) {
+      return;
+    }
     /** Promises for the pokeball and upgrade animations */
     const animPromises: Promise<void>[] = [];
     if (isReward) {
@@ -1055,7 +1100,7 @@ class ModifierOption extends Phaser.GameObjects.Container {
         duration: 1250,
         ease: "Bounce.Out",
         onUpdate: t => {
-          if (!globalScene) {
+          if (!globalScene || this.presentationCancelled) {
             return;
           }
           const value = t.getValue()!;
@@ -1081,6 +1126,9 @@ class ModifierOption extends Phaser.GameObjects.Container {
             {
               delay: remainingDuration - 2000 * (this.modifierTypeOption.upgradeCount - (u + 1 + upgradeCountOffset)),
               onStart: () => {
+                if (this.presentationCancelled) {
+                  return;
+                }
                 globalScene.playSound("se/upgrade", {
                   rate: 1 + 0.25 * u,
                 });
@@ -1091,6 +1139,9 @@ class ModifierOption extends Phaser.GameObjects.Container {
               duration: 1000,
               ease: "Sine.easeIn",
               onComplete: () => {
+                if (this.presentationCancelled) {
+                  return;
+                }
                 this.pb.setTexture("pb", this.getPbAtlasKey(-this.modifierTypeOption.upgradeCount + (u + 1)));
               },
             },
@@ -1100,7 +1151,9 @@ class ModifierOption extends Phaser.GameObjects.Container {
               duration: 750,
               ease: "Sine.easeOut",
               onComplete: () => {
-                this.pbTint.setVisible(false);
+                if (!this.presentationCancelled) {
+                  this.pbTint.setVisible(false);
+                }
                 resolve();
               },
             },
@@ -1110,8 +1163,16 @@ class ModifierOption extends Phaser.GameObjects.Container {
       }
     }
 
-    const finalPromises: Promise<void>[] = [];
-    globalScene.time.delayedCall(remainingDuration + 2000, () => {
+    const { promise: revealComplete, resolve: resolveRevealComplete } = Promise.withResolvers<void>();
+    // This promise must be created before scheduling the delayed appearance.
+    // Spreading an initially empty finalPromises array does not await later pushes.
+    this.revealTimer = globalScene.time.delayedCall(Math.max(0, remainingDuration + 2000), () => {
+      this.revealTimer = undefined;
+      if (this.presentationCancelled) {
+        resolveRevealComplete();
+        return;
+      }
+      const finalPromises: Promise<void>[] = [];
       if (isReward) {
         this.pb.setTexture("pb", `${this.getPbAtlasKey(0)}_open`);
         globalScene.playSound("se/pb_rel");
@@ -1124,7 +1185,11 @@ class ModifierOption extends Phaser.GameObjects.Container {
           ease: "Sine.easeIn",
           alpha: 0,
           onComplete: () => {
-            Promise.allSettled(animPromises).then(() => this.pb.destroy());
+            void Promise.allSettled(animPromises).then(() => {
+              if (!this.presentationCancelled && this.pb.scene) {
+                this.pb.destroy();
+              }
+            });
             pbResolve();
           },
         });
@@ -1157,7 +1222,9 @@ class ModifierOption extends Phaser.GameObjects.Container {
           duration: 500,
           ease: "Sine.easeIn",
           onComplete: () => {
-            this.itemTint.destroy();
+            if (!this.presentationCancelled && this.itemTint.scene) {
+              this.itemTint.destroy();
+            }
             itemTintResolve();
           },
         });
@@ -1189,11 +1256,17 @@ class ModifierOption extends Phaser.GameObjects.Container {
         });
         finalPromises.push(itemCostPromise);
       }
+      void Promise.allSettled(finalPromises).then(() => resolveRevealComplete());
     });
-    // The `.then` suppresses the return type for the Promise.allSettled so that it returns void.
-    promiseHolder.push(Promise.allSettled([...animPromises, ...finalPromises]).then());
 
-    await Promise.allSettled(animPromises);
+    const upgradeComplete = Promise.allSettled(animPromises).then(() => undefined);
+    promiseHolder.push(
+      Promise.race([
+        Promise.allSettled([upgradeComplete, revealComplete]).then(() => undefined),
+        this.presentationCancellation.promise,
+      ]),
+    );
+    await Promise.race([upgradeComplete, this.presentationCancellation.promise]);
   }
 
   getPbAtlasKey(tierOffset = 0) {

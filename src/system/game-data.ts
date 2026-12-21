@@ -2477,6 +2477,7 @@ export class GameData {
       playTime: globalScene.sessionPlayTime,
       gameMode: globalScene.gameMode.modeId,
       difficulty: globalScene.gameMode.difficulty,
+      adaptiveStarterBst: globalScene.gameMode.adaptiveStarterBst,
       extremeRun:
         globalScene.gameMode.difficulty === GameDifficulty.EXTREME
           ? structuredClone(globalScene.gameMode.extremeRun ?? { choices: {}, badges: [] })
@@ -2537,7 +2538,7 @@ export class GameData {
       try {
         const response = await pokerogueApi.savedata.session.get({ slot: slotId, clientSessionId });
         if (typeof response === "string" && response.startsWith("{")) {
-          const session = this.parseSessionData(response);
+          const session = this.parseSessionData(response) as SessionSaveData & { adaptiveStarterBst?: unknown };
 
           // Some servers return a session without Hidden Epic's custom fields.
           // Only recover these fields from LOCAL storage when both records refer
@@ -2554,10 +2555,11 @@ export class GameData {
               || !session.kecleonShop
               || (session.kecleonShop.active && !session.kecleonShop.items?.length)
               || session.enemyParty?.length === 0
-              || session.monsterHouse == null)
+              || session.monsterHouse == null
+              || session.adaptiveStarterBst == null)
           ) {
             try {
-              const localSession = this.parseSessionData(decrypt(cached, bypassLogin));
+              const localSession = this.parseSessionData(decrypt(cached, bypassLogin)) as SessionSaveData & { adaptiveStarterBst?: unknown };
               const sameRun =
                 typeof session.seed === "string"
                 && session.seed.length > 0
@@ -2565,6 +2567,14 @@ export class GameData {
                 && session.gameMode === localSession.gameMode;
 
               if (sameRun) {
+                // Some online server versions may omit this optional field.
+                // Restore only the same run and never override an explicit zero.
+                if (session.adaptiveStarterBst == null
+                  && typeof localSession.adaptiveStarterBst === "number"
+                  && Number.isFinite(localSession.adaptiveStarterBst)
+                  && session.difficulty === localSession.difficulty) {
+                  session.adaptiveStarterBst = localSession.adaptiveStarterBst;
+                }
                 if (
                   Array.isArray(session.enemyParty)
                   && session.enemyParty.length === 0
@@ -2758,6 +2768,10 @@ export class GameData {
           kecleonShop: fromSession.kecleonShop,
         });
         globalScene.gameMode = getGameMode(fromSession.gameMode ?? GameModes.CLASSIC);
+        // Legacy runs deliberately remain at the original difficulty. Never
+        // recalculate from the current party, which may already have evolved.
+        const adaptive = fromSession as SessionSaveData & { adaptiveStarterBst?: unknown };
+        globalScene.gameMode.setAdaptiveStarterBst(adaptive.adaptiveStarterBst);
         const genesisParty =
           globalScene.gameMode.modeId === GameModes.GENESIS ? getGenesisBattleParty(fromSession.waveIndex) : undefined;
         if (genesisParty) {

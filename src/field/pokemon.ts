@@ -1,3 +1,5 @@
+import { getActiveTrainerCounterPlan, scoreCounterMove } from "#app/ai/adaptive-trainer";
+import { getStrategicMoveWeight, isPureSleepInfliction, isPureStatusInfliction } from "#app/ai/adaptive-moveset";
 import {
   type AbAttrBaseParams,
   type Ability,
@@ -134,6 +136,7 @@ import { ChallengeType } from "#enums/challenge-type";
 import { Challenges } from "#enums/challenges";
 import { DexAttr } from "#enums/dex-attr";
 import { FieldPosition } from "#enums/field-position";
+import { GameDifficulty } from "#enums/game-difficulty";
 import { GameModes } from "#enums/game-modes";
 import { HitResult } from "#enums/hit-result";
 import { LearnMoveSituation } from "#enums/learn-move-situation";
@@ -4234,19 +4237,20 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       >= opponent.getEffectiveStat(Stat.SPD, this);
 
     /**
-     * Based on how effectively this Pokemon defends against the opponent's types.
-     * This score cannot be higher than 4.
+     * Favor safe answers to the opponent's most threatening visible type.
+     * The defensive score is capped at 4.
      */
-    let defScore = 1 / Math.max(this.getAttackTypeEffectiveness(enemyTypes[0], opponent), 0.25);
-    if (enemyTypes.length > 1) {
-      defScore *=
-        1 / Math.max(this.getAttackTypeEffectiveness(enemyTypes[1], opponent, false, false, undefined, true), 0.25);
-    }
+    const defensiveThreats = enemyTypes.map(type => this.getAttackTypeEffectiveness(type, opponent, false, true));
+    const worstThreat = Math.max(...defensiveThreats, 0.25);
+    const averageThreat = defensiveThreats.length
+      ? defensiveThreats.reduce((sum, threat) => sum + threat, 0) / defensiveThreats.length
+      : 1;
+    const defScore = 1 / Math.max(0.25, worstThreat * 0.75 + averageThreat * 0.25);
 
     const moveset = this.moveset;
     let moveAtkScoreLength = 0;
     let atkScore = 0;
-    // TODO: this calculation needs to consider more factors; it's currently very simplistic
+    let bestAtkScore = 0;
     for (const move of moveset) {
       const resolvedMove = move.getMove();
       // NOTE: Counter and Mirror Coat are considered as attack moves here
@@ -4262,15 +4266,22 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
         thisScore *= 1.5;
       }
 
+      // The most promising known move matters more than three redundant/resisted moves.
+      const power = resolvedMove.calculateEffectivePower(this);
+      if (Number.isFinite(power) && power > 0) {
+        thisScore *= Math.max(0.4, Math.min(1.5, power / 80));
+      }
+      if (!resolvedMove.hasAttr("VariableAtkAttr")) {
+        const offensiveStat = resolvedMove.category === MoveCategory.PHYSICAL ? Stat.ATK : Stat.SPATK;
+        const highest = Math.max(this.getStat(Stat.ATK), this.getStat(Stat.SPATK), 1);
+        thisScore *= Math.max(0.25, this.getStat(offensiveStat) / highest);
+      }
       atkScore += thisScore;
+      bestAtkScore = Math.max(bestAtkScore, thisScore);
       moveAtkScoreLength++;
     }
-    // Get average attack score of all damaging moves (|| 1 prevents division by zero))
-    // TODO: Averaging the attack score is excessively simplistic, and doesn't reflect the AI's move selection logic
-    // e.g. if the mon has one 4x effective move and three 0.5x effective moves, this score would be ~1.375
-    // which does not seem fair, given that if the AI were to switch, in all likelihood it would use the 4x move.
-    // We could consider a weighted average...
-    atkScore /= moveAtkScoreLength || 1;
+    // Favor the best move while retaining a small contribution from coverage.
+    atkScore = 0.75 * bestAtkScore + 0.25 * (atkScore / (moveAtkScoreLength || 1));
     /**
      * Based on this Pokemon's HP ratio compared to that of the opponent.
      * This ratio is multiplied by 1.5 if this Pokemon outspeeds the opponent;
@@ -4879,6 +4890,44 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     this.calculateStats();
   }
 
+  /**
+   * Prefer moves that match the actually assigned abilities, including an
+   * enabled passive. Only static properties are inspected during generation.
+   */
+  private getEnemyMovesetSynergy(move: Move): number {
+    if (move.category === MoveCategory.STATUS) {
+      if (this.hasAbility(AbilityId.BATTLE_ADDICT, false)) {
+        return 0;
+      }
+      return this.hasAbility(AbilityId.PRANKSTER, false) ? 1.35 : 1;
+    }
+    let weight = 1;
+    if (this.hasAbility(AbilityId.TECHNICIAN, false) && move.power > 0 && move.power <= 60
+      && !move.hasAttr("VariablePowerAttr")) {
+      weight *= 1.5;
+    }
+    const flagBonuses: [AbilityId, MoveFlags, number][] = [
+      [AbilityId.IRON_FIST, MoveFlags.PUNCHING_MOVE, 1.5],
+      [AbilityId.STRONG_JAW, MoveFlags.BITING_MOVE, 1.5],
+      [AbilityId.MEGA_LAUNCHER, MoveFlags.PULSE_MOVE, 1.5],
+      [AbilityId.SHARPNESS, MoveFlags.SLICING_MOVE, 1.5],
+      [AbilityId.PUNK_ROCK, MoveFlags.SOUND_BASED, 1.3],
+      [AbilityId.TOUGH_CLAWS, MoveFlags.MAKES_CONTACT, 1.3],
+    ];
+    for (const [ability, flag, bonus] of flagBonuses) {
+      if (this.hasAbility(ability, false) && move.hasFlag(flag)) {
+        weight *= bonus;
+      }
+    }
+    if (this.hasAbility(AbilityId.SKILL_LINK, false) && move.hasAttr("MultiHitAttr")) {
+      weight *= 1.35;
+    }
+    if (this.hasAbility(AbilityId.ADAPTABILITY, false) && this.isOfType(move.type)) {
+      weight *= 1.25;
+    }
+    return Math.min(weight, 2.5);
+  }
+
   /** Generates a semi-random moveset for a Pokemon */
   public generateAndPopulateMoveset(): void {
     this.moveset = [];
@@ -5045,6 +5094,22 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       m[1] * (allMoves[m[0]].category === worseCategory ? Math.min(Math.pow(statRatio, 3) * 1.3, 1) : 1),
     ]);
 
+    // Ordinary enemies avoid self-conflicting strategies, including when
+    // the field-setting ability came from the actual selected passive.
+    if (this.isEnemy() && !this.isMysteryMonster()) {
+      const enhanced = this.hasTrainer() || this.isBoss() || globalScene.gameMode.getAdaptiveThreatTier() > 0;
+      const adjusted: [MoveId, number][] = movePool.map(([id, weight]) => {
+        const move = allMoves[id];
+        return [id, weight * getStrategicMoveWeight(this, move)
+          * (enhanced ? this.getEnemyMovesetSynergy(move) : 1)];
+      });
+      // Some species have no attacking moves. Preserve at least their available pool.
+      if (adjusted.some(([, weight]) => weight > 0)) {
+        movePool = adjusted;
+      }
+    }
+    movePool = movePool.filter(([, weight]) => Number.isFinite(weight) && weight > 0);
+
     /** The higher this is the more the game weights towards higher level moves. At `0` all moves are equal weight. */
     let weightMultiplier = 1.6;
     if (this.isBoss()) {
@@ -5055,19 +5120,57 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       Math.ceil(Math.pow(m[1], weightMultiplier) * 100),
     ]);
 
-    // All Pokemon force a STAB move first
-    const stabMovePool = baseWeights.filter(
-      m => allMoves[m[0]].category !== MoveCategory.STATUS && this.isOfType(allMoves[m[0]].type),
-    );
-
-    if (stabMovePool.length > 0) {
-      const totalWeight = stabMovePool.reduce((v, m) => v + m[1], 0);
-      let rand = randSeedInt(totalWeight);
-      let index = 0;
-      while (rand > stabMovePool[index][1]) {
-        rand -= stabMovePool[index++][1];
+    // The pool is already restricted to legal, implemented moves.
+    const chooseWeighted = (pool: [MoveId, number][]): MoveId | undefined => {
+      if (!pool.length) {
+        return undefined;
       }
-      this.moveset.push(new PokemonMove(stabMovePool[index][0]));
+      const total = pool.reduce((sum, [, weight]) => sum + weight, 0);
+      if (!Number.isFinite(total) || total <= 0) {
+        return undefined;
+      }
+      let roll = randSeedInt(total);
+      for (const [id, weight] of pool) {
+        if (roll < weight) {
+          return id;
+        }
+        roll -= weight;
+      }
+      return pool[pool.length - 1][0];
+    };
+    const attacks = baseWeights.filter(([id]) => allMoves[id].category !== MoveCategory.STATUS);
+    const stabPool = attacks.filter(([id]) => this.isOfType(allMoves[id].type));
+    const first = chooseWeighted(stabPool.length ? stabPool : this.isEnemy() && this.hasTrainer() ? attacks : []);
+    if (first !== undefined) {
+      this.moveset.push(new PokemonMove(first));
+    }
+    // A counter slot gets one deliberately selected legal move, not a weighted
+    // chance to counter. Keep the first STAB and all previous ability filters.
+    const counterPlan = this.isEnemy() && this.hasTrainer() && !this.isMysteryMonster()
+      ? getActiveTrainerCounterPlan() : null;
+    if (counterPlan) {
+      const ranked = baseWeights
+        .filter(([id]) => !this.moveset.some(m => m.moveId === id)
+          && getStrategicMoveWeight(this, allMoves[id]) > 0)
+        .map(([id, weight]) => ({ id, weight, score: scoreCounterMove(this, allMoves[id], counterPlan) }))
+        .filter(entry => entry.score >= 1.2)
+        .sort((a, b) => b.score - a.score || b.weight - a.weight || a.id - b.id);
+      const existing = Math.max(0, ...this.moveset.map(m => scoreCounterMove(this, m.getMove(), counterPlan)));
+      if (ranked.length && ranked[0].score > existing + 0.05) {
+        this.moveset.push(new PokemonMove(ranked[0].id));
+        console.info("[ADAPTIVE_TRAINER_COUNTER_MOVE]", { species: this.species.speciesId, move: ranked[0].id });
+      }
+    }
+    // Preserve mixed sets: a second STAB is preferred only on experienced trainers.
+    if (first !== undefined && this.isEnemy() && this.hasTrainer() && this.level >= 40) {
+      const second = chooseWeighted(stabPool.filter(([id]) =>
+        allMoves[id].type !== allMoves[first].type
+        && (!counterPlan || !this.moveset.some(m => m.moveId === id || (m.getMove().category !== MoveCategory.STATUS && m.getMove().type === allMoves[id].type)))
+        && !(allMoves[id].hasAttr("SacrificialAttr") && allMoves[first].hasAttr("SacrificialAttr")),
+      ));
+      if (second !== undefined) {
+        this.moveset.push(new PokemonMove(second));
+      }
     }
 
     while (baseWeights.length > this.moveset.length && this.moveset.length < 4) {
@@ -5087,7 +5190,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
           .map(m => {
             let ret: number;
             if (
-              this.moveset.some(
+              allMoves[m[0]].category !== MoveCategory.STATUS
+              && this.moveset.some(
                 mo => mo.getMove().category !== MoveCategory.STATUS && mo.getMove().type === allMoves[m[0]].type,
               )
             ) {
@@ -5113,13 +5217,11 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
             ),
         );
       }
-      const totalWeight = movePool.reduce((v, m) => v + m[1], 0);
-      let rand = randSeedInt(totalWeight);
-      let index = 0;
-      while (rand > movePool[index][1]) {
-        rand -= movePool[index++][1];
+      const selected = chooseWeighted(movePool);
+      if (selected === undefined) {
+        break;
       }
-      this.moveset.push(new PokemonMove(movePool[index][0]));
+      this.moveset.push(new PokemonMove(selected));
     }
 
     // Trigger FormChange, except for enemy Pokemon during Mystery Encounters, to avoid crashes
@@ -5516,7 +5618,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     const levelMultiplier = (2 * source.level) / 5 + 2;
 
     const applyPracticeBasePowerFactor = (label: string, before: number, after: number) => {
-      if ((globalScene.currentBattle as any)?.isPracticeBattle && before !== after) {
+      if (!simulated && (globalScene.currentBattle as any)?.isPracticeBattle && before !== after) {
         const result = ((globalScene as any).practiceTurnResult ??= {});
 
         const arr = source.isPlayer() ? (result.playerDamageFactors ??= []) : (result.enemyDamageFactors ??= []);
@@ -5786,7 +5888,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     const practiceDamageFactors: string[] = [];
 
     const applyPracticeFactor = (label: string, before: number, after: number) => {
-      if ((globalScene.currentBattle as any)?.isPracticeBattle && before !== after) {
+      if (!simulated && (globalScene.currentBattle as any)?.isPracticeBattle && before !== after) {
         const result = ((globalScene as any).practiceTurnResult ??= {});
 
         const arr = source.isPlayer() ? (result.playerDamageFactors ??= []) : (result.enemyDamageFactors ??= []);
@@ -5824,8 +5926,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
 
     move = originalFormMove(move);
     const moveCategory = source.getMoveCategory(this, move, ignoreSourceAbility);
-    const failedRunDamageMultiplier =
-      moveCategory !== MoveCategory.STATUS && isFailedRunTargetOf(this, source) ? 2 : 1;
+    const failedRunDamageMultiplier = moveCategory !== MoveCategory.STATUS && isFailedRunTargetOf(this, source) ? 2 : 1;
     if (!ignoreSourceAbility && source.hasAbility(AbilityId.ZEN_MODE)) {
       move = withFormMoveCategory(move, moveCategory);
     }
@@ -5843,8 +5944,10 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       const stored = tag.damage ?? 0;
       const final = toDmgValue(stored * 2 * failedRunDamageMultiplier);
 
-      tag.releaseDone = true;
-      tag.releasing = false;
+      if (!simulated) {
+        tag.releaseDone = true;
+        tag.releasing = false;
+      }
 
       return { cancelled: false, result: HitResult.EFFECTIVE, damage: final };
     }
@@ -10533,9 +10636,15 @@ export class EnemyPokemon extends Pokemon {
     }
 
     if (!dataSource) {
-      const useMarkLuck = !this.hasTrainer() && !(this instanceof MysteryMonster);
+      const isWildPokemon = !this.hasTrainer() && !(this instanceof MysteryMonster);
 
-      if (useMarkLuck && this.mark !== MarkId.NONE) {
+      // Only newly generated wild Pokemon roll a passive. The chosen slot is
+      // stored on the Pokemon, so loading, switching and catching do not reroll it.
+      if (isWildPokemon) {
+        this.passiveIndex = this.rollWildPassiveIndex();
+      }
+
+      if (isWildPokemon && this.mark !== MarkId.NONE) {
         const quality = globalScene.getMarkQualityBonus();
         if (quality > 0) {
           // Independent seeded stream: do not consume the encounter RNG.
@@ -10565,7 +10674,7 @@ export class EnemyPokemon extends Pokemon {
       }
 
       if (this.shiny) {
-        this.variant = this.generateShinyVariant(useMarkLuck);
+        this.variant = this.generateShinyVariant(isWildPokemon);
         if (Overrides.ENEMY_VARIANT_OVERRIDE !== null) {
           this.variant = Overrides.ENEMY_VARIANT_OVERRIDE;
         }
@@ -10603,6 +10712,39 @@ export class EnemyPokemon extends Pokemon {
     }
 
     this.aiType = boss || this.hasTrainer() ? AiType.SMART : AiType.SMART_RANDOM;
+  }
+
+  /**
+   * Choose one of the species/form's four passive slots, without weighting the
+   * first slot multiple times when getPassiveAbility falls back to it.
+   */
+  private rollWildPassiveIndex(): number {
+    const indices: number[] = [];
+    const seen = new Set<AbilityId>();
+
+    for (let index = 0; index < 4; index++) {
+      const abilityId = this.species.getPassiveAbility(this.formIndex, index);
+      if (abilityId === AbilityId.NONE || !allAbilities[abilityId] || seen.has(abilityId)) {
+        continue;
+      }
+      seen.add(abilityId);
+      indices.push(index);
+    }
+
+    if (indices.length <= 1) {
+      return indices[0] ?? 0;
+    }
+
+    // Independent deterministic stream: preserve the encounter/shiny/mark RNG.
+    let selectedIndex = indices[0];
+    globalScene.executeWithSeedOffset(
+      () => {
+        selectedIndex = indices[randSeedInt(indices.length)];
+      },
+      (this.id ^ 0x50415353) >>> 0,
+      globalScene.waveSeed,
+    );
+    return selectedIndex;
   }
 
   initBattleInfo(): void {
@@ -10930,7 +11072,7 @@ export class EnemyPokemon extends Pokemon {
       // TODO: What should happen if a pokemon forgets a charging move mid-use?
       if (
         !allMoves[queuedMove.move]?.isBlockedByBattleAddict(this)
-        && (isVirtual(queuedMove.useMode) || movesetMove?.isUsable(this, isIgnorePP(queuedMove.useMode)))
+        && (isVirtual(queuedMove.useMode) || movesetMove?.isUsable(this, isIgnorePP(queuedMove.useMode))?.[0])
       ) {
         moveQueue.splice(0, i); // TODO: This should not be done here
         return queuedMove;
@@ -10941,13 +11083,13 @@ export class EnemyPokemon extends Pokemon {
     this.summonData.moveQueue = [];
 
     // Filter out any moves this Pokemon cannot use
-    let movePool = this.getMoveset().filter(
-      m => !allMoves[m.moveId]?.isBlockedByBattleAddict(this) && m.isUsable(this),
+    const movePool = this.getMoveset().filter(
+      m => !!allMoves[m.moveId] && !allMoves[m.moveId].isBlockedByBattleAddict(this) && m.isUsable(this, false, true)[0],
     );
     // If no moves are left, use Struggle. Otherwise, continue with move selection
     if (movePool.length > 0) {
       // If there's only 1 move in the move pool, use it.
-      if (movePool.length === 1) {
+      if (movePool.length === 1 && this.aiType === AiType.RANDOM) {
         return {
           move: movePool[0].moveId,
           targets: this.getNextTargets(movePool[0].moveId),
@@ -10974,197 +11116,8 @@ export class EnemyPokemon extends Pokemon {
           return { move: moveId, targets: this.getNextTargets(moveId), useMode: MoveUseMode.NORMAL };
         }
         case AiType.SMART_RANDOM:
-        case AiType.SMART: {
-          /**
-           * Search this Pokemon's move pool for moves that will KO an opposing target.
-           * If there are any moves that can KO an opponent (i.e. a player Pokemon),
-           * those moves are the only ones considered for selection on this turn.
-           */
-          const koMoves = movePool.filter(pkmnMove => {
-            if (!pkmnMove) {
-              return false;
-            }
-
-            const move = pkmnMove.getMove()!;
-            if (move.moveTarget === MoveTarget.ATTACKER) {
-              return false;
-            }
-
-            const fieldPokemon = globalScene.getField();
-            const moveTargets = getMoveTargets(this, move.id)
-              .targets.map(ind => fieldPokemon[ind])
-              .filter(p => this.isPlayer() !== p.isPlayer());
-            // Only considers critical hits for crit-only moves or when this Pokemon is under the effect of Laser Focus
-            const isCritical = move.hasAttr("CritOnlyAttr") || !!this.getTag(BattlerTagType.ALWAYS_CRIT);
-
-            return (
-              move.category !== MoveCategory.STATUS
-              && moveTargets.some(p => {
-                const doesNotFail =
-                  move.applyConditions(this, p, move)
-                  || [MoveId.SUCKER_PUNCH, MoveId.UPPER_HAND, MoveId.THUNDERCLAP].includes(move.id);
-                return (
-                  doesNotFail
-                  && p.getAttackDamage({
-                    source: this,
-                    move,
-                    ignoreAbility: !p.waveData.abilityRevealed,
-                    ignoreSourceAbility: false,
-                    ignoreAllyAbility: !p.getAlly()?.waveData.abilityRevealed,
-                    ignoreSourceAllyAbility: false,
-                    isCritical,
-                  }).damage >= p.hp
-                );
-              })
-            );
-          }, this);
-
-          if (koMoves.length > 0) {
-            movePool = koMoves;
-          }
-
-          /**
-           * Move selection is based on the move's calculated "benefit score" against the
-           * best possible target(s) (as determined by {@linkcode getNextTargets}).
-           * For more information on how benefit scores are calculated, see `docs/enemy-ai.md`.
-           */
-          const moveScores = movePool.map(() => 0);
-          const moveTargets = Object.fromEntries(
-            movePool.map(m => {
-              const targets = this.getNextTargets(m.moveId);
-              if (!Array.isArray(targets)) {
-                console.log("[getNextTargets] invalid result", {
-                  moveId: m.moveId,
-                  moveName: m.getMove()?.name,
-                  targets,
-                });
-              }
-              return [m.moveId, targets];
-            }),
-          );
-          for (const m in movePool) {
-            const pokemonMove = movePool[m];
-            const move = pokemonMove.getMove();
-
-            let moveScore = moveScores[m];
-            const targetScores: number[] = [];
-
-            const targets = moveTargets[pokemonMove.moveId];
-
-            if (!Array.isArray(targets) || targets.length === 0) {
-              console.warn("[Enemy AI] invalid targets", {
-                moveIdFromPool: pokemonMove.moveId,
-                moveIdFromMove: move.id,
-                moveName: move.name,
-                targets,
-                enemy: this.getName?.() ?? this.species?.name,
-              });
-              moveScores[m] = -999;
-              continue;
-            }
-
-            for (const mt of targets) {
-              if (mt === BattlerIndex.ATTACKER) {
-                break;
-              }
-
-              const target = globalScene.getField()[mt];
-              if (!target) {
-                continue;
-              }
-
-              let targetScore =
-                move.getUserBenefitScore(this, target, move)
-                + move.getTargetBenefitScore(this, target, move)
-                  * (mt < BattlerIndex.ENEMY === this.isPlayer() ? 1 : -1);
-
-              if (Number.isNaN(targetScore)) {
-                console.error(`Move ${move.name} returned score of NaN`);
-                targetScore = 0;
-              }
-
-              if (
-                (move.name.endsWith(" (N)") || !move.applyConditions(this, target, move))
-                && ![MoveId.SUCKER_PUNCH, MoveId.UPPER_HAND, MoveId.THUNDERCLAP].includes(move.id)
-              ) {
-                targetScore = -20;
-              } else if (move.is("AttackMove")) {
-                const effectiveness = target.getMoveEffectiveness(
-                  this,
-                  move,
-                  !target.waveData.abilityRevealed,
-                  undefined,
-                  undefined,
-                  true,
-                );
-
-                if (target.isPlayer() !== this.isPlayer()) {
-                  targetScore *= effectiveness;
-                  if (this.isOfType(move.type)) {
-                    targetScore *= 1.5;
-                  }
-                } else if (effectiveness) {
-                  targetScore /= effectiveness;
-                  if (this.isOfType(move.type)) {
-                    targetScore /= 1.5;
-                  }
-                }
-
-                if (!targetScore) {
-                  targetScore = -20;
-                }
-              }
-
-              targetScores.push(targetScore);
-            }
-
-            moveScore += targetScores.length > 0 ? Math.max(...targetScores) : -999;
-            moveScores[m] = moveScore;
-          }
-
-          console.log(moveScores);
-
-          // Sort the move pool in decreasing order of move score
-          const sortedMovePool = movePool.slice(0);
-          sortedMovePool.sort((a, b) => {
-            const scoreA = moveScores[movePool.indexOf(a)];
-            const scoreB = moveScores[movePool.indexOf(b)];
-            return scoreA < scoreB ? 1 : scoreA > scoreB ? -1 : 0;
-          });
-          let r = 0;
-          if (this.aiType === AiType.SMART_RANDOM) {
-            // Has a 5/8 chance to select the best move, and a 3/8 chance to advance to the next best move (and repeat this roll)
-            while (r < sortedMovePool.length - 1 && globalScene.randBattleSeedInt(8) >= 5) {
-              r++;
-            }
-          } else if (this.aiType === AiType.SMART) {
-            // The chance to advance to the next best move increases when the compared moves' scores are closer to each other.
-            while (
-              r < sortedMovePool.length - 1
-              && moveScores[movePool.indexOf(sortedMovePool[r + 1])] / moveScores[movePool.indexOf(sortedMovePool[r])]
-                >= 0
-              && globalScene.randBattleSeedInt(100)
-                < Math.round(
-                  (moveScores[movePool.indexOf(sortedMovePool[r + 1])]
-                    / moveScores[movePool.indexOf(sortedMovePool[r])])
-                    * 50,
-                )
-            ) {
-              r++;
-            }
-          }
-          console.log(
-            movePool.map(m => m.getName()),
-            moveScores,
-            r,
-            sortedMovePool.map(m => m.getName()),
-          );
-          return {
-            move: sortedMovePool[r]!.moveId,
-            targets: moveTargets[sortedMovePool[r]!.moveId],
-            useMode: MoveUseMode.NORMAL,
-          };
-        }
+        case AiType.SMART:
+          return this.selectSmartAiMove(movePool);
       }
     }
 
@@ -11174,6 +11127,167 @@ export class EnemyPokemon extends Pokemon {
       targets: this.getNextTargets(MoveId.STRUGGLE),
       useMode: MoveUseMode.IGNORE_PP,
     };
+  }
+
+  /**
+   * Score a move and its actual target(s) together. Never use the player's
+   * selected command to decide whether a conditional attack will succeed.
+   */
+  private selectSmartAiMove(movePool: PokemonMove[]): TurnMove {
+    const candidates: { move: MoveId; targets: BattlerIndex[]; score: number }[] = [];
+    const field = globalScene.getField(true);
+    const difficulty = globalScene.gameMode.difficulty;
+    const strict = this.aiType === AiType.SMART
+      && (difficulty === GameDifficulty.HARD || difficulty === GameDifficulty.EXTREME);
+
+    for (const pokemonMove of movePool) {
+      const move = pokemonMove.getMove();
+      const targetSet = getMoveTargets(this, move.id);
+      const targets = targetSet.targets;
+      if (targets.includes(BattlerIndex.ATTACKER)) {
+        // Counter-like moves choose their actual attacker during execution.
+        candidates.push({ move: move.id, targets: [BattlerIndex.ATTACKER], score: 3 });
+        continue;
+      }
+      const ratings: { index: BattlerIndex; effect: number; user: number }[] = [];
+      // These moves inspect the player's submitted command in their condition/power callback.
+      const prediction = [MoveId.SUCKER_PUNCH, MoveId.UPPER_HAND, MoveId.THUNDERCLAP, MoveId.ME_FIRST, MoveId.PAYBACK]
+        .includes(move.id);
+      const accuracy = move.accuracy === -1 ? 1 : Math.max(0, Math.min(1, move.accuracy / 100));
+      const delayed = move.isChargingMove() || move.hasAttr("RechargeAttr") || move.hasAttr("DelayedAttackAttr");
+
+      for (const index of targets) {
+        const target = field.find(p => p?.getBattlerIndex() === index);
+        if (!target) {
+          continue;
+        }
+        const ally = target.isPlayer() === this.isPlayer();
+        const terrain = globalScene.arena.terrain?.terrainType;
+        if (!this.isMysteryMonster()
+          && ((terrain === TerrainType.MISTY && (isPureStatusInfliction(move) || move.id === MoveId.REST))
+            || (terrain === TerrainType.ELECTRIC && (isPureSleepInfliction(move) || move.id === MoveId.REST)))
+          && target.isGrounded?.()) {
+          ratings.push({ index, effect: targetSet.multiple ? 0 : -100, user: 0 });
+          continue;
+        }
+        if (!prediction && !move.applyConditions(this, target, move)) {
+          // Failure against one member doesn't invalidate a spread attack against the others.
+          ratings.push({ index, effect: targetSet.multiple ? 0 : -100, user: 0 });
+          continue;
+        }
+
+        // Do not call command-dependent benefit/power callbacks during move selection.
+        let userScore = prediction ? 0 : move.getUserBenefitScore(this, target, move);
+        let effect = prediction
+          ? (ally ? -1 : 1) * (move.id === MoveId.ME_FIRST ? 8 : Math.max(0, move.power) / 5) * 0.6
+          : move.getTargetBenefitScore(this, target, move) * (ally ? 1 : -1);
+
+        if (move.category !== MoveCategory.STATUS) {
+          const effectiveness = target.getMoveEffectiveness(
+            this, move, !ally && !target.waveData.abilityRevealed, true, undefined, true,
+          );
+          if (effectiveness === 0) {
+            ratings.push({ index, effect: ally || targetSet.multiple ? 0 : -50, user: 0 });
+            continue;
+          }
+
+          // Ally damage is a cost, not a reward. An immunity costs nothing.
+          effect *= effectiveness;
+          if (this.isOfType(move.type)) {
+            effect *= 1.5;
+          }
+          if (ally) {
+            effect = Math.max(-100, Math.min(30, effect));
+          } else if (!prediction && !delayed && move.id !== MoveId.BIDE
+            && !move.hasAttr("FixedDamageAttr") && !move.hasAttr("OneHitKOAttr")
+            && !move.hasAttr("VariablePowerAttr") && move.moveTarget !== MoveTarget.RANDOM_NEAR_ENEMY) {
+            const isCritical = move.hasAttr("CritOnlyAttr") || !!this.getTag(BattlerTagType.ALWAYS_CRIT);
+            const result = target.getAttackDamage({
+              source: this,
+              move,
+              simulated: true,
+              effectiveness,
+              ignoreAbility: !target.waveData.abilityRevealed,
+              ignoreAllyAbility: !target.getAlly()?.waveData.abilityRevealed,
+              isCritical,
+            });
+            const damage = Number.isFinite(result.damage) ? Math.max(0, result.damage) : 0;
+            const hp = Math.max(1, target.hp);
+            // Simulated damage uses the maximum random damage roll. Use a conservative estimate for a KO.
+            const ratio = Math.min(1.5, damage * 0.925 / hp);
+            const reliableKo = damage * 0.85 >= hp;
+            effect = Math.max(-30, Math.min(30, effect)) * 0.5
+              + ratio * 28 * accuracy
+              + (reliableKo ? 30 * accuracy : 0);
+            if (reliableKo && move.priority > 0) {
+              effect += 8 * accuracy;
+            }
+            if (result.cancelled || damage <= 0) {
+              effect = -30;
+            }
+          } else if (!ally && delayed) {
+            effect *= 0.65;
+          }
+        } else {
+          // Preserve move-specific status scores; avoid wasting pure status moves at full HP/max stages.
+          if (move.hasAttr("HealAttr") && move.getAttrs("HealAttr").every(attr =>
+            (attr.selfTarget ? this : target).isFullHp(),
+          )) {
+            effect -= 12;
+          }
+          if (move.hasAttr("ProtectAttr") && this.getLastXMoves(1)[0]?.move === move.id) {
+            userScore -= 8;
+          }
+          if (effect > 0) {
+            effect *= accuracy;
+          }
+        }
+        ratings.push({
+          index,
+          effect: Number.isFinite(effect) ? effect : -100,
+          user: Number.isFinite(userScore) ? userScore : 0,
+        });
+      }
+
+      if (ratings.length === 0) {
+        // No valid target e.g. ally-only move when alone.
+        continue;
+      }
+      if (targetSet.multiple) {
+        const userScore = ratings.reduce((sum, rating) => sum + rating.user, 0) / ratings.length;
+        const effect = ratings.reduce((sum, rating) => sum + rating.effect, 0);
+        // Status field effects should not be rewarded repeatedly just because the field is crowded.
+        candidates.push({
+          move: move.id,
+          targets: ratings.map(rating => rating.index),
+          score: userScore + (move.category === MoveCategory.STATUS ? effect / ratings.length : effect),
+        });
+      } else {
+        const best = ratings.reduce((a, b) => a.effect + a.user >= b.effect + b.user ? a : b);
+        candidates.push({ move: move.id, targets: [best.index], score: best.effect + best.user });
+      }
+    }
+
+    if (!candidates.length) {
+      // Retain the original legal-move fallback; don't use Struggle just because every move may fail.
+      const move = movePool[0].moveId;
+      return { move, targets: this.getNextTargets(move), useMode: MoveUseMode.NORMAL };
+    }
+    candidates.sort((a, b) => b.score - a.score);
+    const best = candidates[0];
+    let chosen = best;
+    if (best.score > 0) {
+      // Wild Pokemon retain meaningful variation. Smart trainers rarely select a much weaker move.
+      const minimum = this.aiType === AiType.SMART_RANDOM ? 0.25 : strict ? 0.9 : 0.7;
+      const alternatives = candidates.filter(candidate => candidate.score > 0 && candidate.score >= best.score * minimum);
+      let rank = 0;
+      const advanceChance = this.aiType === AiType.SMART_RANDOM ? 38 : strict ? 12 : 25;
+      while (rank < alternatives.length - 1 && globalScene.randBattleSeedInt(100) < advanceChance) {
+        rank++;
+      }
+      chosen = alternatives[rank];
+    }
+    return { move: chosen.move, targets: chosen.targets, useMode: MoveUseMode.NORMAL };
   }
 
   /**

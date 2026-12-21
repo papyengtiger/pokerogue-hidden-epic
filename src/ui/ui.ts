@@ -55,7 +55,6 @@ import { RenameFormUiHandler } from "#ui/rename-form-ui-handler";
 import { RogueMineUiHandler } from "#ui/rogue-mine-ui-handler";
 import { RogueShopUiHandler } from "#ui/rogue-shop-ui-handler";
 import { RotomDexUiHandler } from "#ui/rotom-dex-ui-handler";
-import { TrainerCardUiHandler } from "#ui/trainer-card-ui-handler";
 import { RunHistoryUiHandler } from "#ui/run-history-ui-handler";
 import { RunInfoUiHandler } from "#ui/run-info-ui-handler";
 import { SaveSlotSelectUiHandler } from "#ui/save-slot-select-ui-handler";
@@ -73,6 +72,7 @@ import { TargetSelectUiHandler } from "#ui/target-select-ui-handler";
 import { TestDialogueUiHandler } from "#ui/test-dialogue-ui-handler";
 import { addTextObject } from "#ui/text";
 import { TitleUiHandler } from "#ui/title-ui-handler";
+import { TrainerCardUiHandler } from "#ui/trainer-card-ui-handler";
 import type { UiHandler } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
 import { UnavailableModalUiHandler } from "#ui/unavailable-modal-ui-handler";
@@ -159,6 +159,14 @@ export class UI extends Phaser.GameObjects.Container {
   private tooltipContent: Phaser.GameObjects.Text;
 
   private overlayActive: boolean;
+  private overlayFade?: {
+    direction: "in" | "out";
+    promise: Promise<void>;
+    resolve: () => void;
+  };
+  private modeChangeVersion = 0;
+  private pendingModeChange = false;
+  private modeOwnsFade = false;
 
   constructor() {
     super(globalScene, 0, globalScene.scaledCanvas.height);
@@ -301,7 +309,7 @@ export class UI extends Phaser.GameObjects.Container {
   }
 
   processInfoButton(pressed: boolean) {
-    if (this.overlayActive) {
+    if (this.overlayActive || this.pendingModeChange) {
       return false;
     }
 
@@ -319,7 +327,7 @@ export class UI extends Phaser.GameObjects.Container {
    * @returns true if the input attempt succeeds
    */
   processInput(button: Button): boolean {
-    if (this.overlayActive) {
+    if (this.overlayActive || this.pendingModeChange) {
       return false;
     }
 
@@ -547,39 +555,108 @@ export class UI extends Phaser.GameObjects.Container {
   }
 
   fadeOut(duration: number): Promise<void> {
-    return new Promise(resolve => {
-      if (this.overlayActive) {
-        return resolve();
-      }
-      this.overlayActive = true;
-      this.overlay.setAlpha(0);
-      this.overlay.setVisible(true);
-      globalScene.tweens.add({
-        targets: this.overlay,
-        alpha: 1,
-        duration,
-        ease: "Sine.easeOut",
-        onComplete: () => resolve(),
-      });
-    });
+    return this.fadeOverlay("out", duration);
   }
 
   fadeIn(duration: number): Promise<void> {
-    return new Promise(resolve => {
-      if (!this.overlayActive) {
-        return resolve();
-      }
-      globalScene.tweens.add({
-        targets: this.overlay,
-        alpha: 0,
-        duration,
-        ease: "Sine.easeIn",
-        onComplete: () => {
+    return this.fadeOverlay("in", duration);
+  }
+
+  private fadeOverlay(direction: "in" | "out", duration: number): Promise<void> {
+    const previous = this.overlayFade;
+    if (previous?.direction === direction) {
+      return previous.promise;
+    }
+    if (!previous && (direction === "out" ? this.overlayActive : !this.overlayActive)) {
+      return Promise.resolve();
+    }
+
+    // A newer fade owns the rectangle. A stopped tween must never hide it
+    // or unblock input from a newer transition.
+    this.overlayFade = undefined;
+    if (previous) {
+      globalScene.tweens.killTweensOf(this.overlay);
+      previous.resolve();
+    }
+    if (!this.overlayActive && direction === "out") {
+      this.overlay.setAlpha(0);
+    }
+    this.overlayActive = true;
+    this.overlay.setVisible(true);
+
+    let resolveFade!: () => void;
+    const promise = new Promise<void>(resolve => {
+      resolveFade = resolve;
+    });
+    const fade = { direction, promise, resolve: resolveFade };
+    this.overlayFade = fade;
+    globalScene.tweens.add({
+      targets: this.overlay,
+      alpha: direction === "out" ? 1 : 0,
+      duration,
+      ease: direction === "out" ? "Sine.easeOut" : "Sine.easeIn",
+      onComplete: () => {
+        if (this.overlayFade !== fade) {
+          return;
+        }
+        this.overlayFade = undefined;
+        if (direction === "in") {
+          this.overlayActive = false;
           this.overlay.setVisible(false);
-          resolve();
-        },
+        }
+        resolveFade();
+      },
+    });
+    return promise;
+  }
+
+  /** Lets an option handler detect a transition requested by its callback,
+   * even if the destination will not be displayed until after a fade. */
+  getModeChangeVersion(): number {
+    return this.modeChangeVersion;
+  }
+
+  private runModeChange<T>(animate: boolean, apply: () => T, cancelled: T): Promise<T> {
+    const version = ++this.modeChangeVersion;
+    this.pendingModeChange = animate;
+    if (animate) {
+      this.modeOwnsFade = true;
+    }
+    const isCurrent = () => this.modeChangeVersion === version;
+    return new Promise<T>((resolve, reject) => {
+      const commit = () => {
+        if (!isCurrent()) {
+          resolve(cancelled);
+          return;
+        }
+        try {
+          const result = apply();
+          resolve(result);
+        } catch (error) {
+          reject(error);
+        } finally {
+          // show()/clear() can request another transition synchronously.
+          // Do not hide that transition's overlay from an older callback.
+          if (isCurrent()) {
+            this.pendingModeChange = false;
+            if (this.modeOwnsFade) {
+              this.modeOwnsFade = false;
+              void this.fadeIn(250);
+            }
+          }
+        }
+      };
+      if (!animate) {
+        commit();
+        return;
+      }
+      void this.fadeOut(250).then(() => {
+        if (!isCurrent()) {
+          resolve(cancelled);
+          return;
+        }
+        globalScene.time.delayedCall(100, commit);
       });
-      this.overlayActive = false;
     });
   }
 
@@ -590,48 +667,36 @@ export class UI extends Phaser.GameObjects.Container {
     chainMode: boolean,
     args: any[],
   ): Promise<void> {
-    return new Promise(resolve => {
-      if (this.mode === mode && !forceTransition) {
-        resolve();
+    if (this.mode === mode && !forceTransition && !this.pendingModeChange) {
+      return Promise.resolve();
+    }
+    const animate = (this.mode !== mode || forceTransition) && (
+      (!chainMode
+        && (transitionModes.includes(this.mode) || transitionModes.includes(mode))
+        && !noTransitionModes.includes(this.mode)
+        && !noTransitionModes.includes(mode))
+      || (chainMode && !noTransitionModes.includes(mode))
+    );
+
+    return this.runModeChange(animate, () => {
+      if (this.mode === mode) {
         return;
       }
-      const doSetMode = () => {
-        if (this.mode !== mode) {
-          if (clear) {
-            this.getHandler().clear();
-          }
-          // UiMode.MESSAGE is 0, but is a valid parent with a pending
-          // battle/encounter message callback. Preserve it like any other mode.
-          if (chainMode && !clear) {
-            this.modeChain.push(this.mode);
-            globalScene.updateGameInfo();
-          }
-          this.mode = mode;
-          const touchControls = document?.getElementById("touchControls");
-          if (touchControls) {
-            touchControls.dataset.uiMode = UiMode[mode];
-          }
-          this.getHandler().show(args);
-        }
-        resolve();
-      };
-      if (
-        (!chainMode
-          && (transitionModes.indexOf(this.mode) > -1 || transitionModes.indexOf(mode) > -1)
-          && noTransitionModes.indexOf(this.mode) === -1
-          && noTransitionModes.indexOf(mode) === -1)
-        || (chainMode && noTransitionModes.indexOf(mode) === -1)
-      ) {
-        this.fadeOut(250).then(() => {
-          globalScene.time.delayedCall(100, () => {
-            doSetMode();
-            this.fadeIn(250);
-          });
-        });
-      } else {
-        doSetMode();
+      if (clear) {
+        this.getHandler().clear();
       }
-    });
+      if (chainMode && !clear) {
+        // UiMode.MESSAGE is 0 and is a valid overlay parent.
+        this.modeChain.push(this.mode);
+        globalScene.updateGameInfo();
+      }
+      this.mode = mode;
+      const touchControls = document?.getElementById("touchControls");
+      if (touchControls) {
+        touchControls.dataset.uiMode = UiMode[mode];
+      }
+      this.getHandler().show(args);
+    }, undefined);
   }
 
   getMode(): UiMode {
@@ -660,35 +725,33 @@ export class UI extends Phaser.GameObjects.Container {
   }
 
   revertMode(): Promise<boolean> {
-    return new Promise<boolean>(resolve => {
-      if (this?.modeChain?.length === 0) {
-        return resolve(false);
+    // An option's callback may already have requested a new mode or a
+    // revert. Never let a second delayed pop close that incoming screen.
+    if (!this.modeChain.length || this.pendingModeChange) {
+      return Promise.resolve(false);
+    }
+
+    const lastMode = this.mode;
+    const parentMode = this.modeChain.at(-1);
+    if (parentMode === undefined) {
+      return Promise.resolve(false);
+    }
+    const chain = this.modeChain;
+    const depth = chain.length;
+    return this.runModeChange(!noTransitionModes.includes(lastMode), () => {
+      if (this.mode !== lastMode || this.modeChain !== chain || chain.length !== depth || chain.at(-1) !== parentMode) {
+        return false;
       }
-
-      const lastMode = this.mode;
-
-      const doRevertMode = () => {
-        this.getHandler().clear();
-        this.mode = this.modeChain.pop()!; // TODO: is this bang correct?
-        globalScene.updateGameInfo();
-        const touchControls = document.getElementById("touchControls");
-        if (touchControls) {
-          touchControls.dataset.uiMode = UiMode[this.mode];
-        }
-        resolve(true);
-      };
-
-      if (noTransitionModes.indexOf(lastMode) === -1) {
-        this.fadeOut(250).then(() => {
-          globalScene.time.delayedCall(100, () => {
-            doRevertMode();
-            this.fadeIn(250);
-          });
-        });
-      } else {
-        doRevertMode();
+      this.getHandler().clear();
+      chain.pop();
+      this.mode = parentMode;
+      globalScene.updateGameInfo();
+      const touchControls = document.getElementById("touchControls");
+      if (touchControls) {
+        touchControls.dataset.uiMode = UiMode[this.mode];
       }
-    });
+      return true;
+    }, false);
   }
 
   revertModes(): Promise<void> {

@@ -1,3 +1,4 @@
+import { getStrategicMoveWeight } from "#app/ai/adaptive-moveset";
 import { EVOLVE_MOVE, RELEARN_MOVE } from "#app/constants";
 import { globalScene } from "#app/global-scene";
 import { speciesEggMoves } from "#balance/egg-moves";
@@ -256,7 +257,8 @@ function getEggPoolForSpecies(
     if (levelPool.has(moveId) || (idx === 3 && excludeRare)) {
       continue;
     }
-    eggPool.set(Math.max(moveId, eggPool.get(moveId) ?? 0), idx === 3 ? rareEggMoveWeight : eggMoveWeight);
+    const weight = idx === 3 ? rareEggMoveWeight : eggMoveWeight;
+    eggPool.set(moveId, Math.max(weight, eggPool.get(moveId) ?? 0));
   }
 }
 
@@ -374,7 +376,7 @@ function adjustDamageMoveWeights(pool: Map<MoveId, number>, pokemon: Pokemon, wi
   let maxPower = 40;
   for (const moveId of pool.keys()) {
     const move = allMoves[moveId];
-    maxPower = Math.max(maxPower, move.calculateEffectivePower());
+    maxPower = Math.max(maxPower, move.calculateEffectivePower(pokemon));
     if (maxPower >= 90) {
       maxPower = 90;
       break;
@@ -396,7 +398,7 @@ function adjustDamageMoveWeights(pool: Map<MoveId, number>, pokemon: Pokemon, wi
       continue;
     }
     // Scale weight based on their ratio to the highest power move, capping at 50% reduction
-    adjustedWeight *= Math.max(Math.min(move.calculateEffectivePower() / maxPower, 1), 0.5);
+    adjustedWeight *= Math.max(Math.min(move.calculateEffectivePower(pokemon) / maxPower, 1), 0.5);
 
     // Scale weight based the stat it uses to deal damage, based on the ratio between said stat
     // and the higher stat
@@ -547,7 +549,8 @@ function filterRemainingTrainerMovePool(pool: [id: MoveId, weight: number][], po
   for (const [idx, [moveId, weight]] of pool.entries()) {
     let ret: number;
     if (
-      pokemon.moveset.some(
+      allMoves[moveId].category !== MoveCategory.STATUS
+      && pokemon.moveset.some(
         mo => mo.getMove().category !== MoveCategory.STATUS && mo.getMove().type === allMoves[moveId].type,
       )
     ) {
@@ -681,6 +684,19 @@ export function generateMoveset(pokemon: Pokemon): void {
   const willTera = hasTrainer && willTerastallize(pokemon as EnemyPokemon);
 
   adjustDamageMoveWeights(movePool, pokemon, willTera);
+  if (pokemon.isEnemy() && !pokemon.isMysteryMonster()) {
+    const weighted = new Map<MoveId, number>();
+    for (const [id, weight] of movePool) {
+      weighted.set(id, weight * getStrategicMoveWeight(pokemon, allMoves[id]));
+    }
+    // A species whose entire legal pool conflicts still receives legal moves
+    // rather than an accidentally empty moveset.
+    if ([...weighted.values()].some(weight => weight > 0)) {
+      for (const [id, weight] of weighted) {
+        movePool.set(id, weight);
+      }
+    }
+  }
 
   /** The higher this is, the greater the impact of weight. At `0` all moves are equal weight. */
   let weightMultiplier = BASE_WEIGHT_MULTIPLIER;

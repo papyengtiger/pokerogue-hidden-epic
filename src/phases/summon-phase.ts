@@ -1,3 +1,4 @@
+import { finalizeAdaptiveLevelParty, markAdaptiveLevelParty } from "#app/ai/adaptive-level-party";
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
@@ -39,6 +40,15 @@ export class SummonPhase extends PartyMemberPokemonPhase {
 
   start() {
     super.start();
+
+    const battle = globalScene.currentBattle;
+    if (this.loaded) {
+      markAdaptiveLevelParty(battle.enemyParty);
+    } else if (battle.turn === 0 && battle.enemyParty.length > 0) {
+      // Covers battle entry paths that construct enemies after EncounterPhase.
+      // Later switches never adjust levels; loaded Pokemon are also guarded.
+      finalizeAdaptiveLevelParty(battle, globalScene.gameMode.difficulty, globalScene.getPlayerParty().map(p => p.level), undefined, battle.adaptiveKecleonTheft);
+    }
 
     let pokemon = this.getPokemon();
     if (pokemon && isTrapPokemonSealed(pokemon)) {

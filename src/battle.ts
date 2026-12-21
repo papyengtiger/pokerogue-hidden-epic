@@ -1,3 +1,4 @@
+import { finalizeAdaptiveLevelParty } from "#app/ai/adaptive-level-party";
 import type { GameMode } from "#app/game-mode";
 import { globalScene } from "#app/global-scene";
 import { getGenesisBattleParty } from "#data/genesis/genesis-battles";
@@ -66,6 +67,8 @@ export class Battle {
   public trainer: Trainer | null;
   public companionTrainer: Trainer | null = null;
   public enemyLevels: number[] | undefined;
+  /** True only for merchant theft/chase battles, not ordinary wild Kecleon. */
+  public adaptiveKecleonTheft = false;
   public enemyParty: EnemyPokemon[] = [];
   public seenEnemyPartyMemberIds: Set<number> = new Set<number>();
   public double: boolean;
@@ -207,6 +210,12 @@ export class Battle {
   }
 
   incrementTurn(): void {
+    // Last common entry guard for special battles that create their party
+    // outside EncounterPhase or SummonPhase. The helper skips loaded and
+    // already finalized parties; never rescale an ongoing battle.
+    if (this.turn === 0 && globalScene.currentBattle === this && this.enemyParty.length > 0) {
+      finalizeAdaptiveLevelParty(this, this.gameMode.difficulty, globalScene.getPlayerParty().map(p => p.level), undefined, this.adaptiveKecleonTheft);
+    }
     this.turn++;
     this.turnCommands = Object.fromEntries(getEnumValues(BattlerIndex).map(bt => [bt, null]));
     this.preTurnCommands = Object.fromEntries(getEnumValues(BattlerIndex).map(bt => [bt, null]));

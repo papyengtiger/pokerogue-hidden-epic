@@ -8,7 +8,8 @@ import { MysteryEncounterType } from "#enums/mystery-encounter-type";
 import type { Nature } from "#enums/nature";
 import { SpeciesId } from "#enums/species-id";
 import type { PlayerPokemon, Pokemon } from "#field/pokemon";
-import { getEncounterText, queueEncounterMessage } from "#mystery-encounters/encounter-dialogue-utils";
+import type { PokemonHeldItemModifierType } from "#modifiers/modifier-type";
+import { getEncounterText, queueEncounterMessage, showEncounterText } from "#mystery-encounters/encounter-dialogue-utils";
 import {
   generateModifierType,
   leaveEncounterWithoutBattle,
@@ -85,27 +86,21 @@ export const ShadyVitaminDealerEncounter: MysteryEncounter = MysteryEncounterBui
       .withDialogue({
         buttonLabel: `${namespace}:option.1.label`,
         buttonTooltip: `${namespace}:option.1.tooltip`,
-        selected: [
-          {
-            text: `${namespace}:option.selected`,
-          },
-        ],
+        selected: [], // Actual reward message is shown after the held item is applied.
       })
       .withPreOptionPhase(async (): Promise<boolean> => {
         const encounter = globalScene.currentBattle.mysteryEncounter!;
+        const rewardItem = generateModifierType(modifierTypes.COVERT_CLOAK) as PokemonHeldItemModifierType | null;
+        if (!rewardItem) {
+          return false;
+        }
+
         const onPokemonSelected = (pokemon: PlayerPokemon) => {
-          // Update money
+          // Charge only after the recipient has been selected.
           updatePlayerMoney(-(encounter.options[0].requirements[0] as MoneyRequirement).requiredMoney);
-          // Calculate modifiers and dialogue tokens
-          const modifiers = [
-            generateModifierType(modifierTypes.BASE_STAT_BOOSTER)!,
-            generateModifierType(modifierTypes.BASE_STAT_BOOSTER)!,
-          ];
-          encounter.setDialogueToken("boost1", modifiers[0].name);
-          encounter.setDialogueToken("boost2", modifiers[1].name);
           encounter.misc = {
             chosenPokemon: pokemon,
-            modifiers,
+            rewardItem,
           };
         };
 
@@ -123,7 +118,8 @@ export const ShadyVitaminDealerEncounter: MysteryEncounter = MysteryEncounterBui
             return getEncounterText(`${namespace}:invalidSelection`) ?? null;
           }
 
-          return null;
+          // Do not charge for a held item the recipient cannot receive (e.g. already at its stack limit).
+          return rewardItem.selectFilter?.(pokemon as PlayerPokemon) ?? null;
         };
 
         return selectPokemonForOption(onPokemonSelected, undefined, selectableFilter);
@@ -131,12 +127,9 @@ export const ShadyVitaminDealerEncounter: MysteryEncounter = MysteryEncounterBui
       .withOptionPhase(async () => {
         // Choose Cheap Option
         const encounter = globalScene.currentBattle.mysteryEncounter!;
-        const chosenPokemon = encounter.misc.chosenPokemon;
-        const modifiers = encounter.misc.modifiers;
-
-        for (const modType of modifiers) {
-          await applyModifierTypeToPlayerPokemon(chosenPokemon, modType);
-        }
+        const chosenPokemon = encounter.misc.chosenPokemon as PlayerPokemon;
+        const rewardItem = encounter.misc.rewardItem as PokemonHeldItemModifierType;
+        await grantDealReward(chosenPokemon, rewardItem);
 
         leaveEncounterWithoutBattle(true);
       })
@@ -168,33 +161,29 @@ export const ShadyVitaminDealerEncounter: MysteryEncounter = MysteryEncounterBui
       .withDialogue({
         buttonLabel: `${namespace}:option.2.label`,
         buttonTooltip: `${namespace}:option.2.tooltip`,
-        selected: [
-          {
-            text: `${namespace}:option.selected`,
-          },
-        ],
+        selected: [], // Actual reward message is shown after the held item is applied.
       })
       .withPreOptionPhase(async (): Promise<boolean> => {
         const encounter = globalScene.currentBattle.mysteryEncounter!;
+        const rewardItem = generateModifierType(modifierTypes.ABILITY_SHIELD) as PokemonHeldItemModifierType | null;
+        if (!rewardItem) {
+          return false;
+        }
+
         const onPokemonSelected = (pokemon: PlayerPokemon) => {
-          // Update money
+          // Charge only after the recipient has been selected.
           updatePlayerMoney(-(encounter.options[1].requirements[0] as MoneyRequirement).requiredMoney);
-          // Calculate modifiers and dialogue tokens
-          const modifiers = [
-            generateModifierType(modifierTypes.BASE_STAT_BOOSTER)!,
-            generateModifierType(modifierTypes.BASE_STAT_BOOSTER)!,
-          ];
-          encounter.setDialogueToken("boost1", modifiers[0].name);
-          encounter.setDialogueToken("boost2", modifiers[1].name);
           encounter.misc = {
             chosenPokemon: pokemon,
-            modifiers,
+            rewardItem,
           };
         };
 
         // Only Pokemon that can gain benefits are unfainted
         const selectableFilter = (pokemon: Pokemon) => {
-          return isPokemonValidForEncounterOptionSelection(pokemon, `${namespace}:invalidSelection`);
+          return isPokemonValidForEncounterOptionSelection(pokemon, `${namespace}:invalidSelection`)
+            ?? rewardItem.selectFilter?.(pokemon as PlayerPokemon)
+            ?? null;
         };
 
         return selectPokemonForOption(onPokemonSelected, undefined, selectableFilter);
@@ -202,12 +191,9 @@ export const ShadyVitaminDealerEncounter: MysteryEncounter = MysteryEncounterBui
       .withOptionPhase(async () => {
         // Choose Expensive Option
         const encounter = globalScene.currentBattle.mysteryEncounter!;
-        const chosenPokemon = encounter.misc.chosenPokemon;
-        const modifiers = encounter.misc.modifiers;
-
-        for (const modType of modifiers) {
-          await applyModifierTypeToPlayerPokemon(chosenPokemon, modType);
-        }
+        const chosenPokemon = encounter.misc.chosenPokemon as PlayerPokemon;
+        const rewardItem = encounter.misc.rewardItem as PokemonHeldItemModifierType;
+        await grantDealReward(chosenPokemon, rewardItem);
 
         leaveEncounterWithoutBattle(true);
       })
@@ -241,3 +227,18 @@ export const ShadyVitaminDealerEncounter: MysteryEncounter = MysteryEncounterBui
     },
   )
   .build();
+
+/** Grant one held item to the chosen Pokemon and display its actual localized name. */
+async function grantDealReward(pokemon: PlayerPokemon, rewardItem: PokemonHeldItemModifierType): Promise<void> {
+  await applyModifierTypeToPlayerPokemon(pokemon, rewardItem);
+  globalScene.playSound("item_fanfare");
+  await showEncounterText(
+    i18next.t("battle:rewardGainCount", {
+      modifierName: rewardItem.name,
+      count: 1,
+    }),
+    null,
+    undefined,
+    true,
+  );
+}

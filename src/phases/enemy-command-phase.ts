@@ -3,6 +3,7 @@ import { AbilityId } from "#enums/ability-id";
 import { BattlerIndex } from "#enums/battler-index";
 import { BattlerTagType } from "#enums/battler-tag-type";
 import { Command } from "#enums/command";
+import { GameDifficulty } from "#enums/game-difficulty";
 import { FieldPhase } from "#phases/field-phase";
 
 /**
@@ -126,13 +127,23 @@ export class EnemyCommandPhase extends FieldPhase {
      * member's matchup score is 3x the active enemy's score (or 2x for "boss" trainers),
      * the enemy will switch to that Pokemon.
      */
-    if (trainer && enemyPokemon.getMoveQueue().length === 0) {
+    if (trainer && !this.skipTurn && enemyPokemon.getMoveQueue().length === 0) {
       const opponents = enemyPokemon.getOpponents();
 
       if (!enemyPokemon.isTrapped()) {
-        const partyMemberScores = trainer.getPartyMemberMatchupScores(enemyPokemon.trainerSlot, true);
+        // Don't let two allied battlers choose the same reserve on the same turn.
+        const reserved = new Set<number>();
+        for (const [key, command] of Object.entries(battle.turnCommands)) {
+          const existing = command as { command?: Command; cursor?: number; skip?: boolean } | null;
+          if (Number(key) >= BattlerIndex.ENEMY && existing?.command === Command.POKEMON
+            && !existing.skip && existing.cursor !== undefined) {
+            reserved.add(existing.cursor);
+          }
+        }
+        const partyMemberScores = trainer.getPartyMemberMatchupScores(enemyPokemon.trainerSlot, true)
+          .filter(([index]) => !reserved.has(index));
 
-        if (partyMemberScores.length > 0) {
+        if (partyMemberScores.length > 0 && opponents.length > 0) {
           const matchupScores = opponents.map(opp => enemyPokemon.getMatchupScore(opp));
           const matchupScore = matchupScores.reduce((total, score) => (total += score), 0) / matchupScores.length;
 
@@ -140,7 +151,11 @@ export class EnemyCommandPhase extends FieldPhase {
 
           const switchMultiplier = 1 - (battle.enemySwitchCounter ? Math.pow(0.1, 1 / battle.enemySwitchCounter) : 0);
 
-          if (sortedPartyMemberScores[0][1] * switchMultiplier >= matchupScore * (trainer.config.isBoss ? 2 : 3)) {
+          const difficulty = globalScene.gameMode.difficulty;
+          const tough = difficulty === GameDifficulty.HARD || difficulty === GameDifficulty.EXTREME;
+          const threshold = trainer.config.isBoss ? (tough ? 1.65 : 2) : (tough ? 2.25 : 3);
+          if (sortedPartyMemberScores[0][1] > 0
+            && sortedPartyMemberScores[0][1] * switchMultiplier >= Math.max(0.25, matchupScore) * threshold) {
             const index = trainer.getNextSummonIndex(enemyPokemon.trainerSlot, partyMemberScores);
 
             battle.turnCommands[this.fieldIndex + BattlerIndex.ENEMY] = {

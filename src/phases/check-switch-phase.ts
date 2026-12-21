@@ -59,25 +59,74 @@ export class CheckSwitchPhase extends BattlePhase {
       return;
     }
 
-    globalScene.ui.showText(
-      i18next.t("battle:switchQuestion", {
-        pokemonName: this.useName ? getPokemonNameWithAffix(pokemon) : i18next.t("battle:pokemon"),
-      }),
-      null,
-      () => {
-        globalScene.ui.setMode(
-          UiMode.CONFIRM,
-          () => {
-            globalScene.ui.setMode(UiMode.MESSAGE);
-            globalScene.phaseManager.unshiftNew("SwitchPhase", SwitchType.INITIAL_SWITCH, this.fieldIndex, false, true);
-            this.end();
-          },
-          () => {
-            globalScene.ui.setMode(UiMode.MESSAGE);
-            this.end();
-          },
-        );
-      },
-    );
+    const battle = globalScene.currentBattle;
+    const ui = globalScene.ui;
+    const phaseManager = globalScene.phaseManager;
+    let choiceShown = false;
+    let choiceHandled = false;
+    const isCurrentSwitch = (): boolean =>
+      globalScene.currentBattle === battle && phaseManager.getCurrentPhase() === this;
+
+    const finishChoice = (switchPokemon: boolean): void => {
+      if (choiceHandled || !isCurrentSwitch()) {
+        return;
+      }
+      choiceHandled = true;
+
+      // Do not advance the phase while the previous confirm input is still
+      // being processed. Phase.end() starts the next phase synchronously.
+      void Promise.resolve().then(async () => {
+        if (!isCurrentSwitch()) {
+          return;
+        }
+
+        await ui.setMode(UiMode.MESSAGE);
+        if (!isCurrentSwitch()) {
+          return;
+        }
+
+        ui.clearText();
+        if (switchPokemon) {
+          phaseManager.unshiftNew("SwitchPhase", SwitchType.INITIAL_SWITCH, this.fieldIndex, false, true);
+        }
+        this.end();
+      });
+    };
+
+    // A completed encounter may have left another UI mode active. Wait for
+    // MESSAGE before opening the next confirmation, including slot 1 doubles.
+    void ui.setMode(UiMode.MESSAGE).then(() => {
+      if (!isCurrentSwitch() || choiceShown || choiceHandled) {
+        return;
+      }
+      choiceShown = true;
+
+      // The short question is displayed immediately so a stale typing timer
+      // cannot prevent the callback that opens its confirmation.
+      ui.showText(
+        i18next.t("battle:switchQuestion", {
+          pokemonName: this.useName ? getPokemonNameWithAffix(pokemon) : i18next.t("battle:pokemon"),
+        }),
+        0,
+        () => {
+          if (!isCurrentSwitch() || choiceHandled) {
+            return;
+          }
+          // Preserve the question behind the options. The phase itself closes
+          // this confirm; the generic option handler must not also revert it.
+          void ui.setModeWithoutClear(
+            UiMode.CONFIRM,
+            () => finishChoice(true),
+            () => finishChoice(false),
+            null,
+            null,
+            null,
+            null,
+            false,
+            "phaseManaged",
+          );
+        },
+      );
+    });
   }
 }

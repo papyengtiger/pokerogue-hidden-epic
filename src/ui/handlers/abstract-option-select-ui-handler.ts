@@ -523,10 +523,14 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
           return false;
         }
       }
-      const option = this.config?.options[this.unskippedIndices[this.fullCursor]];
+      const config = this.config;
+      const modeVersion = ui.getModeChangeVersion();
+      const option = config?.options[this.unskippedIndices[this.fullCursor]];
       if (option?.handler()) {
-        if (!option.keepOpen) {
-          ui.revertMode();
+        // Only auto-close if the callback did not already request a
+        // transition or replace this options menu.
+        if (!option.keepOpen && this.config === config && ui.getModeChangeVersion() === modeVersion) {
+          void ui.revertMode();
         }
         playSound = !option.overrideSound;
       } else {
@@ -534,10 +538,14 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
       }
     } else if (button === Button.SUBMIT && ui.getMode() === UiMode.AUTO_COMPLETE) {
       success = true;
-      const option = this.config?.options[this.unskippedIndices[this.fullCursor]];
+      const config = this.config;
+      const modeVersion = ui.getModeChangeVersion();
+      const option = config?.options[this.unskippedIndices[this.fullCursor]];
       if (option?.handler()) {
-        if (!option.keepOpen) {
-          ui.revertMode();
+        // Only auto-close if the callback did not already request a
+        // transition or replace this options menu.
+        if (!option.keepOpen && this.config === config && ui.getModeChangeVersion() === modeVersion) {
+          void ui.revertMode();
         }
         playSound = !option.overrideSound;
       } else {

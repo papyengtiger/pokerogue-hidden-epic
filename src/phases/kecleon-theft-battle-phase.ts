@@ -1,3 +1,5 @@
+import { distributeAdaptiveEnemyLevels, getAdaptiveEnemyLevelTarget } from "#app/ai/adaptive-level";
+import { finalizeAdaptiveLevelParty, markAdaptiveLevelParty } from "#app/ai/adaptive-level-party";
 import { globalScene } from "#app/global-scene";
 import { Phase } from "#app/phase";
 import { modifierTypes } from "#data/data-lists";
@@ -69,6 +71,7 @@ export class KecleonTheftBattlePhase extends Phase {
      * ★ 리셋/세션 로드로 이미 캘리몬 6마리가 복원된 경우
      * 다시 생성하지 않고 그대로 전투 재개
      */
+    battle.adaptiveKecleonTheft = true;
     const restoredKecleonBattle =
       battle.enemyParty?.length === 6
       && battle.enemyParty.every(pokemon => pokemon.species.speciesId === SpeciesId.KECLEON);
@@ -81,6 +84,8 @@ export class KecleonTheftBattlePhase extends Phase {
 
       battle.battleType = BattleType.WILD;
       battle.double = false;
+      // Restored six-member chase battles must retain the saved levels and HP.
+      markAdaptiveLevelParty(battle.enemyParty);
 
       for (const kecleon of battle.enemyParty) {
         if (!Array.isArray(kecleon.customBaseStats) || kecleon.customBaseStats.length !== 6) {
@@ -134,13 +139,17 @@ export class KecleonTheftBattlePhase extends Phase {
     battle.battleType = BattleType.WILD;
     battle.double = false;
 
-    const level = battle.getLevelForWave();
+    const playerLevels = globalScene.getPlayerParty().map(p => p.level);
+    const legacyLevel = battle.getLevelForWave();
+    const target = getAdaptiveEnemyLevelTarget(playerLevels, globalScene.gameMode.difficulty, true);
+    const levels = (target ? distributeAdaptiveEnemyLevels(new Array(6).fill(1), target.average) : null)
+      ?? new Array(6).fill(legacyLevel);
+    const kecleons = levels.map(level => this.createTheftKecleon(level));
 
-    const kecleons = Array.from({ length: 6 }, () => this.createTheftKecleon(level));
-
-    // 1. 먼저 적 파티 등록
-    battle.enemyLevels = new Array(6).fill(level);
+    // 1. 먼저 적 파티 등록 (캘리몬 6마리와 순차 출전 규칙은 그대로 유지)
+    battle.enemyLevels = [...levels];
     battle.enemyParty = kecleons;
+    finalizeAdaptiveLevelParty(battle, globalScene.gameMode.difficulty, playerLevels, levels, true);
 
     // 2. 야생 도구 풀 준비
     regenerateModifierPoolThresholds(kecleons, ModifierPoolType.WILD);
@@ -155,7 +164,7 @@ export class KecleonTheftBattlePhase extends Phase {
 
     console.log("[KECLEON_THEFT_BATTLE_PARTY_CREATED]", {
       wave,
-      level,
+      levels,
       count: kecleons.length,
     });
 

@@ -414,6 +414,7 @@ export class StartRunPhase extends Phase {
   start() {
     super.start();
     resetTrapRunState();
+    globalScene.gameMode.setAdaptiveStarterBst(0);
 
     // ========================================
     // 새 런 시작: 트레이닝 전략 초기화
@@ -619,6 +620,27 @@ export class StartRunPhase extends Phase {
       }
 
       loadPokemonAssets.push(starterPokemon.loadAssets());
+    });
+
+    // Snapshot the selected forms once, before the first battle. Do not use
+    // calculated stats (which include IVs, held items, and temporary boosts).
+    const startingParty = party.slice(Math.max(0, party.length - this.starters.length));
+    const startingBsts = startingParty.filter(p => !p.isMysteryMonster()).map(p => {
+      const form = p.getSpeciesForm(true);
+      if (p.isFusion()) {
+        const fusion = p.getFusionSpeciesForm(true);
+        if (fusion) {
+          return form.baseStats.reduce((sum, stat, index) =>
+            sum + Math.ceil(((stat + (fusion.baseStats[index] ?? stat)) / 2) * 1.5), 0);
+        }
+      }
+      return form.baseTotal;
+    });
+    globalScene.gameMode.setAdaptiveStarterBst(Math.max(0, ...startingBsts));
+    console.info("[ADAPTIVE_RUN_START]", {
+      starterBsts: startingBsts,
+      startingBst: globalScene.gameMode.adaptiveStarterBst,
+      tier: globalScene.gameMode.getAdaptiveThreatTier(),
     });
 
     Promise.all(loadPokemonAssets).then(() => {

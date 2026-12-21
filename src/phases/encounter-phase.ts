@@ -1,3 +1,5 @@
+import { finalizeAdaptiveLevelParty, markAdaptiveLevelParty } from "#app/ai/adaptive-level-party";
+import { distributeAdaptiveEnemyLevels, getAdaptiveEnemyLevelTarget } from "#app/ai/adaptive-level";
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { PLAYER_PARTY_MAX_SIZE, WEIGHT_INCREMENT_ON_SPAWN_MISS } from "#app/constants";
 import { globalScene } from "#app/global-scene";
@@ -131,14 +133,6 @@ export class EncounterPhase extends BattlePhase {
     return (
       globalScene.gameMode.modeId === GameModes.CLASSIC && globalScene.gameMode.difficulty === GameDifficulty.EXTREME
     );
-  }
-
-  /** Excludes companion Pokémon, as required by the 5.1.3 bundle. */
-  private getExtremePlayerAverage(): number | null {
-    const eligible = globalScene
-      .getPlayerParty()
-      .filter(pokemon => !(pokemon as any).isCompanionPokemon && Number.isFinite(pokemon.level) && pokemon.level > 0);
-    return eligible.length > 0 ? eligible.reduce((sum, pokemon) => sum + pokemon.level, 0) / eligible.length : null;
   }
 
   /** Item-copy filter used by Extreme mystery monsters and Abyss trainers. */
@@ -983,6 +977,7 @@ export class EncounterPhase extends BattlePhase {
     // ========================================
     const isKecleonRaid =
       kecleonShopManager.isTheftBattleActive() && kecleonShopManager.isTheftChaseWave(battle.waveIndex);
+    battle.adaptiveKecleonTheft = isKecleonRaid;
 
     // ========================================
     // 캘리몬 레이드 보호
@@ -1182,27 +1177,6 @@ export class EncounterPhase extends BattlePhase {
 
     let encounterEnemyLevels = battle.enemyLevels ? [...battle.enemyLevels] : [];
 
-    // 5.1.3: mystery monsters and Abyss trainers scale to 2.5x party mean.
-    // The three mystery challengers use a separate 1x/1.5x/2x creation path.
-    // Do not recalculate enemies restored from a save.
-    if (!this.loaded && this.isExtremeClassicBattle()) {
-      const average = this.getExtremePlayerAverage();
-      const isMysteryTime = mysteryTimeManager.isMysteryTimeWave(battle.waveIndex);
-      const isAbyssTrainer = !!(battle.trainer as any)?.isMysteryAbyssTrainer;
-      if (average != null && (isMysteryTime || isAbyssTrainer)) {
-        const level = Math.max(1, Math.round(2.5 * average));
-        encounterEnemyLevels = encounterEnemyLevels.map(() => level);
-        battle.enemyLevels = [...encounterEnemyLevels];
-        console.log("[EXTREME_MYSTERY_LEVEL]", {
-          wave: battle.waveIndex,
-          average,
-          level,
-          isMysteryTime,
-          isAbyssTrainer,
-        });
-      }
-    }
-
     if (genesisParty?.length === 1 && !this.loaded) {
       encounterEnemyLevels = encounterEnemyLevels.slice(0, 1);
       battle.enemyLevels = [...encounterEnemyLevels];
@@ -1248,6 +1222,41 @@ export class EncounterPhase extends BattlePhase {
           baseLevel,
           bossIndex: monsterHouseManager.getBossIndex(),
         });
+      }
+    }
+
+    // Every newly created battle at NORMAL/HARD/EXTREME uses the same final
+    // target level, including story bosses, Mystery Monsters and monster houses.
+    // Do not rescale loaded parties or the Kecleon party which is built in its
+    // own phase and deliberately enters EncounterPhase as loaded=true.
+    const levelMode = globalScene.gameMode;
+    const levelTrainer = battle.trainer;
+    const adaptivePlayerLevels = globalScene.getPlayerParty().map(p => p.level);
+    let plannedAdaptiveLevels: number[] | undefined;
+    if (!this.loaded && encounterEnemyLevels.length > 0) {
+      const target = getAdaptiveEnemyLevelTarget(adaptivePlayerLevels, levelMode.difficulty, isKecleonRaid);
+      if (target) {
+        const weights = battle.battleType === BattleType.TRAINER
+          ? levelTrainer?.getAdaptiveLevelWeights(battle.waveIndex, encounterEnemyLevels.length) ?? encounterEnemyLevels
+          : encounterEnemyLevels.map(() => 1);
+        const scaled = distributeAdaptiveEnemyLevels(weights, target.average);
+        if (scaled) {
+          const previous = encounterEnemyLevels;
+          encounterEnemyLevels = scaled;
+          battle.enemyLevels = [...scaled];
+          plannedAdaptiveLevels = scaled;
+          console.info("[ADAPTIVE_ENEMY_LEVELS]", {
+            wave: battle.waveIndex,
+            difficulty: levelMode.difficulty,
+            battleType: battle.battleType,
+            highestPlayerLevel: target.highestPlayerLevel,
+            multiplier: target.multiplier,
+            targetAverage: target.average,
+            resultingAverage: scaled.reduce((sum, level) => sum + level, 0) / scaled.length,
+            previousLevels: previous,
+            levels: scaled,
+          });
+        }
       }
     }
 
@@ -1417,6 +1426,7 @@ export class EncounterPhase extends BattlePhase {
             ? this.getMonsterHouseBossSpecies(level)
             : globalScene.randomSpecies(battle.waveIndex, level, true);
 
+          let forcedBugEncounter = false;
           if (
             !isMonsterHouseBoss
             && globalScene.findModifier(m => m instanceof BoostBugSpawnModifier)
@@ -1425,6 +1435,14 @@ export class EncounterPhase extends BattlePhase {
             && randSeedInt(10) === 0
           ) {
             enemySpecies = getGoldenBugNetSpecies(level);
+            forcedBugEncounter = true;
+          }
+
+          // No adaptive reroll for any scripted/rare event branch, saved-party
+          // recovery, house/raid, or a guaranteed bug net encounter.
+          if (!this.loaded && !isKecleonRaid && !isMysteryTime && !genesisParty
+            && !monsterHouseManager.isActive() && !forcedBugEncounter) {
+            enemySpecies = globalScene.arena.promoteAdaptiveWildSpecies(enemySpecies, battle.waveIndex, level, e);
           }
 
           const shouldBeBoss =
@@ -1560,6 +1578,14 @@ export class EncounterPhase extends BattlePhase {
       console.log("Moveset:", moveset);
       return true;
     });
+
+    // Some scripted factories override levels or generate a complete party
+    // themselves. Finalize actual opponents before saving/first summon.
+    if (this.loaded) {
+      markAdaptiveLevelParty(battle.enemyParty);
+    } else if (battle.enemyParty.length > 0 && !battle.isBattleMysteryEncounter()) {
+      finalizeAdaptiveLevelParty(battle, levelMode.difficulty, adaptivePlayerLevels, plannedAdaptiveLevels, isKecleonRaid);
+    }
 
     if (
       monsterHouseManager.isActive()

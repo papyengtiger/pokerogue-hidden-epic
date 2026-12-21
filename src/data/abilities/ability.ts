@@ -6086,8 +6086,54 @@ export class SpeedBoostAbAttr extends PostTurnAbAttr {
     return simulated || (!pokemon.turnData.switchedInThisTurn && !pokemon.turnData.failedRunAway);
   }
 
-  override apply({ pokemon }: AbAttrBaseParams): void {
-    globalScene.phaseManager.unshiftNew("StatStageChangePhase", pokemon.getBattlerIndex(), true, [Stat.SPD], 1);
+  override apply({ pokemon, simulated }: AbAttrBaseParams): void {
+    if (simulated || !pokemon.isActive(true) || !this.canApply({ pokemon, simulated })) {
+      return;
+    }
+
+    // A field slot can be stale while a battler is switching or being restored.
+    // Never allow Speed Boost to affect a different Pokemon in that slot.
+    const battlerIndex = pokemon.getBattlerIndex();
+    const field = globalScene.getField();
+    const indexedPokemon = field[battlerIndex] ?? field.find(p => p?.getBattlerIndex() === battlerIndex);
+    const useBattlerIndex =
+      indexedPokemon === pokemon && battlerIndex >= BattlerIndex.PLAYER && battlerIndex <= BattlerIndex.ENEMY_2;
+    const targetKey = useBattlerIndex ? battlerIndex : pokemon.id;
+
+    // PokemonPhase interprets keys 0..3 as battler slots, not unique Pokemon IDs.
+    if (!useBattlerIndex && pokemon.id <= BattlerIndex.ENEMY_2) {
+      console.warn("[SPEED_BOOST_TARGET_NOT_RESOLVED]", { pokemonId: pokemon.id, battlerIndex });
+      return;
+    }
+
+    const phase = globalScene.phaseManager.create(
+      "StatStageChangePhase",
+      targetKey,
+      true,
+      [Stat.SPD],
+      1,
+      true,
+      false,
+      true,
+      null,
+      false,
+      false,
+      pokemon.id,
+    );
+
+    // An ID-keyed PokemonPhase cannot infer its side from the numeric key.
+    phase.player = pokemon.isPlayer();
+    const fieldIndex = pokemon.getFieldIndex();
+    if (fieldIndex >= 0) {
+      phase.fieldIndex = fieldIndex;
+    }
+
+    if (phase.getPokemon() !== pokemon) {
+      console.warn("[SPEED_BOOST_TARGET_NOT_RESOLVED]", { pokemonId: pokemon.id, battlerIndex, targetKey });
+      return;
+    }
+
+    globalScene.phaseManager.unshiftPhase(phase);
   }
 }
 

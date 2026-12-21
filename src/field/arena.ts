@@ -1,3 +1,4 @@
+import { canPromoteSpecies, isAdaptiveLegendAllowed } from "#app/ai/adaptive-threat";
 // biome-ignore-start lint/correctness/noUnusedImports: TSDoc imports
 import type { PositionalTag } from "#data/positional-tags/positional-tag";
 
@@ -252,6 +253,80 @@ export class Arena {
       ret = getPokemonSpecies(newSpeciesId);
     }
     return ret;
+  }
+
+  /**
+   * One optional promotion of an ordinary encounter. Only draw from the
+   * very same biome/time pool, use its level thresholds and evolution rules,
+   * and never turn a PokemonSpecies into a MysteryMonster.
+   */
+  public promoteAdaptiveWildSpecies(base: PokemonSpecies, waveIndex: number, level: number, slot: number): PokemonSpecies {
+    const mode = globalScene.gameMode;
+    const profile = mode.getAdaptiveEncounterProfile(waveIndex);
+    if (!profile || base.baseTotal >= profile.maxCandidateBst || this.biomeType === BiomeId.END) {
+      return base;
+    }
+    // The caller excludes special encounters; this second guard protects any
+    // fixed override even if this helper is called elsewhere later.
+    if (mode.getOverrideSpecies(waveIndex)) {
+      return base;
+    }
+    let selected = base;
+    globalScene.executeWithSeedOffset(() => {
+      if (randSeedInt(100) >= profile.chance) {
+        return;
+      }
+      const bossPool = !!globalScene.getEncounterBossSegments(waveIndex, level)
+        && !!this.pokemonPool[BiomePoolTier.BOSS]?.length;
+      const tiers = bossPool
+        ? [BiomePoolTier.BOSS, BiomePoolTier.BOSS_RARE, BiomePoolTier.BOSS_SUPER_RARE, BiomePoolTier.BOSS_ULTRA_RARE]
+        : [BiomePoolTier.COMMON, BiomePoolTier.UNCOMMON, BiomePoolTier.RARE, BiomePoolTier.SUPER_RARE, BiomePoolTier.ULTRA_RARE];
+      const difficultyWave = mode.getWaveForDifficulty(waveIndex);
+      for (let roll = 0; roll < profile.rerolls; roll++) {
+        const value = randSeedInt(bossPool ? 64 : 512);
+        let tierIndex = bossPool
+          ? value >= 20 ? 0 : value >= 6 ? 1 : value >= 1 ? 2 : 3
+          : value >= 156 ? 0 : value >= 32 ? 1 : value >= 6 ? 2 : value >= 1 ? 3 : 4;
+        while (tierIndex >= 0 && !this.pokemonPool[tiers[tierIndex]]?.length) {
+          tierIndex--;
+        }
+        if (tierIndex < 0) {
+          continue;
+        }
+        const pool = this.pokemonPool[tiers[tierIndex]];
+        const entry = pool[randSeedInt(pool.length)];
+        let id: SpeciesId | undefined;
+        if (typeof entry === "number") {
+          id = entry;
+        } else if (entry) {
+          const thresholds = Object.keys(entry).map(Number).filter(n => Number.isFinite(n) && n <= level)
+            .sort((a, b) => b - a);
+          const ids = thresholds.length ? entry[thresholds[0]] : undefined;
+          if (ids?.length) {
+            id = ids[randSeedInt(ids.length)];
+          }
+        }
+        if (id === undefined) {
+          continue;
+        }
+        const raw = getPokemonSpecies(id);
+        if (!raw || !isAdaptiveLegendAllowed(raw, difficultyWave)) {
+          continue;
+        }
+        const species = getPokemonSpecies(raw.getWildSpeciesForLevel(level, true, bossPool, mode));
+        if (species && isAdaptiveLegendAllowed(species, difficultyWave)
+          && canPromoteSpecies(selected.baseTotal, species.baseTotal, profile)) {
+          selected = species;
+        }
+      }
+    }, (0x41444150 + waveIndex * 32 + slot) >>> 0, globalScene.waveSeed);
+    if (selected !== base) {
+      console.info("[ADAPTIVE_WILD_PROMOTION]", {
+        waveIndex, slot, tier: profile.tier, from: base.speciesId, to: selected.speciesId,
+        fromBst: base.baseTotal, toBst: selected.baseTotal,
+      });
+    }
+    return selected;
   }
 
   randomTrainerType(waveIndex: number, isBoss = false): TrainerType {

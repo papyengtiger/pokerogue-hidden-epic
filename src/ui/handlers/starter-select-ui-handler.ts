@@ -2793,7 +2793,8 @@ export class StarterSelectUiHandler extends MessageUiHandler {
           // Purchases with Candy
           const candyCount = starterData.candyCount;
           const showUseCandies = () => {
-            const options: any[] = []; // TODO: add proper type
+            const options: OptionSelectItem[] = [];
+            let hasPassivePreview = false;
 
             // Unlock passive options
             if (!globalScene.gameMode.hasChallenge(Challenges.FRESH_START)) {
@@ -2820,12 +2821,28 @@ export class StarterSelectUiHandler extends MessageUiHandler {
                 if (isUnlocked) {
                   continue;
                 }
+                if (!passiveAbility) {
+                  console.warn("[PASSIVE_UNLOCK_MISSING_ABILITY]", passiveAbilityId);
+                  continue;
+                }
+
+                hasPassivePreview = true;
+                const freeUnlock = !!Overrides.FREE_CANDY_UPGRADE_OVERRIDE;
+                const requiredCandy = freeUnlock ? 0 : passiveCost;
+                const ownedCandy = persistentStarterData.candyCount;
+                const affordable = ownedCandy >= requiredCandy;
 
                 options.push({
-                  label:
-                    `×${passiveCost} `
-                    + `${i18next.t("starterSelectUiHandler:unlockPassive")} `
-                    + `(${passiveAbility.name})`,
+                  label: `×${requiredCandy} ${passiveAbility.name}`,
+                  detail: {
+                    title: passiveAbility.name,
+                    description:
+                      `${i18next.t("starterSelectUiHandler:unlockPassive")}\n\n`
+                      + `${passiveAbility.description || "등록된 특성 설명이 없습니다."}\n\n`
+                      + `필요 사탕: ${requiredCandy}개 / 보유: ${ownedCandy}개\n`
+                      + (affordable ? "해금 가능" : "사탕 부족"),
+                  },
+                  style: affordable ? TextStyle.WINDOW : TextStyle.SHADOW_TEXT,
 
                   handler: () => {
                     if (Overrides.FREE_CANDY_UPGRADE_OVERRIDE || persistentStarterData.candyCount >= passiveCost) {
@@ -2915,6 +2932,10 @@ export class StarterSelectUiHandler extends MessageUiHandler {
                 const affordable = Overrides.FREE_CANDY_UPGRADE_OVERRIDE || eggEntry.candyCount >= eggCost;
                 options.push({
                   label: `×${eggCost} [비전] ${allMoves[move].name}`,
+                  detail: {
+                    title: allMoves[move].name,
+                    description: `비전 알기술 해금\n\n${allMoves[move].effect}\n\n필요 사탕: ${eggCost}개`,
+                  },
                   handler: () => {
                     const entry = globalScene.gameData.starterData[eggOwner];
                     if (!entry || !buySecretEggMove(entry, slot, eggCost, !!Overrides.FREE_CANDY_UPGRADE_OVERRIDE)) {
@@ -2952,6 +2973,10 @@ export class StarterSelectUiHandler extends MessageUiHandler {
               ];
               options.push({
                 label: `×${reductionCost} ${i18next.t("starterSelectUiHandler:reduceCost")}`,
+                detail: {
+                  title: i18next.t("starterSelectUiHandler:reduceCost"),
+                  description: `스타터 편성 비용을 감소시킵니다.\n\n필요 사탕: ${reductionCost}개`,
+                },
                 handler: () => {
                   if (Overrides.FREE_CANDY_UPGRADE_OVERRIDE || candyCount >= reductionCost) {
                     persistentStarterData.valueReduction++;
@@ -2990,6 +3015,10 @@ export class StarterSelectUiHandler extends MessageUiHandler {
             const sameSpeciesEggCost = getSameSpeciesEggCandyCounts(speciesStarterCosts[lastSpeciesId], hatchedCount);
             options.push({
               label: `×${sameSpeciesEggCost} ${i18next.t("starterSelectUiHandler:sameSpeciesEgg")}`,
+              detail: {
+                title: i18next.t("starterSelectUiHandler:sameSpeciesEgg"),
+                description: `같은 종의 알을 구입합니다.\n\n필요 사탕: ${sameSpeciesEggCost}개`,
+              },
               handler: () => {
                 if (Overrides.FREE_CANDY_UPGRADE_OVERRIDE || candyCount >= sameSpeciesEggCost) {
                   if (!Overrides.UNLIMITED_EGG_COUNT_OVERRIDE && !canAddEggs(globalScene.gameData.eggs.length)) {
@@ -3039,6 +3068,10 @@ export class StarterSelectUiHandler extends MessageUiHandler {
             });
             options.push({
               label: i18next.t("menu:cancel"),
+              detail: {
+                title: i18next.t("menu:cancel"),
+                description: "사탕을 사용하지 않고 돌아갑니다.",
+              },
               handler: () => {
                 ui.setMode(UiMode.STARTER_SELECT);
                 return true;
@@ -3048,6 +3081,9 @@ export class StarterSelectUiHandler extends MessageUiHandler {
               options,
               maxOptions: 8,
               yOffset: 47,
+              fixedDetails: hasPassivePreview,
+              fixedDetailsListFraction: 0.46,
+              showScrollbar: hasPassivePreview && options.length > 8,
             });
           };
           options.push({

@@ -1,3 +1,5 @@
+import { isAdaptiveLegendAllowed } from "#app/ai/adaptive-threat";
+import { buildTrainerCounterPlan, scoreCounterSpecies, withTrainerCounterPlan, type CounterPlan } from "#app/ai/adaptive-trainer";
 import { globalScene } from "#app/global-scene";
 import { pokemonPrevolutions } from "#balance/pokemon-evolutions";
 import { signatureSpecies } from "#balance/signature-species";
@@ -5,6 +7,8 @@ import { EntryHazardTag } from "#data/arena-tag";
 import type { PokemonSpecies } from "#data/pokemon-species";
 import { ArenaTagSide } from "#enums/arena-tag-side";
 import { GameDifficulty } from "#enums/game-difficulty";
+import { BattleSpec } from "#enums/battle-spec";
+import { BattleType } from "#enums/battle-type";
 import { GameModes } from "#enums/game-modes";
 import { PartyMemberStrength } from "#enums/party-member-strength";
 import { SpeciesId } from "#enums/species-id";
@@ -82,6 +86,16 @@ export class Trainer extends Phaser.GameObjects.Container {
   public nameKey: string;
   public partnerNameKey: string | undefined;
   public originalIndexes: { [key: number]: number } = {};
+  private adaptiveCounterWave = -1;
+  private adaptiveCounterSlots = new Set<number>();
+  /** Keep the original slot strengths before any legacy EXTREME flattening.
+   * This is a weight snapshot, not an actual second difficulty adjustment. */
+  private adaptiveLevelTemplate?: { wave: number; weights: number[] };
+
+  public getAdaptiveLevelWeights(waveIndex: number, count: number): readonly number[] | undefined {
+    const snapshot = this.adaptiveLevelTemplate;
+    return snapshot?.wave === waveIndex && snapshot.weights.length === count ? snapshot.weights : undefined;
+  }
 
   /**
    * Create a new Trainer.
@@ -360,6 +374,8 @@ export class Trainer extends Phaser.GameObjects.Container {
       ret.push(level);
     }
 
+    this.adaptiveLevelTemplate = { wave: waveIndex, weights: [...ret] };
+
     // 기존 JS 패치의 extremeOrdinaryTrainerLevels 이식.
     // 고정/보스/특수 트레이너는 각 전용 생성 로직이 레벨을 책임진다.
     // 일반 트레이너는 1.5배 기준 레벨을 반환하고, Battle에서 기존
@@ -510,11 +526,51 @@ export class Trainer extends Phaser.GameObjects.Container {
           );
         }
 
-        ret = globalScene.addEnemyPokemon(
+        // Existing scripted member functions returned above. Preserve paired
+        // named trainers and same-species template slots; only free slots adapt.
+        const plan = !useNewSpeciesPool && !template.isSameSpecies(index)
+          ? this.getCounterPlan(index)
+          : null;
+        if (plan) {
+          const original = species;
+          const cap = Math.max(original.baseTotal, Math.min(720, plan.maxBst + 30));
+          let best = scoreCounterSpecies(species, plan);
+          const difficultyWave = globalScene.gameMode.getWaveForDifficulty(battle.waveIndex);
+          for (let roll = 0; roll < plan.rolls; roll++) {
+            const drawn = this.genNewPartyMemberSpecies(level, strength, undefined, false);
+            const candidate = getPokemonSpecies(
+              drawn.getSpeciesForLevel(level, true, true, strength, template.evoLevelThresholdKind),
+            );
+            if (!candidate || candidate.isTrainerForbidden()
+              || candidate.baseTotal > cap || candidate.baseTotal < original.baseTotal - 70
+              || !isAdaptiveLegendAllowed(candidate, difficultyWave)
+              || (this.config.hasSpecialtyType() && !candidate.isOfType(this.config.specialtyType))
+              || this.checkDuplicateSpecies(candidate.getRootSpeciesId())) {
+              continue;
+            }
+            if (template.isBalanced(index)) {
+              const types = battle.enemyParty.flatMap(p => p.getTypes(true));
+              if (types.includes(candidate.type1) || (candidate.type2 != null && types.includes(candidate.type2))) {
+                continue;
+              }
+            }
+            const score = scoreCounterSpecies(candidate, plan);
+            if (score > best + 0.001) {
+              best = score;
+              species = candidate;
+            }
+          }
+          console.info("[ADAPTIVE_TRAINER_COUNTER]", {
+            wave: battle.waveIndex, slot: index, maxBst: plan.maxBst,
+            focusBst: plan.focus.bst, from: original.speciesId, to: species.speciesId,
+            fromBst: original.baseTotal, toBst: species.baseTotal,
+          });
+        }
+        ret = withTrainerCounterPlan(plan, () => globalScene.addEnemyPokemon(
           species,
           level,
           !this.isDouble() || !(index % 2) ? TrainerSlot.TRAINER : TrainerSlot.TRAINER_PARTNER,
-        );
+        ));
       },
       this.config.hasStaticParty
         ? this.config.getDerivedType() + ((index + 1) << 8)
@@ -526,7 +582,34 @@ export class Trainer extends Phaser.GameObjects.Container {
     return ret!; // TODO: is this bang correct?
   }
 
-  genNewPartyMemberSpecies(level: number, strength: PartyMemberStrength, attempt?: number): PokemonSpecies {
+  /** Count only eligible ordinary free slots, never a probabilistic trigger. */
+  private getCounterPlan(index: number): CounterPlan | null {
+    const battle = globalScene.currentBattle;
+    const mode = globalScene.gameMode;
+    const config = this.config as TrainerConfig & { extremeKind?: string; hard300Ordered?: boolean };
+    if (battle.battleType !== BattleType.TRAINER || battle.battleSpec !== BattleSpec.DEFAULT
+      || battle.mysteryEncounterType != null
+      || mode.isPeriodicMode() || mode.modeId === GameModes.PRACTICE || mode.modeId === GameModes.TUTORIAL
+      || mode.isChallenge || mode.isWaveFinal(battle.waveIndex) || mode.isEndlessBoss(battle.waveIndex)
+      || mode.isFixedBattle(battle.waveIndex) || config.hasStaticParty || config.useSameSeedForAllMembers
+      || config.trainerTypeDouble || config.extremeKind || config.hard300Ordered
+      || this.extremeGymLevelScaled || (this as Trainer & { isMysteryAbyssTrainer?: boolean }).isMysteryAbyssTrainer) {
+      return null;
+    }
+    if (this.adaptiveCounterWave !== battle.waveIndex) {
+      this.adaptiveCounterWave = battle.waveIndex;
+      this.adaptiveCounterSlots.clear();
+    }
+    const plan = buildTrainerCounterPlan(
+      globalScene.getPlayerParty(), mode.difficulty, battle.enemyLevels?.length ?? this.getPartyTemplate().size,
+      battle.enemyParty.map(p => p.species),
+    );
+    if (!plan || (!this.adaptiveCounterSlots.has(index) && this.adaptiveCounterSlots.size >= plan.slots)) return null;
+    this.adaptiveCounterSlots.add(index);
+    return plan;
+  }
+
+  genNewPartyMemberSpecies(level: number, strength: PartyMemberStrength, attempt?: number, _allowAdaptive = true): PokemonSpecies {
     const battle = globalScene.currentBattle;
     const template = this.getPartyTemplate();
     let baseSpecies: PokemonSpecies;
@@ -552,11 +635,20 @@ export class Trainer extends Phaser.GameObjects.Container {
         tier--;
       }
       const tierPool = this.config.speciesPools[tier];
-      let rolledSpecies = randSeedItem(tierPool);
-      while (typeof rolledSpecies !== "number") {
-        rolledSpecies = randSeedItem(tierPool);
+      const numeric = tierPool.filter((entry): entry is SpeciesId => typeof entry === "number");
+      if (numeric.length) {
+        let rolledSpecies = randSeedItem(tierPool);
+        for (let retry = 0; typeof rolledSpecies !== "number" && retry < 16; retry++) {
+          rolledSpecies = randSeedItem(tierPool);
+        }
+        baseSpecies = getPokemonSpecies(typeof rolledSpecies === "number" ? rolledSpecies : randSeedItem(numeric));
+      } else {
+        // Avoid an infinite reroll if a custom pool contains only nested groups.
+        const flattened = tierPool.flat().filter((entry): entry is SpeciesId => typeof entry === "number");
+        baseSpecies = flattened.length
+          ? getPokemonSpecies(randSeedItem(flattened))
+          : globalScene.randomSpecies(battle.waveIndex, level, false, this.config.speciesFilter);
       }
-      baseSpecies = getPokemonSpecies(rolledSpecies);
     } else {
       baseSpecies = globalScene.randomSpecies(battle.waveIndex, level, false, this.config.speciesFilter);
     }
@@ -605,7 +697,7 @@ export class Trainer extends Phaser.GameObjects.Container {
 
     if (retry && (attempt ?? 0) < 10) {
       console.log("Rerolling party member...");
-      ret = this.genNewPartyMemberSpecies(level, strength, (attempt ?? 0) + 1);
+      ret = this.genNewPartyMemberSpecies(level, strength, (attempt ?? 0) + 1, false);
     }
 
     return ret;

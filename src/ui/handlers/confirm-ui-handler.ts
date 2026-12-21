@@ -75,10 +75,14 @@ export class ConfirmUiHandler extends AbstractOptionSelectUiHandler {
       return true;
     }
     if (args.length >= 2 && args[0] instanceof Function && args[1] instanceof Function) {
+      // CheckSwitchPhase manages its own asynchronous UI close and phase advance.
+      // All existing confirmation callers retain the default auto-revert behavior.
+      const phaseManaged = args[7] === "phaseManaged";
       const config: OptionSelectConfig = {
         options: [
           {
             label: i18next.t("menu:yes"),
+            keepOpen: phaseManaged,
             handler: () => {
               args[0]();
               return true;
@@ -86,6 +90,7 @@ export class ConfirmUiHandler extends AbstractOptionSelectUiHandler {
           },
           {
             label: i18next.t("menu:no"),
+            keepOpen: phaseManaged,
             handler: () => {
               args[1]();
               return true;
@@ -97,6 +102,10 @@ export class ConfirmUiHandler extends AbstractOptionSelectUiHandler {
       };
 
       super.show([config]);
+      if (phaseManaged && !config.delay) {
+        // A previous interrupted/delayed confirm must not block this prompt.
+        this.unblockInput();
+      }
 
       this.switchCheck = args.length >= 3 && args[2] !== null && (args[2] as boolean);
 

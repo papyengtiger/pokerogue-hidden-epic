@@ -436,6 +436,10 @@ export class AttemptCapturePhase extends PokemonPhase {
     void caughtDataPromise.catch(error => console.error("[CAPTURE_DATA_FAILED]", error));
     const addStatus = new BooleanHolder(true);
     applyChallenges(ChallengeType.POKEMON_ADD_TO_PARTY, pokemon, addStatus);
+    const captureBattle = globalScene.currentBattle;
+    const isCurrentCapture = () =>
+      globalScene.phaseManager.getCurrentPhase() === this && globalScene.currentBattle === captureBattle;
+    let captureMessageHandled = false;
 
     globalScene.ui.showText(
       i18next.t(addStatus.value ? "battle:pokemonCaught" : "battle:pokemonCaughtButChallenge", {
@@ -443,19 +447,38 @@ export class AttemptCapturePhase extends PokemonPhase {
       }),
       null,
       () => {
+        if (captureMessageHandled || !isCurrentCapture()) {
+          return;
+        }
+        captureMessageHandled = true;
         console.log("[CAPTURE_MESSAGE_CALLBACK]", {
           pokemon: pokemon.getName(),
           monsterHouse: monsterHouseManager.isActive(),
         });
 
+        let phaseFinished = false;
         const finishPhase = () => {
-          globalScene.pokemonInfoContainer.hide();
-          this.removePb();
-          this.end();
+          if (phaseFinished || !isCurrentCapture()) {
+            return;
+          }
+          phaseFinished = true;
+          // Victory/rewards must not start until the capture UI has returned
+          // to the battle message handler.
+          void globalScene.ui
+            .setMode(UiMode.MESSAGE)
+            .then(() => {
+              if (!isCurrentCapture() || globalScene.ui.getMode() !== UiMode.MESSAGE) {
+                return;
+              }
+              globalScene.pokemonInfoContainer.hide();
+              this.removePb();
+              this.end();
+            })
+            .catch(error => console.error("[CAPTURE_UI_CLOSE_FAILED]", error));
         };
         let finishing = false;
         const end = () => {
-          if (finishing) {
+          if (finishing || !isCurrentCapture()) {
             return;
           }
           finishing = true;
@@ -464,6 +487,9 @@ export class AttemptCapturePhase extends PokemonPhase {
               await caughtDataPromise;
             } catch (error) {
               console.error("[CAPTURE_DATA_FAILED]", error);
+            }
+            if (!isCurrentCapture()) {
+              return;
             }
             if (monsterHouseManager.isActive()) {
               if (!monsterHouseManager.registerEnemyCaptured(pokemon.id)) {
@@ -554,7 +580,12 @@ export class AttemptCapturePhase extends PokemonPhase {
             finishPhase();
           });
         };
+        let pokemonRemoved = false;
         const removePokemon = () => {
+          if (pokemonRemoved || !isCurrentCapture()) {
+            return;
+          }
+          pokemonRemoved = true;
           globalScene.addFaintedEnemyScore(pokemon);
           pokemon.hp = 0;
           pokemon.doSetStatus(StatusEffect.FAINT);
@@ -574,7 +605,12 @@ export class AttemptCapturePhase extends PokemonPhase {
           questCompletedThisCapture = true;
         }
 
+        let addingToParty = false;
         const addToParty = (slotIndex?: number) => {
+          if (addingToParty || !isCurrentCapture()) {
+            return;
+          }
+          addingToParty = true;
           console.log("[CAPTURE_ADD_TO_PARTY]", {
             pokemon: pokemon.getName(),
             slotIndex,
@@ -633,6 +669,9 @@ export class AttemptCapturePhase extends PokemonPhase {
           // 실제 지닌도구를 플레이어 쪽으로 이전
           Promise.all(modifiers.map(m => globalScene.addModifier(m, true)))
             .then(() => {
+              if (!isCurrentCapture()) {
+                return;
+              }
               globalScene.updateModifiers(true);
 
               removePokemon();
@@ -669,7 +708,9 @@ export class AttemptCapturePhase extends PokemonPhase {
             })
             .catch(error => {
               console.error("[CAPTURE_MODIFIER_TRANSFER_FAILED]", error);
-              if (monsterHouseManager.isActive()) {
+              // The capture already succeeded. A modifier transfer failure
+              // must not strand the completion callback in either battle type.
+              if (isCurrentCapture()) {
                 removePokemon();
                 end();
               }
@@ -694,13 +735,32 @@ export class AttemptCapturePhase extends PokemonPhase {
           return;
         }
         if (globalScene.getPlayerParty().length === PLAYER_PARTY_MAX_SIZE) {
+          const returnToMessage = (next: () => void) => {
+            if (!isCurrentCapture()) {
+              return;
+            }
+            void globalScene.ui
+              .setMode(UiMode.MESSAGE)
+              .then(() => {
+                if (isCurrentCapture() && globalScene.ui.getMode() === UiMode.MESSAGE) {
+                  next();
+                }
+              })
+              .catch(error => console.error("[CAPTURE_UI_RETURN_FAILED]", error));
+          };
           const promptRelease = () => {
+            if (!isCurrentCapture()) {
+              return;
+            }
             globalScene.ui.showText(
               i18next.t("battle:partyFull", {
                 pokemonName: pokemon.getNameToRender(),
               }),
               null,
               () => {
+                if (!isCurrentCapture()) {
+                  return;
+                }
                 globalScene.pokemonInfoContainer.makeRoomForConfirmUi(1, true);
                 globalScene.ui.setMode(
                   UiMode.CONFIRM,
@@ -720,13 +780,9 @@ export class AttemptCapturePhase extends PokemonPhase {
                     globalScene.ui.setMode(
                       UiMode.SUMMARY,
                       newPokemon,
-                      0,
                       SummaryUiMode.DEFAULT,
-                      () => {
-                        globalScene.ui.setMode(UiMode.MESSAGE).then(() => {
-                          promptRelease();
-                        });
-                      },
+                      0,
+                      () => returnToMessage(promptRelease),
                       false,
                     );
                   },
@@ -737,11 +793,16 @@ export class AttemptCapturePhase extends PokemonPhase {
                       form: pokemon.formIndex,
                       female: pokemon.gender === Gender.FEMALE,
                     };
-                    globalScene.ui.setOverlayMode(UiMode.POKEDEX_PAGE, pokemon.species, attributes, null, null, () => {
-                      globalScene.ui.setMode(UiMode.MESSAGE).then(() => {
-                        promptRelease();
-                      });
-                    });
+                    // The capture prompt is recreated explicitly on exit;
+                    // do not leave a CONFIRM entry on the overlay stack.
+                    void globalScene.ui.setMode(
+                      UiMode.POKEDEX_PAGE,
+                      pokemon.species,
+                      attributes,
+                      null,
+                      null,
+                      () => returnToMessage(promptRelease),
+                    );
                   },
                   () => {
                     globalScene.ui.setMode(
@@ -749,7 +810,7 @@ export class AttemptCapturePhase extends PokemonPhase {
                       PartyUiMode.RELEASE,
                       this.fieldIndex,
                       (slotIndex: number, _option: PartyOption) => {
-                        globalScene.ui.setMode(UiMode.MESSAGE).then(() => {
+                        returnToMessage(() => {
                           if (slotIndex < 6) {
                             addToParty(slotIndex);
                           } else {
@@ -760,7 +821,7 @@ export class AttemptCapturePhase extends PokemonPhase {
                     );
                   },
                   () => {
-                    globalScene.ui.setMode(UiMode.MESSAGE).then(() => {
+                    returnToMessage(() => {
                       removePokemon();
                       end();
                     });
