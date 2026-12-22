@@ -1,3 +1,4 @@
+import { canSelectTrainerMove, isTrainerGimmick, trainerGimmickForForm, tryUseTrainerGimmick, type TrainerGimmick } from "#app/ai/trainer-gimmick-limit";
 import { getActiveTrainerCounterPlan, scoreCounterMove } from "#app/ai/adaptive-trainer";
 import { getStrategicMoveWeight, isPureSleepInfliction, isPureStatusInfliction } from "#app/ai/adaptive-moveset";
 import {
@@ -666,6 +667,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     if (this._isDynamaxed === value) {
       return;
     }
+    if (value && !tryUseTrainerGimmick(this, "max")) return;
 
     const prev = this._isDynamaxed;
     this._isDynamaxed = value;
@@ -5234,13 +5236,12 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     }
   }
 
-  public trySelectMove(moveIndex: number, ignorePp?: boolean): boolean {
-    const move = this.getMoveset().length > moveIndex ? this.getMoveset()[moveIndex] : null;
-    if (move && allMoves[move.moveId]?.isBlockedByBattleAddict(this)) {
+  public trySelectMove(moveIndex: number, ignorePp = false, forSelection = false): boolean {
+    const move = this.getMoveset()[moveIndex];
+    if (!move || !allMoves[move.moveId] || allMoves[move.moveId].isBlockedByBattleAddict(this)) {
       return false;
     }
-    const usable = move?.isUsable(this, ignorePp);
-    return Array.isArray(usable) ? usable[0] : (usable ?? false);
+    return move.isUsable(this, ignorePp, forSelection)[0];
   }
 
   showInfo(): void {
@@ -8484,6 +8485,8 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
   }
 
   changeForm(formChange: SpeciesFormChange): Promise<void> {
+    const gimmick = trainerGimmickForForm(formChange.formKey);
+    if (gimmick && !tryUseTrainerGimmick(this, gimmick)) return Promise.resolve();
     return new Promise(resolve => {
       this.formIndex = Math.max(
         this.species.forms.findIndex(f => f.formKey === formChange.formKey),
@@ -10114,8 +10117,9 @@ export class PlayerPokemon extends Pokemon {
    *
    * @param friendship - The amount of friendship to add. Negative values will reduce friendship, though not below 0.
    * @param capped - If true, don't allow the friendship gain to exceed 200. Used to cap friendship gains from rare candies.
+   * @param battleShareRate - Optional fractional share for non-participating Pokemon (battle growth only).
    */
-  addFriendship(friendship: number, capped = false): void {
+  addFriendship(friendship: number, capped = false, battleShareRate = 1): void {
     // Short-circuit friendship loss, which doesn't impact candy friendship
     if (friendship <= 0) {
       this.friendship = Math.max(this.friendship + friendship, 0);
@@ -10141,6 +10145,21 @@ export class PlayerPokemon extends Pokemon {
     const beforeFriendship = amount.value;
 
     friendship = Math.floor(beforeFriendship * difficultyMultiplier);
+
+    // Share the final battle friendship after ordinary difficulty and held-item
+    // bonuses. Seeded rounding prevents small fractional gains from always
+    // disappearing. Calls from items or participants retain the original path.
+    if (battleShareRate < 1) {
+      const sharedFriendship = friendship * Math.max(0, battleShareRate);
+      friendship = Math.floor(sharedFriendship);
+      const fractional = sharedFriendship - friendship;
+      if (fractional > 0 && randSeedFloat() < fractional) {
+        friendship++;
+      }
+      if (friendship <= 0) {
+        return;
+      }
+    }
 
     console.log("[DIFFICULTY_FRIENDSHIP]", {
       difficulty: globalScene.gameMode.difficulty,
@@ -10575,6 +10594,8 @@ export class EnemyPokemon extends Pokemon {
   public bossSegments: number;
   public bossSegmentIndex: number;
   public initialTeamIndex: number;
+  /** Per-battle Hard trainer gimmick ownership; retained in session data. */
+  public trainerGimmickUsed?: TrainerGimmick;
   /** To indicate if the instance was populated with a dataSource -> e.g. loaded & populated from session data */
   public readonly isPopulatedFromDataSource: boolean;
 
@@ -10606,6 +10627,8 @@ export class EnemyPokemon extends Pokemon {
     );
 
     this.trainerSlot = trainerSlot;
+    const savedGimmick = dataSource?.trainerGimmickUsed;
+    this.trainerGimmickUsed = isTrainerGimmick(savedGimmick) ? savedGimmick : undefined;
     this.initialTeamIndex = globalScene.currentBattle?.enemyParty.length ?? 0;
     this.isPopulatedFromDataSource = !!dataSource; // if a dataSource is provided, then it was populated from dataSource
     if (boss) {
@@ -11072,6 +11095,7 @@ export class EnemyPokemon extends Pokemon {
       // TODO: What should happen if a pokemon forgets a charging move mid-use?
       if (
         !allMoves[queuedMove.move]?.isBlockedByBattleAddict(this)
+        && canSelectTrainerMove(this, queuedMove.move)
         && (isVirtual(queuedMove.useMode) || movesetMove?.isUsable(this, isIgnorePP(queuedMove.useMode))?.[0])
       ) {
         moveQueue.splice(0, i); // TODO: This should not be done here
@@ -11084,7 +11108,8 @@ export class EnemyPokemon extends Pokemon {
 
     // Filter out any moves this Pokemon cannot use
     const movePool = this.getMoveset().filter(
-      m => !!allMoves[m.moveId] && !allMoves[m.moveId].isBlockedByBattleAddict(this) && m.isUsable(this, false, true)[0],
+      m => !!allMoves[m.moveId] && !allMoves[m.moveId].isBlockedByBattleAddict(this)
+        && canSelectTrainerMove(this, m.moveId) && m.isUsable(this, false, true)[0],
     );
     // If no moves are left, use Struggle. Otherwise, continue with move selection
     if (movePool.length > 0) {
@@ -11125,7 +11150,8 @@ export class EnemyPokemon extends Pokemon {
     return {
       move: MoveId.STRUGGLE,
       targets: this.getNextTargets(MoveId.STRUGGLE),
-      useMode: MoveUseMode.IGNORE_PP,
+      // Struggle is a normal turn action; its PP exemption lives in MovePhase.
+      useMode: MoveUseMode.NORMAL,
     };
   }
 

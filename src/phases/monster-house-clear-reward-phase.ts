@@ -1,15 +1,14 @@
 import { globalScene } from "#app/global-scene";
 import { type MonsterHouseRank, monsterHouseManager } from "#data/monster-house/monster-house-manager";
 import { ArenaTagType } from "#enums/arena-tag-type";
-import { ModifierPoolType } from "#enums/modifier-pool-type";
 import { ModifierTier } from "#enums/modifier-tier";
 import { MoneyMultiplierModifier } from "#modifiers/modifier";
 import {
-  getPlayerModifierTypeOptions,
+  getMonsterHouseModifierTypeOptions,
+  isExcludedMonsterHouseReward,
   type ModifierType,
   type ModifierTypeOption,
   PokemonModifierType,
-  regenerateModifierPoolThresholds,
 } from "#modifiers/modifier-type";
 import { BattlePhase } from "#phases/battle-phase";
 import { NumberHolder } from "#utils/common";
@@ -21,8 +20,7 @@ import { NumberHolder } from "#utils/common";
  * 따라서 앞선 BattleEndPhase 등에서 소굴 매니저가 초기화되더라도
  * 계산에 필요한 등급과 경험치 정보가 사라지지 않는다.
  *
- * 아이템 선택 보상은 VictoryPhase에서 이 Phase 다음에
- * SelectModifierPhase를 큐에 추가하여 별도로 처리한다.
+ * 아이템 보상은 몬스터소굴 전용 후보에서 추첨하여 이 Phase에서 직접 지급한다.
  */
 export class MonsterHouseClearRewardPhase extends BattlePhase {
   public readonly phaseName = "MonsterHouseClearRewardPhase";
@@ -72,7 +70,8 @@ export class MonsterHouseClearRewardPhase extends BattlePhase {
     }
 
     if (bonusExp > 0) {
-      globalScene.applyPartyExp(bonusExp, true);
+      // A clear bonus is extra EXP, not another defeated enemy.
+      globalScene.applyPartyExp(bonusExp, false);
     }
 
     if (moneyAmount.value > 0) {
@@ -148,64 +147,8 @@ export class MonsterHouseClearRewardPhase extends BattlePhase {
     }
   }
 
-  private isExcludedMonsterHouseReward(modifierType: ModifierType | undefined): boolean {
-    if (!modifierType) {
-      return true;
-    }
-
-    // 몬스터소굴 자동 보상에서 제외할 아이템
-    // - 코롱 3종
-    // - 유전자쐐기
-    // - 소원의별
-    const excludedIds = new Set(["LURE", "SUPER_LURE", "MAX_LURE", "DNA_SPLICERS", "WISHING_STAR"]);
-
-    return excludedIds.has(modifierType.id);
-  }
-
   private generateItemRewards(): ModifierTypeOption[] {
-    const party = globalScene.getPlayerParty();
-    const tiers = this.getItemRewardTiers();
-
-    if (tiers.length === 0) {
-      return [];
-    }
-
-    /*
-     * getPlayerModifierTypeOptions()에서 사용하는
-     * PLAYER 보상 풀의 가중치와 제외 목록을 먼저 생성한다.
-     */
-    regenerateModifierPoolThresholds(party, ModifierPoolType.PLAYER, 0);
-
-    // 제외 아이템이 하나라도 섞이면 같은 등급 구성으로 다시 추첨한다.
-    // 이렇게 해야 보상 개수(3개)와 등급 구성이 줄어들지 않는다.
-    const maxAttempts = 50;
-
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      const rewards = getPlayerModifierTypeOptions(tiers.length, party, undefined, {
-        guaranteedModifierTiers: tiers,
-        fillRemaining: false,
-        allowLuckUpgrades: false,
-      });
-
-      const excludedReward = rewards.find(reward => this.isExcludedMonsterHouseReward(reward.type));
-
-      if (!excludedReward) {
-        return rewards;
-      }
-
-      console.log("[MONSTER_HOUSE_REWARD_REROLL_EXCLUDED]", {
-        attempt,
-        item: excludedReward.type?.name,
-        id: excludedReward.type?.id,
-      });
-    }
-
-    console.warn("[MONSTER_HOUSE_REWARD_REROLL_LIMIT] 제외 아이템 없는 보상 생성에 실패했습니다.", {
-      rank: this.rank,
-      tiers,
-    });
-
-    return [];
+    return getMonsterHouseModifierTypeOptions(this.getItemRewardTiers(), globalScene.getPlayerParty());
   }
 
   private grantReward(modifierType: ModifierType): number {
@@ -277,7 +220,7 @@ export class MonsterHouseClearRewardPhase extends BattlePhase {
     for (const reward of rewards) {
       const modifierType = reward.type;
 
-      if (!modifierType) {
+      if (!modifierType || isExcludedMonsterHouseReward(modifierType)) {
         continue;
       }
 

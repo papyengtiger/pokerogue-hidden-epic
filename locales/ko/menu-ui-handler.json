@@ -31,5 +31,14 @@
   "noEggs": "부화중인 알이 없습니다!",
   "logShop": "로그센터",
   "coupon": "쿠폰 입력",
-  "berryPlanter": "재배하기"
+  "berryPlanter": "재배하기",
+  "importOfficialAccount": "공식 포켓로그 데이터 가져오기",
+  "exportOfficialImportBackup": "공식 이전 전 백업 내보내기",
+  "officialImportTitleOnly": "오프라인 타이틀 화면에서 이용해주세요.",
+  "officialImportAlready": "이 오프라인 데이터는 이미 공식 계정을 이전했습니다.",
+  "officialImportConfirm": "공식 수집 데이터를 1회 병합할까요? 기존 데이터는 백업되며 진행 중인 런은 이전하지 않습니다.",
+  "officialImportInvalid": "지원되지 않거나 손상된 공식 계정 파일입니다. 데이터는 변경되지 않았습니다.",
+  "officialImportFailed": "이전에 실패했습니다. 기존 계정은 덮어쓰지 않았습니다.",
+  "officialImportReload": "이전 데이터를 저장했습니다. 게임을 다시 시작해주세요.",
+  "officialImportNoBackup": "공식 데이터 이전 전 백업이 없습니다."
 }

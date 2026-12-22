@@ -91,6 +91,9 @@ export class PokemonMove {
    * @param count - (Default `1`) The amount of PP to use
    */
   public usePp(count = 1): void {
+  if (this.moveId === MoveId.STRUGGLE) {
+    return;
+  }
   const battle = globalScene.currentBattle as any;
 
   console.log("[USE_PP_CALLED]",
@@ -130,7 +133,7 @@ export class PokemonMove {
    */
   // TODO: Replace checks comparing `getPpRatio` with 0 to use this instead
   public isOutOfPp(): boolean {
-    return this.getMovePp() !== -1 && this.ppUsed >= this.getMovePp();
+    return this.moveId !== MoveId.STRUGGLE && this.getMovePp() !== -1 && this.ppUsed >= this.getMovePp();
   }
 
   getName(): string {

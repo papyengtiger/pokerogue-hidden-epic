@@ -135,7 +135,10 @@ export class VictoryPhase extends PokemonPhase {
        * 여기서 먼저 확정한다.
        */
       const grantMysteryTimeReward =
-        mysteryTimeManager.isActive() && mysteryTimeManager.isBossDefeated() && !mysteryTimeManager.isRewardGranted();
+        mysteryTimeManager.isFinalWave(globalScene.currentBattle.waveIndex)
+        && mysteryTimeManager.isBossDefeated()
+        && !mysteryTimeManager.isRewardGranted()
+        && !globalScene.phaseManager.hasPhaseOfType("MysteryTimeRewardPhase");
 
       globalScene.phaseManager.pushNew("BattleEndPhase", true);
 

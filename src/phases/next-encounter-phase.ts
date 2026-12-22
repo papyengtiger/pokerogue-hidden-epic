@@ -2,6 +2,7 @@ import { globalScene } from "#app/global-scene";
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
 import { mysteryTimeManager } from "#data/mystery-time/mystery-time-manager";
+import { isNewShopOrHouseBlocked } from "#data/side-event-wave-protection";
 import { BattleType } from "#enums/battle-type";
 import { EncounterPhase } from "#phases/encounter-phase";
 
@@ -11,98 +12,80 @@ import { EncounterPhase } from "#phases/encounter-phase";
  */
 export class NextEncounterPhase extends EncounterPhase {
   public readonly phaseName: "NextEncounterPhase" | "NewBiomeEncounterPhase" = "NextEncounterPhase";
-  start() {
-    const waveIndex = globalScene.currentBattle.waveIndex;
+  private sideEventDispatchStarted = false;
 
-    // ========================================
-    // 1순위: 캘리몬 추격전
-    // ========================================
+  start() {
+    // Both normal and new-biome encounters share this single dispatcher.
+    if (this.sideEventDispatchStarted) return;
+    this.sideEventDispatchStarted = true;
+    const battle = globalScene.currentBattle;
+    const waveIndex = battle.waveIndex;
+
+    // A completed house from the previous floor is not a current reservation.
+    if (monsterHouseManager.isActive() && monsterHouseManager.getWaveIndex() !== waveIndex) {
+      monsterHouseManager.reset();
+    }
+
+    const enterShop = () => {
+      globalScene.phaseManager.clearPhaseQueue(true);
+      globalScene.phaseManager.pushNew("KecleonShopPhase");
+      globalScene.phaseManager.shiftPhase();
+    };
+
+    // Established multi-floor events are processed before any new rolls.
     if (kecleonShopManager.isTheftChaseWave(waveIndex)) {
       console.log("[KECLEON_THEFT_CHASE_WAVE]", { wave: waveIndex });
-
       globalScene.phaseManager.clearPhaseQueue(true);
-
       globalScene.phaseManager.pushNew("KecleonTheftBattlePhase");
-
       globalScene.phaseManager.shiftPhase();
       return;
     }
 
-    // ========================================
-    // 2순위: 이미 진행 중인 미스터리타임
-    // 상점 / 소굴 신규 발생 금지
-    // ========================================
-    if (mysteryTimeManager.isActive()) {
-      if (monsterHouseManager.isActive()) {
-        console.warn("[MONSTER_HOUSE_CANCELLED_FOR_MYSTERY_TIME]", {
-          wave: waveIndex,
-        });
-
-        monsterHouseManager.reset();
-      }
-
+    if (mysteryTimeManager.blocksOtherEvents(waveIndex)) {
+      if (monsterHouseManager.isActive()) monsterHouseManager.reset();
       super.start();
       return;
     }
 
-    // ========================================
-    // 10층 단위에서는 일반 상점/소굴 발생 금지
-    // ========================================
-    if (waveIndex % 10 === 0) {
+    // ME was already chosen by BattleScene.newBattle. Do not even roll shop,
+    // house or gate. The EncounterPhase gate guard also rejects this battle type.
+    if (battle.isBattleMysteryEncounter()) {
+      if (monsterHouseManager.isActive()) monsterHouseManager.reset();
+      if (kecleonShopManager.hasShop() && kecleonShopManager.getGeneratedWave() === waveIndex) kecleonShopManager.clearShop();
       super.start();
       return;
     }
 
-    // ========================================
-    // 트레이너전에서는 상점/소굴 발생 금지
-    // ========================================
-    if (globalScene.currentBattle.battleType === BattleType.TRAINER) {
-      if (monsterHouseManager.isActive()) {
-        console.log("[MONSTER_HOUSE_BLOCKED_TRAINER]", {
-          wave: waveIndex,
-        });
-      }
-
-      monsterHouseManager.reset();
-
+    if (isNewShopOrHouseBlocked(waveIndex) || battle.battleType !== BattleType.WILD) {
+      if (monsterHouseManager.isActive()) monsterHouseManager.reset();
       super.start();
       return;
     }
 
-    // ========================================
-    // 캘리몬 상점
-    // ========================================
+    // The existing reservation is authoritative; never roll another event over it.
+    if (kecleonShopManager.hasShop() && kecleonShopManager.getGeneratedWave() === waveIndex) {
+      if (monsterHouseManager.isActive()) monsterHouseManager.reset();
+      enterShop();
+      return;
+    }
+    if (monsterHouseManager.isActive() && monsterHouseManager.getWaveIndex() === waveIndex) {
+      super.start();
+      return;
+    }
+
+    // Keep the original new-event order: ME (already rolled), shop, house,
+    // then the gate in base EncounterPhase if none of the earlier events won.
     const shopOptions = kecleonShopManager.tryGenerateShop(waveIndex);
-
     if (shopOptions.length > 0) {
-      console.log("[KECLEON_SHOP_OVERRIDE_ENCOUNTER]", {
-        wave: waveIndex,
-      });
-
-      globalScene.phaseManager.clearPhaseQueue(true);
-
-      globalScene.phaseManager.pushNew("KecleonShopPhase");
-
-      globalScene.phaseManager.shiftPhase();
+      console.log("[KECLEON_SHOP_OVERRIDE_ENCOUNTER]", { wave: waveIndex });
+      enterShop();
       return;
     }
 
-    // ========================================
-    // 몬스터소굴
-    // ========================================
-    const monsterHouseSpawned = monsterHouseManager.checkSpawn({
-      waveIndex,
-    });
-
-    if (monsterHouseSpawned) {
-      const totalEnemies = globalScene.currentBattle.randSeedInt(30, 7);
-
+    if (monsterHouseManager.checkSpawn({ waveIndex })) {
+      const totalEnemies = battle.randSeedInt(30, 7);
       monsterHouseManager.start(totalEnemies);
-
-      console.log("[MONSTER_HOUSE_DETECTED]", {
-        waveIndex,
-        totalEnemies,
-      });
+      console.log("[MONSTER_HOUSE_DETECTED]", { waveIndex, totalEnemies });
     }
 
     super.start();

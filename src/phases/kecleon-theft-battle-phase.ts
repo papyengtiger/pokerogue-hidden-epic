@@ -44,12 +44,6 @@ export class KecleonTheftBattlePhase extends Phase {
       endWave: kecleonShopManager.getTheftEndWave(),
     });
 
-    globalScene.trainer.setVisible(false);
-
-    if (globalScene.lastEnemyTrainer) {
-      globalScene.lastEnemyTrainer.setVisible(false);
-    }
-
     /*
      * 추격전 범위가 아니면 일반 전투로 복귀
      */
@@ -65,6 +59,12 @@ export class KecleonTheftBattlePhase extends Phase {
 
       super.end();
       return;
+    }
+
+    globalScene.trainer.setVisible(false);
+
+    if (globalScene.lastEnemyTrainer) {
+      globalScene.lastEnemyTrainer.setVisible(false);
     }
 
     /*
@@ -87,6 +87,7 @@ export class KecleonTheftBattlePhase extends Phase {
       // Restored six-member chase battles must retain the saved levels and HP.
       markAdaptiveLevelParty(battle.enemyParty);
 
+      this.labelMerchants(battle.enemyParty);
       for (const kecleon of battle.enemyParty) {
         if (!Array.isArray(kecleon.customBaseStats) || kecleon.customBaseStats.length !== 6) {
           this.restoreTheftKecleonData(kecleon);
@@ -149,6 +150,7 @@ export class KecleonTheftBattlePhase extends Phase {
     // 1. 먼저 적 파티 등록 (캘리몬 6마리와 순차 출전 규칙은 그대로 유지)
     battle.enemyLevels = [...levels];
     battle.enemyParty = kecleons;
+    this.labelMerchants(kecleons);
     finalizeAdaptiveLevelParty(battle, globalScene.gameMode.difficulty, playerLevels, levels, true);
 
     // 2. 야생 도구 풀 준비
@@ -181,6 +183,14 @@ export class KecleonTheftBattlePhase extends Phase {
     globalScene.phaseManager.unshiftNew("EncounterPhase", true);
 
     super.end();
+  }
+
+  private labelMerchants(party: ReturnType<typeof globalScene.addEnemyPokemon>[]): void {
+    party.forEach((kecleon, index) => {
+      if (kecleon?.species.speciesId === SpeciesId.KECLEON) {
+        kecleon.name = `상인 캘리몬 (${index + 1}/${party.length})`;
+      }
+    });
   }
 
   private restoreBattleArena(): void {

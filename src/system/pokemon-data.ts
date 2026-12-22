@@ -1,3 +1,4 @@
+import { isTrainerGimmick, type TrainerGimmick } from "#app/ai/trainer-gimmick-limit";
 import { globalScene } from "#app/global-scene";
 import { getMysteryMonster } from "#data/balance/mystery-monster-species-list";
 import type { Gender } from "#data/gender";
@@ -60,6 +61,7 @@ export class PokemonData {
   public usedZMoves: MoveId[];
   public teraType: PokemonType;
   public isTerastallized: boolean;
+  public trainerGimmickUsed?: TrainerGimmick;
   public stellarTypesBoosted: PokemonType[];
   /** Optional to read existing JSON saves without migration. */
   public autoMagicianActive?: boolean;
@@ -154,6 +156,7 @@ export class PokemonData {
     this.usedZMoves = source.usedZMoves ?? [];
     this.teraType = source.teraType as PokemonType;
     this.isTerastallized = !!source.isTerastallized;
+    if (!this.player && isTrainerGimmick(source.trainerGimmickUsed)) this.trainerGimmickUsed = source.trainerGimmickUsed;
     this.stellarTypesBoosted = source.stellarTypesBoosted ?? [];
 
     this.mysteryMonsterId = sourcePokemon?.isMysteryMonster()

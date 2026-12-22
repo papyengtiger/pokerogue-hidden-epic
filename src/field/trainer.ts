@@ -1,3 +1,4 @@
+import { canUseTrainerGimmick } from "#app/ai/trainer-gimmick-limit";
 import { isAdaptiveLegendAllowed } from "#app/ai/adaptive-threat";
 import { buildTrainerCounterPlan, scoreCounterSpecies, withTrainerCounterPlan, type CounterPlan } from "#app/ai/adaptive-trainer";
 import { globalScene } from "#app/global-scene";
@@ -959,7 +960,8 @@ export class Trainer extends Phaser.GameObjects.Container {
    */
   shouldTera(pokemon: EnemyPokemon): boolean {
     if (
-      this.config.trainerAI.teraMode === TeraAIMode.INSTANT_TERA
+      canUseTrainerGimmick(pokemon, "tera")
+      && this.config.trainerAI.teraMode === TeraAIMode.INSTANT_TERA
       && !pokemon.isTerastallized
       && this.config.trainerAI.instantTeras.includes(pokemon.initialTeamIndex)
       && !globalScene.currentBattle.enemyFaintsHistory.some(f => f.pokemon.id === pokemon.id)

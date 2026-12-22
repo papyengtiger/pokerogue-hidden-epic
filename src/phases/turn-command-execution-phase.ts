@@ -3,6 +3,7 @@ import { commitPriorityBerryPlan } from "#data/berry";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
 import type { BattlerIndex } from "#enums/battler-index";
 import { Command } from "#enums/command";
+import { MoveId } from "#enums/move-id";
 import { SwitchType } from "#enums/switch-type";
 import { PokemonMove } from "#moves/pokemon-move";
 import { FieldPhase } from "#phases/field-phase";
@@ -57,9 +58,13 @@ export class TurnCommandExecutionPhase extends FieldPhase {
             continue;
           }
 
-          const pokemonMove =
-            pokemon.getMoveset().find(m => m.moveId === queuedMove.move && m.ppUsed < m.getMovePp())
-            ?? new PokemonMove(queuedMove.move);
+          // A selected learned move can lose its last PP before its action.
+          // Preserve the real move object so MovePhase can reject it rather
+          // than silently creating a fresh copy with restored PP.
+          const pokemonMove = queuedMove.move === MoveId.STRUGGLE
+            ? new PokemonMove(MoveId.STRUGGLE)
+            : pokemon.getMoveset().find(m => m.moveId === queuedMove.move)
+              ?? new PokemonMove(queuedMove.move);
 
           // Commit exactly the plan used to choose this command.
           commitPriorityBerryPlan(pokemon, pokemonMove.getMove(), getOrderedPriorityBerryPlan(this.moveOrder, o));

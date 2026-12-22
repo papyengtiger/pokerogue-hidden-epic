@@ -5843,6 +5843,146 @@ export function getModifierTypeFuncById(id: string): ModifierTypeFunc {
   return undefined as any;
 }
 
+
+/** Only applied to automatic monster-house clear rewards, never to the normal shop. */
+const monsterHouseExcludedRewardIds = new Set([
+  "LURE", "SUPER_LURE", "MAX_LURE", "DNA_SPLICERS", "WISHING_STAR",
+  "MYSTICAL_ROCK", "ARMORITE_ORE", "DYNAMAX_CANDY", "MAX_DRINK", "Z_DRINK",
+]);
+
+export function isExcludedMonsterHouseReward(type: ModifierType | null | undefined): boolean {
+  return !type
+    || monsterHouseExcludedRewardIds.has(type.id)
+    || /^(MINT|TEMP_WEATHER_ROCK|TEMP_TERRAIN_SEED|TERA_SHARD|TM|TR|Z_GENERIC|Z_EXCLUSIVE)(_|$)/.test(type.id)
+    || type instanceof PokemonNatureChangeModifierType
+    || type instanceof WeatherRockTrainerModifierType
+    || type instanceof WeatherRockTrainerModifierTypeGenerator
+    || type instanceof TerrainSeedTrainerModifierType
+    || type instanceof TerrainSeedTrainerModifierTypeGenerator
+    || type instanceof TerastallizeModifierType
+    || type instanceof TmModifierType
+    || type instanceof TmModifierTypeGenerator
+    || type instanceof TrModifierType
+    || type instanceof TrModifierTypeGenerator
+    || type instanceof ZCrystalMoveModifierType
+    || type instanceof ZCrystalMoveModifierTypeGenerator
+    || type instanceof ZGenericCrystalMoveModifierType
+    || type instanceof ZExclusiveCrystalMoveModifierType
+    || type instanceof PokemonZMovePpRestoreModifierType
+    || type instanceof PokemonMaxMovePpRestoreModifierType
+    || type instanceof DynamaxMovePpUpModifierType;
+}
+
+/**
+ * Monster houses start at GREAT, so their GREAT pool includes the three
+ * COMMON capture balls. Other balls retain their original rarity, pack size,
+ * dynamic inventory cap and weight.
+ */
+function getMonsterHouseRewardCandidates(tier: ModifierTier): WeightedModifierType[] {
+  const pool = getModifierPoolForType(ModifierPoolType.PLAYER);
+  const candidates: WeightedModifierType[] = [...(pool[tier] ?? [])];
+  if (tier === ModifierTier.GREAT) {
+    candidates.push(...(pool[ModifierTier.COMMON] ?? []).filter(
+      (entry: WeightedModifierType) => entry.modifierType instanceof AddPokeballModifierType,
+    ));
+  }
+  return candidates.filter(entry => !isExcludedMonsterHouseReward(entry.modifierType));
+}
+
+function canStackMonsterHouseReward(base: ModifierType, generated: ModifierType): boolean {
+  const existing = globalScene.findModifiers(m => m.type.id === base.id, true);
+  return !existing.length
+    || generated instanceof PokemonHeldItemModifierType
+    || generated instanceof FormChangeItemModifierType
+    || existing.some(m => m.stackCount < m.getMaxStackCount(true));
+}
+
+/**
+ * Draw locally without rebuilding global thresholds or invoking shop overrides.
+ * Each rejected candidate is removed from this draw, so a blocked pool cannot
+ * cause endless rerolls or silently inject an excluded default reward.
+ */
+export function getMonsterHouseModifierTypeOptions(
+  tiers: readonly ModifierTier[],
+  party: PlayerPokemon[],
+): ModifierTypeOption[] {
+  const options: ModifierTypeOption[] = [];
+  const captureTimeBonus = trainerCardManager.getMultiplier("BALL_REWARD_WEIGHT") !== 1;
+
+  function draw(tier: ModifierTier): ModifierTypeOption | undefined {
+    const candidates = getMonsterHouseRewardCandidates(tier).map(entry => {
+      const rawWeight = typeof entry.weight === "function" ? entry.weight(party, 0) : entry.weight;
+      const weight = captureTimeBonus
+        ? Math.round(rawWeight * 100 * getCaptureTimeRewardWeightMultiplier(entry.modifierType, tier, ModifierPoolType.PLAYER))
+        : Math.round(rawWeight);
+      return { entry, weight };
+    }).filter(candidate => Number.isFinite(candidate.weight) && candidate.weight > 0);
+
+    let sameGroupFallback: ModifierTypeOption | undefined;
+    while (candidates.length > 0) {
+      const total = candidates.reduce((sum, candidate) => sum + candidate.weight, 0);
+      let roll = randSeedInt(total);
+      const index = candidates.findIndex(candidate => {
+        roll -= candidate.weight;
+        return roll < 0;
+      });
+      if (index < 0) {
+        break;
+      }
+
+      const base = candidates.splice(index, 1)[0].entry.modifierType;
+      let type = base instanceof ModifierTypeGenerator ? base.generateType(party) : base;
+      if (!type || isExcludedMonsterHouseReward(type) || !canStackMonsterHouseReward(base, type)) {
+        continue;
+      }
+
+      // Promote only the local copy, not the common ball in the normal pool.
+      if (type instanceof AddPokeballModifierType && type.tier === ModifierTier.COMMON && tier === ModifierTier.GREAT) {
+        const factory = getModifierTypeFuncById(type.id);
+        type = factory().withIdFromFunc(factory);
+        type.setTier(tier);
+      }
+
+      const chosenType = type;
+      if (options.some(option => option.type.name === chosenType.name
+        || (chosenType instanceof AddPokeballModifierType && option.type.id === chosenType.id))) {
+        continue;
+      }
+
+      const option = new ModifierTypeOption(chosenType, 0);
+      const valid = new BooleanHolder(true);
+      applyChallenges(ChallengeType.WAVE_REWARD, option, valid);
+      if (!valid.value || isExcludedMonsterHouseReward(option.type)) {
+        continue;
+      }
+
+      // Prefer different groups, but do not prevent multiple distinct balls.
+      if (chosenType.group && options.some(other => other.type.group === chosenType.group)) {
+        sameGroupFallback ??= option;
+        continue;
+      }
+      return option;
+    }
+    return sameGroupFallback;
+  }
+
+  for (const requestedTier of tiers) {
+    // Keep the requested tier whenever possible; only use a lower tier when
+    // every eligible item in this tier is unavailable or already selected.
+    let option: ModifierTypeOption | undefined;
+    for (let tier = requestedTier; tier >= ModifierTier.COMMON && !option; tier--) {
+      option = draw(tier);
+    }
+    if (option) {
+      options.push(option);
+    } else {
+      console.warn("[MONSTER_HOUSE_REWARD_NO_ELIGIBLE_ITEM]", requestedTier);
+    }
+  }
+
+  return options;
+}
+
 /**
  * Generates modifier options for a {@linkcode SelectModifierPhase}
  * @param count - Determines the number of items to generate

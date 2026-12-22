@@ -5,14 +5,15 @@ import { getGameMode } from "#app/game-mode";
 import { globalScene } from "#app/global-scene";
 import Overrides from "#app/overrides";
 import { Tutorial } from "#app/tutorial";
-import { getEggMoveOwner, getSpeciesEggMoveSlots, unlockEggMoveSlot } from "#balance/egg-moves";
+import { getEggMoveOwner, getEggMovePool, getHatchableEggMoveIndices, getSpeciesEggMoveSlots, unlockEggMoveSlot } from "#balance/egg-moves";
 import { pokemonPrevolutions } from "#balance/pokemon-evolutions";
 import { speciesStarterCosts } from "#balance/starters";
-import { bypassLogin, isBeta, isDev } from "#constants/app-constants";
+import { bypassLogin, isApp, isBeta, isDev } from "#constants/app-constants";
 import { EntryHazardTag } from "#data/arena-tag";
 import { allMoves, allSpecies } from "#data/data-lists";
 import type { Egg } from "#data/egg";
 import { getGenesisBattleParty, matchesGenesisSavedParty } from "#data/genesis/genesis-battles";
+import { isNewShopOrHouseBlocked } from "#data/side-event-wave-protection";
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
 import { getMaxMarkLuck, markData } from "#data/mark";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
@@ -74,6 +75,12 @@ import { type ExchangePreviewResult, getExchangePreviewToRp } from "#system/exch
 import { GameStats } from "#system/game-stats";
 import { ModifierData as PersistentModifierData } from "#system/modifier-data";
 import { PokemonData } from "#system/pokemon-data";
+import {
+  mergeOfficialAccount,
+  OFFICIAL_IMPORT_MAX_FILE,
+  parseOfficialAccount,
+  type OfficialAccount,
+} from "#system/official-account-import";
 import type { QuestEntry } from "#system/quest-manager";
 import { RibbonData } from "#system/ribbons/ribbon-data";
 import { resetSettings, SettingKeys, setSetting } from "#system/settings";
@@ -121,6 +128,42 @@ import { getPokemonSpecies } from "#utils/pokemon-utils";
 import { toCamelCase } from "#utils/strings";
 import { AES, enc } from "crypto-js";
 import i18next from "i18next";
+
+/** Difficulty is immutable for one run. Accept only the current enum values. */
+function isSessionDifficulty(value: unknown): value is GameDifficulty {
+  return value === GameDifficulty.EASY || value === GameDifficulty.NORMAL
+    || value === GameDifficulty.HARD || value === GameDifficulty.EXTREME;
+}
+
+/**
+ * The local cache and remote payload are written from the same snapshot.
+ * Require the exact checkpoint, not just the seed (seeds and Pokemon IDs can
+ * be reused by another run), before repairing a stripped/defaulted difficulty.
+ */
+function recoverCheckpointDifficulty(
+  remote: SessionSaveData,
+  local: SessionSaveData,
+  rawRemoteDifficulty: unknown,
+  rawLocalDifficulty: unknown,
+): GameDifficulty | undefined {
+  if (!isSessionDifficulty(rawLocalDifficulty)
+    || (isSessionDifficulty(rawRemoteDifficulty)
+      && (rawRemoteDifficulty !== GameDifficulty.NORMAL || rawLocalDifficulty === GameDifficulty.NORMAL))) {
+    return;
+  }
+  if (typeof remote.seed !== "string" || !remote.seed
+    || remote.seed !== local.seed || remote.gameMode !== local.gameMode
+    || remote.waveIndex !== local.waveIndex
+    || remote.battleType !== local.battleType
+    || !Number.isFinite(remote.timestamp) || remote.timestamp <= 0
+    || remote.timestamp !== local.timestamp
+    || !Array.isArray(remote.party) || !remote.party.length
+    || !Array.isArray(local.party) || remote.party.length !== local.party.length
+    || !remote.party.every((pokemon, index) => pokemon?.id != null && pokemon.id === local.party[index]?.id)) {
+    return;
+  }
+  return rawLocalDifficulty;
+}
 
 function getDataTypeKey(dataType: GameDataType, slotId = 0): string {
   switch (dataType) {
@@ -206,6 +249,8 @@ export class GameData {
   private systemSaveQueue: Promise<boolean> = Promise.resolve(true);
   // A failed account load must never be followed by an implicit overwrite with empty defaults.
   private systemLoadBlocked = false;
+  private officialImportCompleted = false;
+  private officialImportInProgress = false;
   /** Original server snapshot identity for an explicitly approved one-time legacy recovery. */
   private legacyRecoveryIdentity: { trainerId: number; secretId: number; timestamp: number } | null = null;
 
@@ -1007,6 +1052,7 @@ export class GameData {
       trainerId: this.trainerId,
       secretId: this.secretId,
       gender: this.gender,
+      officialImportCompleted: this.officialImportCompleted || undefined,
       dexData: this.dexData,
       trapDex: normalizeTrapDex(this.trapDex),
       clearVoucherRewards: this.clearVoucherRewards,
@@ -1683,6 +1729,7 @@ export class GameData {
    */
   private initParsedSystem(systemData: SystemSaveData): void {
     applySystemVersionMigration(systemData);
+    this.officialImportCompleted = systemData.officialImportCompleted === true;
     this.trapDex = normalizeTrapDex(systemData.trapDex);
 
     companionManager.importSaveData(systemData.companionData);
@@ -2538,6 +2585,8 @@ export class GameData {
       try {
         const response = await pokerogueApi.savedata.session.get({ slot: slotId, clientSessionId });
         if (typeof response === "string" && response.startsWith("{")) {
+          // Inspect the wire value before session migrations can default it.
+          const rawRemoteDifficulty: unknown = JSON.parse(response).difficulty;
           const session = this.parseSessionData(response) as SessionSaveData & { adaptiveStarterBst?: unknown };
 
           // Some servers return a session without Hidden Epic's custom fields.
@@ -2550,7 +2599,9 @@ export class GameData {
           // or pull an enemy from another encounter.
           if (
             cached
-            && (!session.trainerStrategy
+            && (!isSessionDifficulty(rawRemoteDifficulty)
+              || rawRemoteDifficulty === GameDifficulty.NORMAL
+              || !session.trainerStrategy
               || !session.trainerCardData
               || !session.kecleonShop
               || (session.kecleonShop.active && !session.kecleonShop.items?.length)
@@ -2559,7 +2610,25 @@ export class GameData {
               || session.adaptiveStarterBst == null)
           ) {
             try {
-              const localSession = this.parseSessionData(decrypt(cached, bypassLogin)) as SessionSaveData & { adaptiveStarterBst?: unknown };
+              const localPayload = decrypt(cached, bypassLogin);
+              const rawLocalDifficulty: unknown = JSON.parse(localPayload).difficulty;
+              const localSession = this.parseSessionData(localPayload) as SessionSaveData & { adaptiveStarterBst?: unknown };
+              const recoveredDifficulty = recoverCheckpointDifficulty(
+                session, localSession, rawRemoteDifficulty, rawLocalDifficulty,
+              );
+              if (recoveredDifficulty !== undefined) {
+                session.difficulty = recoveredDifficulty;
+                // Restore only missing EXTREME state from this exact checkpoint.
+                if (recoveredDifficulty === GameDifficulty.EXTREME) {
+                  session.extremeRun ??= localSession.extremeRun;
+                  session.extremeRematchCount ??= localSession.extremeRematchCount;
+                }
+                console.warn("[SESSION_DIFFICULTY_RECOVERED_FROM_LOCAL]", {
+                  slotId, wave: session.waveIndex,
+                  remoteDifficulty: rawRemoteDifficulty,
+                  difficulty: recoveredDifficulty,
+                });
+              }
               const sameRun =
                 typeof session.seed === "string"
                 && session.seed.length > 0
@@ -2649,6 +2718,12 @@ export class GameData {
             }
           }
 
+          if (!isSessionDifficulty(rawRemoteDifficulty)
+            && (!isSessionDifficulty(session.difficulty) || session.difficulty === GameDifficulty.NORMAL)) {
+            console.warn("[SESSION_DIFFICULTY_MISSING]", {
+              slotId, wave: session.waveIndex, remoteDifficulty: rawRemoteDifficulty,
+            });
+          }
           // Cache the merged record, not the server's stripped version.
           localStorage.setItem(cacheKey, encrypt(JSON.stringify(session), bypassLogin));
           return session;
@@ -2774,50 +2849,12 @@ export class GameData {
         globalScene.gameMode.setAdaptiveStarterBst(adaptive.adaptiveStarterBst);
         const genesisParty =
           globalScene.gameMode.modeId === GameModes.GENESIS ? getGenesisBattleParty(fromSession.waveIndex) : undefined;
-        if (genesisParty) {
-          const expectedType = genesisParty.length === 1 ? BattleType.WILD : BattleType.TRAINER;
-          if (
-            fromSession.battleType !== expectedType
-            || (expectedType === BattleType.TRAINER && !fromSession.trainer)
-            || !matchesGenesisSavedParty(
-              fromSession.waveIndex,
-              fromSession.enemyParty.map(p => p.mysteryMonsterId),
-            )
-          ) {
-            throw new Error(`[GENESIS_INVALID_STORY_SAVE] ${fromSession.waveIndex}`);
-          }
-        }
-        kecleonShopManager.loadSaveData(genesisParty ? undefined : fromSession.kecleonShop);
-
-        // ========================================
-        // 미스터리타임 세션 복구
-        // ========================================
-        if (fromSession.mysteryTime && !genesisParty) {
-          mysteryTimeManager.restore(fromSession.mysteryTime);
-
-          console.log("[LOAD_SESSION_MYSTERY_TIME]", {
-            wave: fromSession.waveIndex,
-            mysteryTime: fromSession.mysteryTime,
-          });
-        } else {
-          // 구버전 세이브에는 mysteryTime 데이터가 없을 수 있음
-          mysteryTimeManager.reset();
-
-          console.log("[LOAD_SESSION_MYSTERY_TIME_EMPTY]", {
-            wave: fromSession.waveIndex,
-          });
-        }
-
         // 저장된 난이도 복원
         // 구버전 세이브에는 난이도 정보가 없으므로
         // 기존 전투 밸런스인 NORMAL로 처리
-        const savedDifficulty =
-          fromSession.difficulty === GameDifficulty.EASY
-          || fromSession.difficulty === GameDifficulty.NORMAL
-          || fromSession.difficulty === GameDifficulty.HARD
-          || fromSession.difficulty === GameDifficulty.EXTREME
-            ? fromSession.difficulty
-            : GameDifficulty.NORMAL;
+        const savedDifficulty = isSessionDifficulty(fromSession.difficulty)
+          ? fromSession.difficulty
+          : GameDifficulty.NORMAL;
 
         globalScene.gameMode.setDifficulty(savedDifficulty);
         if (globalScene.gameMode.difficulty === GameDifficulty.EXTREME) {
@@ -2833,6 +2870,8 @@ export class GameData {
 
         console.log("[DIFFICULTY_LOADED]", {
           gameMode: globalScene.gameMode.modeId,
+          rawSavedDifficulty: fromSession.difficulty,
+          requestedDifficulty: savedDifficulty,
           difficulty: globalScene.gameMode.difficulty,
           expMultiplier: globalScene.gameMode.getPlayerExpMultiplier(),
         });
@@ -2842,6 +2881,52 @@ export class GameData {
 
         globalScene.setSeed(fromSession.seed || globalScene.game.config.seed[0]);
         globalScene.resetSeed();
+
+        const savedWave = fromSession.waveIndex;
+        const savedShop = fromSession.kecleonShop;
+        const savedTime = fromSession.mysteryTime;
+        const savedHouse = fromSession.monsterHouse;
+        const savedRaidHere = !!savedShop?.theftBattleActive
+          && savedWave >= (savedShop.theftStartWave ?? Infinity) && savedWave <= (savedShop.theftEndWave ?? -Infinity);
+        const savedShopHere = !!savedShop?.active && savedShop.generatedWave === savedWave;
+        const savedTimeHere = !!savedTime?.active && savedTime.startWave !== null && savedTime.endWave !== null
+          && savedWave >= savedTime.startWave && savedWave <= savedTime.endWave;
+        const savedHouseHere = !!savedHouse?.active && savedHouse.waveIndex === savedWave;
+
+        kecleonShopManager.loadSaveData(genesisParty ? undefined : savedShop);
+        kecleonShopManager.enforceProtectedWaves(savedWave);
+        if (savedTime && !genesisParty) {
+          mysteryTimeManager.restore(savedTime);
+          mysteryTimeManager.enforceProtectedWaves(savedWave);
+        } else {
+          mysteryTimeManager.reset();
+        }
+
+        // An old save can contain a side-event enemy party instead of the protected
+        // story battle. Keep the player state and rebuild only this invalid enemy
+        // encounter, without granting victory, loot or advancing the wave.
+        const rebuildProtectedSideEvent =
+          (savedRaidHere && !kecleonShopManager.isTheftChaseWave(savedWave))
+          || (savedTimeHere && !mysteryTimeManager.isMysteryTimeWave(savedWave))
+          || ((savedShopHere || savedHouseHere) && isNewShopOrHouseBlocked(savedWave));
+        if (rebuildProtectedSideEvent) {
+          kecleonShopManager.finishTheftChase();
+          kecleonShopManager.clearShop();
+          mysteryTimeManager.reset();
+          monsterHouseManager.reset();
+          console.warn("[PROTECTED_SIDE_EVENT_REBUILD]", { wave: savedWave });
+        }
+
+        if (genesisParty && !rebuildProtectedSideEvent) {
+          const expectedType = genesisParty.length === 1 ? BattleType.WILD : BattleType.TRAINER;
+          if (
+            fromSession.battleType !== expectedType
+            || (expectedType === BattleType.TRAINER && !fromSession.trainer)
+            || !matchesGenesisSavedParty(savedWave, fromSession.enemyParty.map(p => p.mysteryMonsterId))
+          ) {
+            throw new Error(`[GENESIS_INVALID_STORY_SAVE] ${savedWave}`);
+          }
+        }
 
         console.log("Seed:", globalScene.seed);
 
@@ -2900,16 +2985,8 @@ export class GameData {
         let battleType = fromSession.battleType ?? BattleType.WILD;
 
         const savedMysteryTime = fromSession.mysteryTime;
-
         const isSavedMysteryTimeWave =
-          !genesisParty
-          && (globalScene.gameMode.modeId !== GameModes.GENESIS
-            || mysteryTimeManager.isMysteryTimeWave(fromSession.waveIndex))
-          && !!savedMysteryTime?.active
-          && savedMysteryTime.startWave !== null
-          && savedMysteryTime.endWave !== null
-          && fromSession.waveIndex >= savedMysteryTime.startWave
-          && fromSession.waveIndex <= savedMysteryTime.endWave;
+          !rebuildProtectedSideEvent && mysteryTimeManager.isMysteryTimeWave(fromSession.waveIndex);
 
         // ========================================
         // 미스터리타임 세이브 복구 보정
@@ -2960,7 +3037,7 @@ export class GameData {
         const mysteryEncounterType =
           fromSession.mysteryEncounterType !== -1 ? fromSession.mysteryEncounterType : undefined;
 
-        const isMonsterHouseLoad = !genesisParty && !!fromSession.monsterHouse?.active;
+        const isMonsterHouseLoad = !rebuildProtectedSideEvent && !genesisParty && !!fromSession.monsterHouse?.active;
 
         // 디 아더 300층의 레쿠쟈 전투에서 재접속한 경우에는
         // 저장된 레쿠쟈 1마리 대신 피아나의 원래 트레이너 파티를 다시 만든다.
@@ -2988,16 +3065,20 @@ export class GameData {
 
         const battle = globalScene.newBattle(
           fromSession.waveIndex,
-          restartTheOther300Zinnia ? BattleType.TRAINER : battleType,
-          restartTheOther300Zinnia ? undefined : (fromSession.trainer ?? undefined),
-          isDoubleBattle,
-          restartTheOther300Zinnia ? undefined : mysteryEncounterType,
+          rebuildProtectedSideEvent ? undefined : restartTheOther300Zinnia ? BattleType.TRAINER : battleType,
+          rebuildProtectedSideEvent || restartTheOther300Zinnia ? undefined : (fromSession.trainer ?? undefined),
+          rebuildProtectedSideEvent ? undefined : isDoubleBattle,
+          rebuildProtectedSideEvent || restartTheOther300Zinnia ? undefined : mysteryEncounterType,
         );
+
+        if (rebuildProtectedSideEvent) {
+          (battle as typeof battle & { rebuildProtectedSideEvent?: boolean }).rebuildProtectedSideEvent = true;
+        }
 
         // newBattle()은 어나더 400층 단계를 0으로 초기화한다.
         // 따라서 생성 직후 복원하여 저장된 폼과 기술배치가 다음 페이즈로 유지되게 한다.
         // 구버전 저장(단계 필드 누락)은 네크로즈마의 저장된 폼으로 보완한다.
-        if (globalScene.gameMode.modeId === GameModes.ANOTHER && fromSession.waveIndex === 400) {
+        if (!rebuildProtectedSideEvent && globalScene.gameMode.modeId === GameModes.ANOTHER && fromSession.waveIndex === 400) {
           const savedEnemy = fromSession.enemyParty.find(p => p.species === SpeciesId.NECROZMA);
           const necrozmaForms = getPokemonSpecies(SpeciesId.NECROZMA).forms;
           const savedFormKey = savedEnemy ? necrozmaForms[savedEnemy.formIndex]?.formKey : undefined;
@@ -3021,7 +3102,7 @@ export class GameData {
 
         // 레쿠쟈의 레벨 배열([1마리])로 피아나의 파티 레벨 배열을 덮어쓰지 않는다.
         // newBattle()에서 피아나 설정의 getPartyLevels()를 사용해 전원 생성됨.
-        if (!restartTheOther300Zinnia) {
+        if (!restartTheOther300Zinnia && !rebuildProtectedSideEvent) {
           const savedEnemyLevels = fromSession.enemyParty.map(p => p.level);
           // When an older/incomplete save was written between waves, enemyParty can
           // be empty even though the newly constructed ordinary wild battle already
@@ -3063,7 +3144,9 @@ export class GameData {
 
         globalScene.arena.init();
 
-        if (restartTheOther300Zinnia) {
+        if (rebuildProtectedSideEvent) {
+          // EncounterPhase will generate a fresh protected enemy roster and its items.
+        } else if (restartTheOther300Zinnia) {
           if (!battle.trainer || !battle.enemyLevels?.length) {
             throw new Error("[THEOTHER_300_RESTORE] 피아나 트레이너 또는 파티 레벨 생성 실패");
           }
@@ -3115,7 +3198,8 @@ export class GameData {
         }
 
         const shouldRestoreMonsterHouse =
-          !genesisParty
+          !rebuildProtectedSideEvent
+          && !genesisParty
           && !!fromSession.monsterHouse?.active
           && fromSession.monsterHouse.waveIndex === fromSession.waveIndex
           && globalScene.arena.biomeType !== BiomeId.END
@@ -3238,7 +3322,7 @@ export class GameData {
         globalScene.updateModifiers(true);
 
         // 레쿠쟈 전용 적 도구가 피아나 파티에 넘어가지 않도록 제외한다.
-        for (const enemyModifierData of restartTheOther300Zinnia ? [] : fromSession.enemyModifiers) {
+        for (const enemyModifierData of restartTheOther300Zinnia || rebuildProtectedSideEvent ? [] : fromSession.enemyModifiers) {
           const modifier = enemyModifierData.toModifier(Modifier[enemyModifierData.className]);
           if (modifier && normalizeLoadedSimpleBand(modifier, false)) {
             globalScene.addEnemyModifier(modifier, true);
@@ -3249,7 +3333,7 @@ export class GameData {
 
         Promise.all(loadPokemonAssets)
           .then(async () => {
-            if (restartTheOther300Zinnia) {
+            if (restartTheOther300Zinnia || rebuildProtectedSideEvent) {
               resetTrapRunState();
             } else {
               await restoreTrapSession(fromSession.trapSession);
@@ -3447,8 +3531,8 @@ export class GameData {
           const ret: PersistentModifierData[] = [];
           for (const md of v ?? []) {
             if (md?.className === "ExpBalanceModifier") {
-              // Temporarily limit EXP Balance until it gets reworked
-              md.stackCount = Math.min(md.stackCount, 4);
+              // Reworked balance share: preserve all five stacks when resuming a run.
+              md.stackCount = Math.min(md.stackCount, 5);
             }
 
             if (
@@ -3487,7 +3571,12 @@ export class GameData {
       }
     }) as SessionSaveData;
 
+    // Preserve a valid explicit difficulty through legacy migrations.
+    const rawDifficulty = sessionData.difficulty;
     applySessionVersionMigration(sessionData);
+    if (isSessionDifficulty(rawDifficulty)) {
+      sessionData.difficulty = rawDifficulty;
+    }
 
     return sessionData;
   }
@@ -3526,6 +3615,9 @@ export class GameData {
       );
       sessionJson = JSON.stringify(sessionData);
       wave = sessionData.waveIndex;
+      console.info("[SESSION_DIFFICULTY_SAVED]", {
+        slotId, wave, difficulty: sessionData.difficulty, timestamp: sessionData.timestamp,
+      });
     } catch (error) {
       console.error("[SESSION_SAVE_SERIALIZE_FAILED]", { slotId, error });
       return Promise.resolve(false);
@@ -3647,6 +3739,187 @@ export class GameData {
         resolve(!!data);
       }
     });
+  }
+
+  /** Account migration is intentionally local-only and cannot run inside a battle. */
+  private canImportOfficialAccount(): boolean {
+    return isApp && bypassLogin && !this.systemLoadBlocked
+      && globalScene.gameData === this && !globalScene.currentBattle;
+  }
+
+  private officialImportMessage(key: string, fallback: string): void {
+    globalScene.ui.showText(i18next.t(`menuUiHandler:${key}`, {
+      defaultValue: fallback,
+    }), null, () => globalScene.ui.showText("", 0), fixedInt(2200));
+  }
+
+  public importOfficialAccount(): void {
+    if (!this.canImportOfficialAccount()) {
+      this.officialImportMessage("officialImportTitleOnly", "Use the offline title screen to import account data.");
+      return;
+    }
+    if (this.officialImportCompleted) {
+      this.officialImportMessage("officialImportAlready", "This offline profile has already imported an official account.");
+      return;
+    }
+    if (this.officialImportInProgress) {
+      return;
+    }
+    const username = loggedInUser?.username;
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".prsv";
+    input.style.display = "none";
+    document.body.appendChild(input);
+    input.addEventListener("cancel", () => input.remove(), { once: true });
+    input.addEventListener("change", async () => {
+      const file = input.files?.[0];
+      input.remove();
+      if (!file || this.officialImportInProgress) {
+        return;
+      }
+      try {
+        if (!this.canImportOfficialAccount() || loggedInUser?.username !== username
+          || file.size === 0 || file.size > OFFICIAL_IMPORT_MAX_FILE) {
+          throw new Error("Unavailable import or invalid file size");
+        }
+        const encrypted = (await file.text()).trim();
+        // Public export-format passphrase of upstream v1.12.3.0 (not a login credential).
+        // Use the upstream key even if the Hidden Epic project's own export key differs.
+        const plaintext = AES.decrypt(encrypted, "x0i2O7WRiANTqPmZ").toString(enc.Utf8);
+        const source = parseOfficialAccount(plaintext);
+        if (!this.canImportOfficialAccount() || loggedInUser?.username !== username || this.officialImportCompleted) {
+          throw new Error("Import context changed");
+        }
+        globalScene.ui.showText(i18next.t("menuUiHandler:officialImportConfirm", {
+          defaultValue: "Merge official collection data once? A backup will be saved. Current runs will not be imported.",
+        }), null, () => {
+          globalScene.ui.setOverlayMode(
+            UiMode.CONFIRM,
+            () => { void this.commitOfficialAccount(source, username); },
+            () => {
+              globalScene.ui.revertMode();
+              globalScene.ui.showText("", 0);
+            },
+            false,
+            -98,
+          );
+        });
+      } catch {
+        this.officialImportMessage("officialImportInvalid", "Invalid or unsupported official account PRSV. Nothing was changed.");
+      }
+    }, { once: true });
+    input.click();
+  }
+
+  private async commitOfficialAccount(source: OfficialAccount, username: string | undefined): Promise<void> {
+    if (this.officialImportInProgress) {
+      return;
+    }
+    this.officialImportInProgress = true;
+    let committed = false;
+    try {
+      // Drain the shared save queue before touching the local account key.
+      await this.systemSaveQueue;
+      if (!this.canImportOfficialAccount() || loggedInUser?.username !== username || this.officialImportCompleted) {
+        throw new Error("Import context changed");
+      }
+      const dataKey = `data_${username}`;
+      const backupKey = `hiddenEpic:officialImportBackup:${username}`;
+      const stored = localStorage.getItem(dataKey);
+      const live = this.getSystemSaveData();
+      if (!GameData.isValidSystemSnapshot(live)) {
+        throw new Error("Target account is not loaded");
+      }
+      const serialize = (value: unknown) => JSON.stringify(value, (_key, v) =>
+        typeof v === "bigint" ? (v <= 0x80000000n ? Number(v) : v.toString()) : v,
+      );
+      // Keep unrecognized existing account fields and use the latest loaded account state.
+      const prior = stored ? JSON.parse(decrypt(stored, bypassLogin)) : {};
+      if (stored && (!GameData.isValidSystemSnapshot(GameData.parseSystemData(decrypt(stored, bypassLogin)))
+        || prior.trainerId !== live.trainerId || prior.secretId !== live.secretId)) {
+        throw new Error("Existing local account is invalid or changed");
+      }
+      if (prior.officialImportCompleted === true) {
+        throw new Error("Already imported");
+      }
+      const beforeJson = serialize({ ...prior, ...live });
+      const speciesById = new Map(allSpecies.map(species => [species.speciesId, species]));
+      const result = mergeOfficialAccount(beforeJson, source, {
+        dexMask: id => speciesById.get(id as SpeciesId)?.getFullUnlocksData(),
+        abilityMask: id => {
+          const species = speciesById.get(id as SpeciesId);
+          return species ? AbilityAttr.ABILITY_1
+            | (species.ability2 ? AbilityAttr.ABILITY_2 : 0)
+            | (species.abilityHidden ? AbilityAttr.ABILITY_HIDDEN : 0) : 0;
+        },
+        // In the supplied passive catalog all official starters except Pikachu have
+        // their own passive entry. Pikachu is skipped rather than inventing one.
+        passiveAvailable: id => id !== SpeciesId.PIKACHU && Object.hasOwn(speciesStarterCosts, id),
+        eggOwner: id => getEggMoveOwner(id as SpeciesId),
+        normalEggSlots: (id, entry) => {
+          const pool = getEggMovePool(id as SpeciesId, entry as unknown as StarterData[number]);
+          const slots = pool.map((move, slot) => ({ slot, move }));
+          return getHatchableEggMoveIndices(slots).map(index => slots[index].slot);
+        },
+        voucherKeys: [VoucherType.REGULAR, VoucherType.PLUS, VoucherType.PREMIUM, VoucherType.GOLDEN].map(String),
+      });
+      const parsed = GameData.parseSystemData(result.json);
+      if (!GameData.isValidSystemSnapshot(parsed) || parsed.officialImportCompleted !== true) {
+        throw new Error("Merged snapshot is invalid");
+      }
+      // Backup first; if quota or storage fails, the account is untouched.
+      // Encrypt as a normal portable PRSV so the prior account is exportable.
+      const backup = AES.encrypt(stored ? decrypt(stored, bypassLogin) : beforeJson, saveKey).toString();
+      localStorage.setItem(backupKey, backup);
+      if (localStorage.getItem(backupKey) !== backup || localStorage.getItem(dataKey) !== stored) {
+        throw new Error("Backup or account changed");
+      }
+      const merged = encrypt(result.json, bypassLogin);
+      // Account fields + one-time marker are committed atomically in one key.
+      localStorage.setItem(dataKey, merged);
+      committed = true;
+      this.officialImportCompleted = true;
+      // Block any stale queued/automatic save until the reload initializes the merged account.
+      this.systemLoadBlocked = true;
+      console.info("[OFFICIAL_IMPORT_OK]", result.report);
+      window.location.reload();
+    } catch {
+      if (!committed) {
+        globalScene.ui.revertMode();
+        this.officialImportMessage("officialImportFailed", "Import failed. Your account was not overwritten.");
+      } else {
+        this.officialImportMessage("officialImportReload", "Import saved. Restart the game to finish loading.");
+      }
+    } finally {
+      this.officialImportInProgress = false;
+    }
+  }
+
+  /** Download the pre-migration snapshot for the ordinary offline import menu. */
+  public exportOfficialImportBackup(): void {
+    if (!isApp || !bypassLogin || globalScene.currentBattle) {
+      this.officialImportMessage("officialImportTitleOnly", "Use the offline title screen to import account data.");
+      return;
+    }
+    let backup: string | null;
+    try {
+      backup = localStorage.getItem(`hiddenEpic:officialImportBackup:${loggedInUser?.username}`);
+    } catch {
+      this.officialImportMessage("officialImportFailed", "Unable to read the local backup.");
+      return;
+    }
+    if (!backup) {
+      this.officialImportMessage("officialImportNoBackup", "No official import backup exists.");
+      return;
+    }
+    const link = document.createElement("a");
+    const url = URL.createObjectURL(new Blob([backup], { type: "text/plain" }));
+    link.href = url;
+    link.download = "hidden-epic-before-official-import.prsv";
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   public importData(dataType: GameDataType, slotId = 0): void {

@@ -1,11 +1,11 @@
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { globalScene } from "#app/global-scene";
 import { RunSuccessModifier } from "#app/modifier/modifier";
+import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
-import { isImportantMysteryMonsterBattle } from "#data/mystery-monster-escape";
+import { isGuaranteedMysteryTimeEscape, isImportantMysteryMonsterBattle } from "#data/mystery-monster-escape";
 import { mysteryTimeManager } from "#data/mystery-time/mystery-time-manager";
 import type { BattlerIndex } from "#enums/battler-index";
-import { MarkId } from "#enums/mark-id";
 import { Stat } from "#enums/stat";
 import { StatusEffect } from "#enums/status-effect";
 import { FieldPhase } from "#phases/field-phase";
@@ -77,7 +77,7 @@ export class AttemptRunPhase extends FieldPhase {
 
     // Final guard for commands queued before the encounter was protected.
     // Must precede speed rolls, Smoke Ball, abilities and guaranteed escape effects.
-    if (isImportantMysteryMonsterBattle()) {
+    if (isImportantMysteryMonsterBattle() || kecleonShopManager.isTheftBattleActive()) {
       this.failRun(i18next.t("battle:noEscapeForce"));
       this.end();
       return;
@@ -133,9 +133,7 @@ export class AttemptRunPhase extends FieldPhase {
     // ========================================
     // 4️⃣ 미스터리타임 특수 개체는 확정 도주
     // ========================================
-    const isOminousMysteryBattle =
-      mysteryTimeManager.isActive()
-      && globalScene.getEnemyField().some(enemy => enemy.isMysteryMonster() && enemy.mark === MarkId.MYSTERY);
+    const isOminousMysteryBattle = isGuaranteedMysteryTimeEscape();
 
     if (isOminousMysteryBattle) {
       escapeChance.value = 256;
@@ -178,6 +176,9 @@ export class AttemptRunPhase extends FieldPhase {
     });
 
     if (escapeSuccess) {
+      if (isOminousMysteryBattle) {
+        mysteryTimeManager.markOminousEscaped();
+      }
       if (monsterHouseManager.isActive()) {
         monsterHouseManager.finishEscape();
       }

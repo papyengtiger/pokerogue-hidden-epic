@@ -1,3 +1,4 @@
+import { canUseTrainerGimmick, isLimitedTrainerPokemon, isTrainerZMove, tryUseTrainerGimmick } from "#app/ai/trainer-gimmick-limit";
 import { getActiveLawAbilityHolder } from "#abilities/ability";
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import type { Battle, TurnCommand } from "#app/battle";
@@ -433,9 +434,18 @@ export class TurnStartPhase extends FieldPhase {
       }
 
       switch (preTurnCommand.command) {
-        case Command.TERA:
-          globalScene.phaseManager.pushNew("TeraPhase", pokemon);
+        case Command.TERA: {
+          const action = globalScene.currentBattle.turnCommands[o];
+          // Never Tera a member that is about to use its eligible Z move.
+          if (isLimitedTrainerPokemon(pokemon) && action?.command === Command.FIGHT
+            && action.move && isTrainerZMove(action.move.move) && canUseTrainerGimmick(pokemon, "z")) break;
+          // Consume at phase scheduling, not at AI evaluation: both doubles
+          // cannot reserve Tera in the same turn.
+          if (tryUseTrainerGimmick(pokemon, "tera")) {
+            globalScene.phaseManager.pushNew("TeraPhase", pokemon);
+          }
           break;
+        }
       }
     }
 

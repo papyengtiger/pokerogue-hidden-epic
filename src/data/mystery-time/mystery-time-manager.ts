@@ -1,9 +1,12 @@
 import { globalScene } from "#app/global-scene";
+import { capSideEventEnd, isProtectedSideEventWave, isMysteryEncounterOnWave } from "#data/side-event-wave-protection";
 import { capGenesisSideEventEnd, isGenesisStoryWave } from "#data/genesis/genesis-battles";
 import { capTheOtherLeagueEventEnd, isTheOtherLeagueWave } from "#data/theother/theother-league-waves";
 import { ClassicFixedBossWaves } from "#enums/fixed-boss-waves";
 import { GameModes } from "#enums/game-modes";
 import { MarkId } from "#enums/mark-id";
+import { MysteryMonsterId } from "#enums/mystery-monster-id";
+import type { MysteryMonster } from "#field/pokemon";
 
 /**
  * 미스터리타임의 등급.
@@ -95,6 +98,41 @@ export class MysteryTimeManager {
   private currentSpawnChance = this.baseSpawnChance;
 
   private cooldownUntilWave = 0;
+  private rolledBattles = new WeakSet<object>();
+  private gateOffers = new WeakSet<object>();
+
+  public resetRunState(): void {
+    this.reset();
+    this.cooldownUntilWave = 0;
+    this.currentSpawnChance = this.baseSpawnChance;
+    this.rolledBattles = new WeakSet<object>();
+    this.gateOffers = new WeakSet<object>();
+  }
+
+  public reserveGateOffer(wave: number): void {
+    const battle = globalScene.currentBattle;
+    if (battle?.waveIndex === wave) {
+      this.gateOffers.add(battle);
+    }
+  }
+
+  public isGateOfferReserved(wave: number): boolean {
+    const battle = globalScene.currentBattle;
+    return !!battle && battle.waveIndex === wave && this.gateOffers.has(battle);
+  }
+
+  public blocksOtherEvents(wave: number): boolean {
+    return this.isMysteryTimeWave(wave) || this.isGateOfferReserved(wave);
+  }
+
+  /** Fleeing is not a KO, even if the escape cleanup marks the enemy fainted. */
+  public markOminousEscaped(): void {
+    if (this.isMysteryTimeWave(globalScene.currentBattle.waveIndex)
+      && this.ominousSpawnWave === globalScene.currentBattle.waveIndex && !this.ominousDefeated) {
+      this.ominousSpawned = true;
+      this.ominousSpawnWave = null;
+    }
+  }
 
   /** 종료 후 다시 발생할 수 있기까지의 층 수 */
   private readonly respawnCooldownWaves = 10;
@@ -191,9 +229,11 @@ export class MysteryTimeManager {
     }
 
     if (globalScene.gameMode.modeId === GameModes.THEOTHER) {
-      return capTheOtherLeagueEventEnd(startWave, endWave);
+      endWave = capTheOtherLeagueEventEnd(startWave, endWave);
+    } else if (globalScene.gameMode.modeId === GameModes.GENESIS) {
+      endWave = capGenesisSideEventEnd(startWave, endWave);
     }
-    return globalScene.gameMode.modeId === GameModes.GENESIS ? capGenesisSideEventEnd(startWave, endWave) : endWave;
+    return capSideEventEnd(startWave, endWave);
   }
 
   private getMinimumSpawnWave(): number {
@@ -208,6 +248,7 @@ export class MysteryTimeManager {
     rank: MysteryTimeRank = MysteryTimeRank.RANK_1,
     gateWaves?: number,
   ): void {
+    if (this.active || isProtectedSideEventWave(waveIndex) || isMysteryEncounterOnWave(waveIndex)) return;
     const minimumSpawnWave = this.getMinimumSpawnWave();
 
     if (globalScene.gameMode.isClassic && waveIndex >= 180) {
@@ -275,13 +316,14 @@ export class MysteryTimeManager {
    * 현재 층이 미스터리타임 구간인지 확인.
    */
   public isMysteryTimeWave(waveIndex: number): boolean {
+    if (isProtectedSideEventWave(waveIndex)) return false;
     if (globalScene.gameMode.modeId === GameModes.GENESIS && isGenesisStoryWave(waveIndex)) {
       return false;
     }
     if (globalScene.gameMode.modeId === GameModes.THEOTHER && isTheOtherLeagueWave(waveIndex)) {
       return false;
     }
-    if (globalScene.gameMode.isClassic && waveIndex >= 180) {
+    if (globalScene.gameMode.isClassic && (waveIndex >= 180 || this.isProtectedClassicWave(waveIndex))) {
       return false;
     }
 
@@ -302,7 +344,7 @@ export class MysteryTimeManager {
     if (globalScene.gameMode.modeId === GameModes.THEOTHER && isTheOtherLeagueWave(waveIndex)) {
       return false;
     }
-    return this.active && this.endWave !== null && waveIndex === this.endWave;
+    return this.isMysteryTimeWave(waveIndex) && waveIndex === this.endWave;
   }
 
   /**
@@ -372,7 +414,11 @@ export class MysteryTimeManager {
 
     // 실제 MYSTERY 증표 개체가 존재하며
     // 정말 기절했는지 재검증
-    const ominousMonster = globalScene.getEnemyParty().find(pokemon => pokemon && pokemon.mark === MarkId.MYSTERY);
+    const ominousMonster = globalScene.getEnemyParty().find(pokemon =>
+      pokemon?.isMysteryMonster()
+      && (pokemon as MysteryMonster).mysterySpecies.id === MysteryMonsterId.MYSTERIAN
+      && pokemon.mark === MarkId.MYSTERY
+    );
 
     if (!ominousMonster || !ominousMonster.isFainted()) {
       console.warn("[MYSTERY_TIME_OMINOUS_DEFEAT_REJECTED]", {
@@ -399,7 +445,12 @@ export class MysteryTimeManager {
    * 보스 격파 처리.
    */
   public defeatBoss(): void {
-    if (!this.active) {
+    if (!this.shouldSpawnBoss(globalScene.currentBattle.waveIndex)
+      || !globalScene.getEnemyParty().some(pokemon =>
+        pokemon?.isMysteryMonster()
+        && (pokemon as MysteryMonster).mysterySpecies.id === MysteryMonsterId.DEMONSTERY
+        && pokemon.isFainted()
+      )) {
       return;
     }
 
@@ -419,7 +470,10 @@ export class MysteryTimeManager {
    * 미스터리타임 종료.
    */
   public finish(): void {
+    if (!this.active) return;
     const finishedWave = globalScene.currentBattle.waveIndex;
+    // Keep this floor reserved until the Battle object changes, including post-battle shops.
+    this.reserveGateOffer(finishedWave);
 
     this.cooldownUntilWave = finishedWave + this.respawnCooldownWaves;
 
@@ -449,6 +503,7 @@ export class MysteryTimeManager {
     }
 
     const wave = globalScene.currentBattle.waveIndex;
+    if (isProtectedSideEventWave(wave) || isMysteryEncounterOnWave(wave)) return false;
 
     if (globalScene.gameMode.isClassic && wave >= 180) {
       return false;
@@ -499,6 +554,9 @@ export class MysteryTimeManager {
     // ========================================
     // 실제 등장 판정
     // ========================================
+    const battle = globalScene.currentBattle;
+    if (this.rolledBattles.has(battle)) return false;
+    this.rolledBattles.add(battle);
     const chanceUsed = this.currentSpawnChance;
 
     const roll = globalScene.currentBattle.randSeedInt(100);
@@ -556,6 +614,19 @@ export class MysteryTimeManager {
 
       currentSpawnChance: this.currentSpawnChance,
     };
+  }
+
+  public enforceProtectedWaves(currentWave: number): void {
+    if (!this.active || this.startWave === null || this.endWave === null) return;
+    this.endWave = Math.min(this.endWave, this.calculateEndWave(this.startWave));
+    // Do not invent a new boss on a shortened/expired already-saved encounter.
+    if (this.endWave <= this.startWave || currentWave > this.endWave || isProtectedSideEventWave(currentWave)) {
+      this.reset();
+      return;
+    }
+    if (this.ominousSpawnWave !== null && this.ominousSpawnWave >= this.endWave && !this.ominousSpawned) {
+      this.ominousSpawnWave = null;
+    }
   }
 
   public restore(data: MysteryTimeSaveData): void {

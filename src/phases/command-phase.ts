@@ -7,7 +7,7 @@ import { allMoves } from "#data/data-lists";
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
 import { openRogueScannerMenu } from "#data/monster-house/rogue-scanner";
-import { isImportantMysteryMonsterBattle } from "#data/mystery-monster-escape";
+import { isGuaranteedMysteryTimeEscape, isImportantMysteryMonsterBattle } from "#data/mystery-monster-escape";
 import { isUncatchableStoryFinalBoss } from "#data/story-final-boss-capture";
 import { isTrapItemBanned, isTrapPokemonSealed } from "#data/trap/trap-seal-state";
 import { AbilityId } from "#enums/ability-id";
@@ -144,7 +144,7 @@ export class CommandPhase extends FieldPhase {
       if (
         queuedMove.move !== MoveId.NONE
         && !isVirtual(queuedMove.useMode)
-        && !movesetQueuedMove?.isUsable(playerPokemon, isIgnorePP(queuedMove.useMode), true)
+        && !movesetQueuedMove?.isUsable(playerPokemon, isIgnorePP(queuedMove.useMode), true)?.[0]
       ) {
         entriesToDelete++;
       } else {
@@ -358,6 +358,12 @@ export class CommandPhase extends FieldPhase {
     );
   }
 
+  /** Whether the active player has any selectable learned attack or status move. */
+  public hasSelectableFightMove(ignorePP = false): boolean {
+    const pokemon = this.getPokemon();
+    return pokemon.getMoveset().some((_, index) => pokemon.trySelectMove(index, ignorePP, true));
+  }
+
   /**
    * Helper method for {@linkcode handleFightCommand} that returns the moveID for the phase
    * based on the move passed in or the cursor.
@@ -391,12 +397,15 @@ export class CommandPhase extends FieldPhase {
     const isCatchQuestTarget = this.isQuestCatchTargetBattle();
 
     const ignorePP = isIgnorePP(useMode);
-    const canUse = cursor === -1 || playerPokemon.trySelectMove(cursor, ignorePP);
+    // -1 is also the explicit no-action/queued NONE sentinel. Do not turn
+    // recharge/other forced skips into a free Struggle.
+    const manualSelection = cursor >= 0 && move === undefined;
+    const canUse = cursor === -1 || playerPokemon.trySelectMove(cursor, ignorePP, manualSelection);
     const reason = "이 기술은 현재 사용할 수 없습니다.";
 
-    const useStruggle = canUse
-      ? false
-      : cursor > -1 && !playerPokemon.getMoveset().some(m => m.isUsable(playerPokemon, ignorePP, true));
+    // isUsable returns a tuple; checking the array itself is always truthy.
+    // Fall back only for a genuine player selection with no selectable move.
+    const useStruggle = manualSelection && !canUse && !this.hasSelectableFightMove(ignorePP);
 
     if (!canUse && !useStruggle) {
       console.error("Cannot use move:", reason);
@@ -405,6 +414,7 @@ export class CommandPhase extends FieldPhase {
     }
 
     const moveId = useStruggle ? MoveId.STRUGGLE : this.computeMoveId(playerPokemon, cursor, move);
+    const resolvedUseMode = useStruggle ? MoveUseMode.NORMAL : useMode;
 
     // ✅ FLING: 아이템 선택이 먼저다 (turnCommands 확정 전에!)
     if (moveId === MoveId.FLING) {
@@ -520,8 +530,8 @@ export class CommandPhase extends FieldPhase {
     const turnCommand: TurnCommand = {
       command: Command.FIGHT,
       cursor,
-      move: { move: moveId, targets: [], useMode },
-      args: [useMode, move],
+      move: { move: moveId, targets: [], useMode: resolvedUseMode },
+      args: [resolvedUseMode, move],
     };
     const preTurnCommand: TurnCommand = {
       command,
@@ -1040,10 +1050,10 @@ export class CommandPhase extends FieldPhase {
    * @param cursor - The index of the option that the cursor is on
    * @returns Whether the pokemon is able to leave the field, indicating the command phase should end
    */
-  private tryLeaveField(cursor?: number, isBatonSwitch = false): boolean {
+  private tryLeaveField(cursor?: number, isBatonSwitch = false, guaranteedEscape = false): boolean {
     const currentBattle = globalScene.currentBattle;
 
-    if (isBatonSwitch || !this.handleTrap()) {
+    if (isBatonSwitch || guaranteedEscape || !this.handleTrap()) {
       currentBattle.turnCommands[this.fieldIndex] = this.isSwitch
         ? {
             command: Command.POKEMON,
@@ -1085,6 +1095,10 @@ export class CommandPhase extends FieldPhase {
     if (kecleonShopManager.isTheftBattleActive()) {
       this.queueShowText("battle:noEscapeKecleon");
       return false;
+    }
+
+    if (isGuaranteedMysteryTimeEscape()) {
+      return this.tryLeaveField(undefined, false, true);
     }
 
     const isCatchQuestTarget = this.isQuestCatchTargetBattle();

@@ -29,6 +29,7 @@ export class MysteryTimeRewardPhase extends BattlePhase {
   public readonly phaseName = "MysteryTimeRewardPhase";
 
   private readonly rank: MysteryTimeRank;
+  private readonly battle = globalScene.currentBattle;
 
   constructor() {
     super();
@@ -46,7 +47,10 @@ export class MysteryTimeRewardPhase extends BattlePhase {
     /*
      * 중복 지급 방지.
      */
-    if (mysteryTimeManager.isRewardGranted()) {
+    if (this.battle !== globalScene.currentBattle
+      || !mysteryTimeManager.isFinalWave(this.battle.waveIndex)
+      || !mysteryTimeManager.isBossDefeated()
+      || mysteryTimeManager.isRewardGranted()) {
       console.warn("[MYSTERY_TIME_REWARD_ALREADY_GRANTED]", {
         rank: this.rank,
       });
@@ -62,6 +66,8 @@ export class MysteryTimeRewardPhase extends BattlePhase {
      *
      * 몬스터소굴보다 조금 높은 보상.
      */
+    // Claim before any side effects so duplicate queued phases cannot pay twice.
+    mysteryTimeManager.markRewardGranted();
     const moneyMultipliers = [0, 3, 5, 7, 10, 15] as const;
 
     const roguePointRewards = [0, 100, 200, 350, 500, 750] as const;
@@ -121,8 +127,6 @@ export class MysteryTimeRewardPhase extends BattlePhase {
     /*
      * 보상 지급 완료 플래그.
      */
-    mysteryTimeManager.markRewardGranted();
-
     const userLocale = navigator.language || "ko-KR";
 
     const formattedMoney = moneyAmount.value.toLocaleString(userLocale);
@@ -196,6 +200,7 @@ export class MysteryTimeRewardPhase extends BattlePhase {
         });
 
         mysteryTimeManager.finish();
+        globalScene.toggleMysteryTimeGrayscale(false);
 
         globalScene.playBgm(undefined, true);
 

@@ -1,6 +1,8 @@
 import { globalScene } from "#app/global-scene";
+import { isNewShopOrHouseBlocked, isMysteryEncounterOnWave } from "#data/side-event-wave-protection";
 import { isGenesisStoryWave } from "#data/genesis/genesis-battles";
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
+import { mysteryTimeManager } from "#data/mystery-time/mystery-time-manager";
 import { getMarkTier } from "#data/mark";
 import { pokemonFormChanges, type SpeciesFormChange } from "#data/pokemon-forms";
 import { isTheOtherLeagueWave } from "#data/theother/theother-league-waves";
@@ -179,7 +181,7 @@ export class MonsterHouseManager {
 
   public restore(data: MonsterHouseSaveData, members: any[]): void {
     // 이전 버전의 저장 데이터도 클래식 180층 이후 구간에서는 소굴을 복구하지 않는다.
-    if (globalScene.gameMode.isClassic && data.waveIndex !== null && data.waveIndex >= 180) {
+    if (data.waveIndex !== null && isNewShopOrHouseBlocked(data.waveIndex)) {
       console.warn("[MONSTER_HOUSE_RESTORE_BLOCKED_CLASSIC_FINAL_WAVES]", { wave: data.waveIndex });
       this.reset();
       this.syncBattleState();
@@ -667,7 +669,19 @@ export class MonsterHouseManager {
   }
 
   public checkSpawn(context: MonsterHouseSpawnContext): boolean {
-    if (this.isMysteryGateReserved(context.waveIndex)) {
+    if (isMysteryEncounterOnWave(context.waveIndex)
+      || kecleonShopManager.isTheftChaseWave(context.waveIndex)
+      || (kecleonShopManager.hasShop() && kecleonShopManager.getGeneratedWave() === context.waveIndex)) {
+      if (this.active) this.reset();
+      this.syncBattleState();
+      return false;
+    }
+    if (isNewShopOrHouseBlocked(context.waveIndex)) {
+      if (this.active) this.reset();
+      this.syncBattleState();
+      return false;
+    }
+    if (this.isMysteryGateReserved(context.waveIndex) || mysteryTimeManager.blocksOtherEvents(context.waveIndex)) {
       this.reserveMysteryGateWave(context.waveIndex);
       console.log("[MONSTER_HOUSE_BLOCKED_BY_MYSTERY_GATE]", { wave: context.waveIndex });
       return false;
@@ -796,7 +810,14 @@ export class MonsterHouseManager {
 
   public start(totalEnemies: number, rank?: MonsterHouseRank): void {
     const wave = globalScene.currentBattle?.waveIndex;
-    if (wave !== undefined && this.isMysteryGateReserved(wave)) {
+    if (wave !== undefined && (isMysteryEncounterOnWave(wave)
+      || kecleonShopManager.isTheftChaseWave(wave)
+      || (kecleonShopManager.hasShop() && kecleonShopManager.getGeneratedWave() === wave))) {
+      if (this.active) this.reset();
+      this.syncBattleState();
+      return;
+    }
+    if (wave !== undefined && (isNewShopOrHouseBlocked(wave) || this.isMysteryGateReserved(wave) || mysteryTimeManager.blocksOtherEvents(wave))) {
       this.reserveMysteryGateWave(wave);
       return;
     }

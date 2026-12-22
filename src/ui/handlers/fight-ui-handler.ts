@@ -169,7 +169,9 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
       ? pokemon.getRestrictingTag(moveId, pokemon)
       : null;
 
-  if (restrictingTag) {
+  // A restricted selected slot should still trigger Struggle if every
+  // learned move is unavailable. Otherwise preserve the existing UI error.
+  if (restrictingTag && phase.hasSelectableFightMove()) {
   ui.playError();
 
   const message =

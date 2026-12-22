@@ -1,3 +1,4 @@
+import { canUseTrainerGimmick, normalizeTrainerGimmickMember, trainerGimmickForForm } from "#app/ai/trainer-gimmick-limit";
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import type { FixedBattleConfig } from "#app/battle";
 import { Battle } from "#app/battle";
@@ -38,6 +39,7 @@ import { isGenesisClassicTrainerWave, isGenesisStoryWave } from "#data/genesis/g
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
 import type { MysteryMonsterSpecies } from "#data/mystery-monster-species";
+import { isProtectedSideEventWave } from "#data/side-event-wave-protection";
 import { mysteryTimeManager } from "#data/mystery-time/mystery-time-manager";
 import type { SpeciesFormChange } from "#data/pokemon-forms";
 import { pokemonFormChanges } from "#data/pokemon-forms";
@@ -1476,6 +1478,7 @@ export class BattleScene extends SceneBase {
     }
 
     pokemon.init();
+    if (!dataSource) normalizeTrainerGimmickMember(pokemon, this.getEnemyParty());
     (pokemon as any).debugHp?.("AFTER_ENEMY_INIT");
     return pokemon;
   }
@@ -1634,6 +1637,7 @@ export class BattleScene extends SceneBase {
     // 새로운 플레이로 전환할 때 이전 캘리몬 분노/추격 상태를 제거한다.
     // 저장판 이어하기는 game-data.ts의 loadSaveData()에서 다시 복원한다.
     kecleonShopManager.resetRunState();
+    mysteryTimeManager.resetRunState();
 
     if (clearData) {
       this.gameData = new GameData();
@@ -1867,6 +1871,16 @@ export class BattleScene extends SceneBase {
       console.log("[THEOTHER_300_RESTART_FROM_ZINNIA]", { wave: newWaveIndex });
     }
 
+    if (isProtectedSideEventWave(newWaveIndex)) {
+      if (kecleonShopManager.isTheftBattleActive()) kecleonShopManager.finishTheftChase();
+      if (kecleonShopManager.hasShop()) kecleonShopManager.clearShop();
+      if (monsterHouseManager.isActive()) monsterHouseManager.reset();
+      if (mysteryTimeManager.isActive()) {
+        mysteryTimeManager.reset();
+        this.toggleMysteryTimeGrayscale(false);
+      }
+    }
+
     let newDouble: boolean | undefined;
     let newBattleType: BattleType;
     let newTrainer: Trainer | undefined;
@@ -1948,6 +1962,26 @@ export class BattleScene extends SceneBase {
       console.log("[THEOTHER_MONSTER_BATTLE_SELECTED]", {
         wave: newWaveIndex,
       });
+    } else if (kecleonShopManager.isTheftChaseWave(newWaveIndex)) {
+      // Established raid takes priority before any random trainer or ME roll.
+      if (mysteryTimeManager.isActive()) {
+        mysteryTimeManager.finish();
+        this.toggleMysteryTimeGrayscale(false);
+      }
+      newBattleType = BattleType.WILD;
+      newDouble = false;
+    } else if (mysteryTimeManager.isMysteryTimeWave(newWaveIndex)) {
+      // Select the Mystery Time wild battle before random trainer/ME selection.
+      newBattleType = BattleType.WILD;
+      if (mysteryTimeManager.shouldSpawnBoss(newWaveIndex)) newDouble = false;
+    } else if (
+      !isProtectedSideEventWave(newWaveIndex)
+      && ((kecleonShopManager.hasShop() && kecleonShopManager.getGeneratedWave() === newWaveIndex)
+        || (monsterHouseManager.isActive() && monsterHouseManager.getWaveIndex() === newWaveIndex))
+    ) {
+      // Already generated/restored event: no ME or trainer RNG on its own floor.
+      newBattleType = BattleType.WILD;
+      newDouble = false;
     } else if (this.gameMode.isFixedBattle(newWaveIndex) && trainerData === undefined) {
       battleConfig = this.gameMode.getFixedBattle(newWaveIndex);
       newDouble = battleConfig.double;
@@ -2066,6 +2100,7 @@ export class BattleScene extends SceneBase {
       // Can only occur in place of a standard (non-boss) wild battle, waves 10-180
       if (
         !isTheOtherMonsterWave
+        && !this.hasExclusiveSideEvent(newWaveIndex)
         && !Overrides.BATTLE_TYPE_OVERRIDE
         && (this.isWaveMysteryEncounter(newBattleType, newWaveIndex) || newBattleType === BattleType.MYSTERY_ENCOUNTER)
       ) {
@@ -2172,6 +2207,10 @@ export class BattleScene extends SceneBase {
 
     if (this.gameMode.modeId !== GameModes.TUTORIAL && companionManager.hasActive() && companionCanBattle) {
       newDouble = true;
+    }
+
+    if (kecleonShopManager.isTheftChaseWave(newWaveIndex) || mysteryTimeManager.shouldSpawnBoss(newWaveIndex)) {
+      newDouble = false;
     }
 
     this.executeWithSeedOffset(
@@ -4966,6 +5005,8 @@ export class BattleScene extends SceneBase {
         matchingFormChange = matchingFormChangeOpts[0];
       }
       if (matchingFormChange) {
+        const gimmick = trainerGimmickForForm(matchingFormChange.formKey);
+        if (gimmick && !canUseTrainerGimmick(pokemon, gimmick)) return false;
         let phase: Phase;
         if (pokemon.isPlayer() && !matchingFormChange.quiet) {
           phase = this.phaseManager.create("FormChangePhase", pokemon, matchingFormChange, modal);
@@ -5148,10 +5189,10 @@ export class BattleScene extends SceneBase {
 
     const party = hasCompanion ? [...playerParty, ...companionParty] : playerParty;
 
-    // ========================================
-    // Hidden Epic - 전투 노력치 지급
-    // 모든 능력치 EV +1
-    // ========================================
+    // 균형학습장치: 전투 미참여 포켓몬에게 친밀도/전투 EV를
+    // 스택당 20% 공유한다. 실제 전투 참여자는 항상 100%를 받는다.
+    const expBalanceModifier = this.findActiveModifier(m => m instanceof ExpBalanceModifier) as ExpBalanceModifier;
+    const growthShareRate = Math.max(0, Math.min(5, expBalanceModifier?.getStackCount() ?? 0)) / 5;
     const isPracticeBattle = !!(this.currentBattle as any)?.isPracticeBattle;
 
     if (pokemonDefeated && !isPracticeBattle && participantIds.size > 0) {
@@ -5161,6 +5202,11 @@ export class BattleScene extends SceneBase {
       );
 
       for (const pokemon of evRecipients.values()) {
+        const evRate = participantIds.has(pokemon.id) ? 1 : growthShareRate;
+        if (evRate <= 0) {
+          continue;
+        }
+
         const beforeEvs = [...pokemon.evs];
         const beforeIvs = [...pokemon.ivs];
 
@@ -5174,7 +5220,9 @@ export class BattleScene extends SceneBase {
           expectedBonusActive: diligentMultiplier !== 1,
         });
 
-        pokemon.addEvs(1);
+        // addEvs handles seeded fractional rounding and the diligent card bonus.
+        // EV training consumables use their own path and are not shared.
+        pokemon.addEvs(evRate);
 
         console.log("[HIDDEN_EPIC_EV_GAIN]", {
           pokemon: pokemon.name,
@@ -5190,7 +5238,6 @@ export class BattleScene extends SceneBase {
     }
 
     const expShareModifier = this.findActiveModifier(m => m instanceof ExpShareModifier) as ExpShareModifier;
-    const expBalanceModifier = this.findActiveModifier(m => m instanceof ExpBalanceModifier) as ExpBalanceModifier;
     const nonFaintedPartyMembers = party.filter(p => p.hp);
     const expPartyMembers = nonFaintedPartyMembers.filter(p => p.level < this.getMaxExpLevel());
     const partyMemberExp: number[] = [];
@@ -5228,6 +5275,9 @@ export class BattleScene extends SceneBase {
       for (const partyMember of nonFaintedPartyMembers) {
         const pId = partyMember.id;
         const participated = participantIds.has(pId);
+        if (!participated && pokemonDefeated && !isPracticeBattle && growthShareRate > 0) {
+          partyMember.addFriendship(FRIENDSHIP_GAIN_FROM_BATTLE, false, growthShareRate);
+        }
         if (participated && pokemonDefeated) {
           partyMember.addFriendship(FRIENDSHIP_GAIN_FROM_BATTLE);
           const machoBraceModifier = partyMember.getHeldItems().find(m => m instanceof PokemonIncrementingStatModifier);
@@ -5379,34 +5429,6 @@ export class BattleScene extends SceneBase {
         partyMemberExp.push(finalExp);
       }
 
-      if (expBalanceModifier) {
-        let totalLevel = 0;
-        let totalExp = 0;
-        expPartyMembers.forEach((expPartyMember, epm) => {
-          totalExp += partyMemberExp[epm];
-          totalLevel += expPartyMember.level;
-        });
-
-        const medianLevel = Math.floor(totalLevel / expPartyMembers.length);
-
-        const recipientExpPartyMemberIndexes: number[] = [];
-        expPartyMembers.forEach((expPartyMember, epm) => {
-          if (expPartyMember.level <= medianLevel) {
-            recipientExpPartyMemberIndexes.push(epm);
-          }
-        });
-
-        const splitExp = Math.floor(totalExp / recipientExpPartyMemberIndexes.length);
-
-        expPartyMembers.forEach((_partyMember, pm) => {
-          partyMemberExp[pm] = Phaser.Math.Linear(
-            partyMemberExp[pm],
-            recipientExpPartyMemberIndexes.indexOf(pm) > -1 ? splitExp : 0,
-            0.2 * expBalanceModifier.getStackCount(),
-          );
-        });
-      }
-
       for (let pm = 0; pm < expPartyMembers.length; pm++) {
         const exp = partyMemberExp[pm];
 
@@ -5429,6 +5451,13 @@ export class BattleScene extends SceneBase {
     }
   }
 
+  private hasExclusiveSideEvent(waveIndex: number): boolean {
+    return mysteryTimeManager.blocksOtherEvents(waveIndex)
+      || kecleonShopManager.isTheftChaseWave(waveIndex)
+      || (kecleonShopManager.hasShop() && kecleonShopManager.getGeneratedWave() === waveIndex)
+      || (monsterHouseManager.isActive() && monsterHouseManager.getWaveIndex() === waveIndex);
+  }
+
   /**
    * Returns if a wave COULD spawn a {@linkcode MysteryEncounter}.
    * Even if returns `true`, does not guarantee that a wave will actually be a ME.
@@ -5438,6 +5467,7 @@ export class BattleScene extends SceneBase {
     const [lowestMysteryEncounterWave, highestMysteryEncounterWave] = this.gameMode.getMysteryEncounterLegalWaves();
     return (
       this.gameMode.hasMysteryEncounters
+      && !this.hasExclusiveSideEvent(waveIndex)
       && battleType === BattleType.WILD
       && !this.gameMode.isBoss(waveIndex)
       && waveIndex % 10 !== 1

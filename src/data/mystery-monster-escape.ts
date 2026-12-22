@@ -1,5 +1,7 @@
 import { globalScene } from "#app/global-scene";
 import { getGenesisBattlePlan } from "#data/genesis/genesis-battles";
+import { mysteryTimeManager } from "#data/mystery-time/mystery-time-manager";
+import { MarkId } from "#enums/mark-id";
 import { GameModes } from "#enums/game-modes";
 import { MysteryMonsterId } from "#enums/mystery-monster-id";
 import type { MysteryMonster } from "#field/pokemon";
@@ -33,6 +35,16 @@ export function isImportantMysteryMonsterBattle(): boolean {
     return true;
   }
 
+  // Only the actual awakened Demonstery fight is locked during Mystery Time.
+  // Do not lock all Mystery Monsters or an unawakened final floor.
+  if (mysteryTimeManager.isMysteryTimeWave(wave)
+      && globalScene.getEnemyParty().some(pokemon =>
+        pokemon?.isMysteryMonster()
+        && (pokemon as MysteryMonster).mysterySpecies.id === MysteryMonsterId.DEMONSTERY
+      )) {
+    return true;
+  }
+
   // Check the whole roster, not just the current field or a single living boss.
   // A fainted boss or an off-field boss must not unlock the remaining battle.
   return globalScene
@@ -40,5 +52,17 @@ export function isImportantMysteryMonsterBattle(): boolean {
     .some(
       pokemon =>
         pokemon?.isMysteryMonster() && IMPORTANT_MYSTERY_MONSTERS.has((pokemon as MysteryMonster).mysterySpecies.id),
+    );
+}
+
+/** The marked Mysterian is always escapable, including traps that block normal Run. */
+export function isGuaranteedMysteryTimeEscape(): boolean {
+  const battle = globalScene.currentBattle;
+  return !!battle && mysteryTimeManager.isMysteryTimeWave(battle.waveIndex)
+    && !mysteryTimeManager.shouldSpawnBoss(battle.waveIndex)
+    && globalScene.getEnemyField().some(pokemon =>
+      pokemon?.isMysteryMonster()
+      && (pokemon as MysteryMonster).mysterySpecies.id === MysteryMonsterId.MYSTERIAN
+      && pokemon.mark === MarkId.MYSTERY && !pokemon.isFainted()
     );
 }

@@ -305,6 +305,28 @@ export class MenuUiHandler extends MessageUiHandler {
         keepOpen: true,
       });
     }
+    if (isApp && bypassLogin) {
+      manageDataOptions.push(
+        {
+          label: i18next.t("menuUiHandler:importOfficialAccount", { defaultValue: "Import official PokéRogue data" }),
+          handler: () => {
+            ui.revertMode();
+            globalScene.gameData.importOfficialAccount();
+            return true;
+          },
+          keepOpen: true,
+        },
+        {
+          label: i18next.t("menuUiHandler:exportOfficialImportBackup", { defaultValue: "Export pre-import backup" }),
+          handler: () => {
+            ui.revertMode();
+            globalScene.gameData.exportOfficialImportBackup();
+            return true;
+          },
+          keepOpen: true,
+        },
+      );
+    }
     manageDataOptions.push(
       {
         label: i18next.t("menuUiHandler:exportData"),

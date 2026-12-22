@@ -1,8 +1,10 @@
+import { initializeTrainerGimmicks, normalizeTrainerGimmickMember } from "#app/ai/trainer-gimmick-limit";
 import { finalizeAdaptiveLevelParty, markAdaptiveLevelParty } from "#app/ai/adaptive-level-party";
 import { distributeAdaptiveEnemyLevels, getAdaptiveEnemyLevelTarget } from "#app/ai/adaptive-level";
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { PLAYER_PARTY_MAX_SIZE, WEIGHT_INCREMENT_ON_SPAWN_MISS } from "#app/constants";
 import { globalScene } from "#app/global-scene";
+import { isNewShopOrHouseBlocked, isProtectedSideEventWave } from "#data/side-event-wave-protection";
 import { getPokemonNameWithAffix } from "#app/messages";
 import Overrides from "#app/overrides";
 import { handleTutorial, Tutorial } from "#app/tutorial";
@@ -731,6 +733,11 @@ export class EncounterPhase extends BattlePhase {
       return;
     }
     const wave = globalScene.currentBattle.waveIndex;
+    const currentBattle = globalScene.currentBattle as typeof globalScene.currentBattle & { rebuildProtectedSideEvent?: boolean };
+    if (currentBattle.rebuildProtectedSideEvent) {
+      this.loaded = false;
+      delete currentBattle.rebuildProtectedSideEvent;
+    }
 
     const isGenesisFixed = globalScene.gameMode.modeId === GameModes.GENESIS && isGenesisStoryWave(wave);
     // ★ 저장 후 로드된 캘리몬 추격전 복원
@@ -757,6 +764,9 @@ export class EncounterPhase extends BattlePhase {
     if (
       !isGenesisFixed
       && this.loaded
+      && !isNewShopOrHouseBlocked(wave)
+      && !globalScene.currentBattle.isBattleMysteryEncounter()
+      && !mysteryTimeManager.isMysteryTimeWave(wave)
       && kecleonShopManager.hasShop()
       && !kecleonShopManager.isTheftBattleActive()
       && kecleonShopManager.getGeneratedWave() === wave
@@ -775,7 +785,8 @@ export class EncounterPhase extends BattlePhase {
     // 거절해도 동일 웨이브에서 재추첨하거나 재질문하지 않습니다.
     const gateBattle = globalScene.currentBattle;
     if (
-      !monsterHouseManager.isMysteryGateReserved(wave)
+      !isProtectedSideEventWave(wave)
+      && !monsterHouseManager.isMysteryGateReserved(wave)
       && !(globalScene.gameMode.modeId === GameModes.GENESIS && isGenesisStoryWave(wave))
       && !this.loaded
       && gateBattle.battleType === BattleType.WILD
@@ -783,12 +794,14 @@ export class EncounterPhase extends BattlePhase {
       && !mysteryTimeManager.isActive()
       && !monsterHouseManager.isActive()
       && !kecleonShopManager.isTheftBattleActive()
+      && !(kecleonShopManager.hasShop() && kecleonShopManager.getGeneratedWave() === wave)
       && mysteryTimeManager.shouldSpawn()
     ) {
       this.mysteryGateDecisionResolved = true;
       // A gate offer consumes this floor's special encounter slot even when the
       // player declines. Do not roll a monster house while the prompt is open.
       monsterHouseManager.reserveMysteryGateWave(wave);
+      mysteryTimeManager.reserveGateOffer(wave);
 
       let choiceShown = false;
       let choiceHandled = false;
@@ -890,6 +903,9 @@ export class EncounterPhase extends BattlePhase {
     }
 
     globalScene.eventTarget.dispatchEvent(new EncounterPhaseEvent());
+    if (isNewShopOrHouseBlocked(wave) && monsterHouseManager.isActive()) {
+      monsterHouseManager.reset();
+    }
 
     // In case an encounter-start listener attempted a late special-event spawn,
     // enforce the same reservation before generating any enemy or loading assets.
@@ -999,6 +1015,14 @@ export class EncounterPhase extends BattlePhase {
         throw new Error(`[GENESIS_STORY_WAVE_PARTY_SIZE] ${battle.waveIndex}`);
       }
     } else if (isKecleonRaid) {
+      if (mysteryTimeManager.isActive()) {
+        mysteryTimeManager.finish();
+        globalScene.toggleMysteryTimeGrayscale(false);
+      }
+      // A stale normal ME must never initialize its dialogue/assets during a raid.
+      (battle as any).mysteryEncounter = undefined;
+      (battle as any).mysteryEncounterType = undefined;
+      (battle as any).trainer = undefined;
       // 소굴 상태가 혹시 남아 있으면 제거
       if (monsterHouseManager.isActive()) {
         console.warn("[MONSTER_HOUSE_REMOVED_BY_KECLEON_RAID]", {
@@ -1029,6 +1053,10 @@ export class EncounterPhase extends BattlePhase {
     // 기존 트레이너/소굴보다 우선
     // ========================================
     else if (mysteryTimeManager.isMysteryTimeWave(battle.waveIndex)) {
+      // A stale saved shop must not be restored over an active Mystery Time floor.
+      if (kecleonShopManager.hasShop() && kecleonShopManager.getGeneratedWave() === battle.waveIndex) {
+        kecleonShopManager.clearShop();
+      }
       // 잘못 남은 소굴 상태 제거
       if (monsterHouseManager.isActive()) {
         console.warn("[MONSTER_HOUSE_REMOVED_BY_MYSTERY_TIME]", {
@@ -1041,7 +1069,7 @@ export class EncounterPhase extends BattlePhase {
       // 예정되어 있던 트레이너전을 야생전으로 치환
       // 예정되어 있던 트레이너전을
       // 미스터리타임 야생전 형식으로 치환
-      if (battle.battleType === BattleType.TRAINER) {
+      if (battle.battleType === BattleType.TRAINER || battle.isBattleMysteryEncounter()) {
         console.log("[TRAINER_BATTLE_SUPPRESSED_BY_MYSTERY_TIME]", {
           wave: battle.waveIndex,
           loaded: this.loaded,
@@ -1050,6 +1078,8 @@ export class EncounterPhase extends BattlePhase {
 
         (battle as any).battleType = BattleType.WILD;
         (battle as any).trainer = undefined;
+        (battle as any).mysteryEncounter = undefined;
+        (battle as any).mysteryEncounterType = undefined;
         (battle as any).double = false;
 
         // ========================================
@@ -1102,14 +1132,23 @@ export class EncounterPhase extends BattlePhase {
       });
     }
 
+    // A valid ME should not initialize a stale side-event party.
+    if (!isKecleonRaid && battle.isBattleMysteryEncounter() && monsterHouseManager.isActive()) {
+      monsterHouseManager.reset();
+    }
+
     // Generate and Init Mystery Encounter
+    if (isKecleonRaid || mysteryTimeManager.isMysteryTimeWave(battle.waveIndex)) {
+      (battle as any).mysteryEncounter = undefined;
+      (battle as any).mysteryEncounterType = undefined;
+    }
     if (battle.isBattleMysteryEncounter() && !battle.mysteryEncounter) {
       globalScene.executeWithSeedOffset(() => {
         const currentSessionEncounterType = battle.mysteryEncounterType;
         battle.mysteryEncounter = globalScene.getMysteryEncounter(currentSessionEncounterType);
       }, battle.waveIndex * 16);
     }
-    const mysteryEncounter = battle.mysteryEncounter;
+    const mysteryEncounter = isKecleonRaid || mysteryTimeManager.isMysteryTimeWave(battle.waveIndex) ? undefined : battle.mysteryEncounter;
     if (mysteryEncounter) {
       // If ME has an onInit() function, call it
       // Usually used for calculating rand data before initializing anything visual
@@ -1514,6 +1553,8 @@ export class EncounterPhase extends BattlePhase {
         this.applyMonthlyFinalBossForm(enemyPokemon);
       }
 
+      normalizeTrainerGimmickMember(enemyPokemon, battle.enemyParty.slice(0, e));
+
       if (e < (battle.double ? 2 : 1)) {
         enemyPokemon.setX(-66 + enemyPokemon.getFieldPositionOffset()[0]);
         enemyPokemon.fieldSetup(true);
@@ -1578,6 +1619,8 @@ export class EncounterPhase extends BattlePhase {
       console.log("Moveset:", moveset);
       return true;
     });
+
+    initializeTrainerGimmicks();
 
     // Some scripted factories override levels or generate a complete party
     // themselves. Finalize actual opponents before saving/first summon.

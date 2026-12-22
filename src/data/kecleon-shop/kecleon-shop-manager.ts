@@ -1,6 +1,8 @@
 import { globalScene } from "#app/global-scene";
+import { capSideEventEnd, isNewShopOrHouseBlocked, isProtectedSideEventWave, isMysteryEncounterOnWave } from "#data/side-event-wave-protection";
 import { capGenesisSideEventEnd, isGenesisStoryWave } from "#data/genesis/genesis-battles";
 import { capTheOtherLeagueEventEnd, isTheOtherLeagueWave } from "#data/theother/theother-league-waves";
+import { mysteryTimeManager } from "#data/mystery-time/mystery-time-manager";
 import { ClassicFixedBossWaves } from "#enums/fixed-boss-waves";
 import { GameModes } from "#enums/game-modes";
 import { ModifierPoolType } from "#enums/modifier-pool-type";
@@ -166,6 +168,10 @@ export class KecleonShopManager {
   }
 
   public startTheftChase(startWave: number): void {
+    if (isProtectedSideEventWave(startWave) || mysteryTimeManager.isMysteryTimeWave(startWave) || isMysteryEncounterOnWave(startWave)) {
+      this.finishTheftChase();
+      return;
+    }
     this.theftBattleActive = true;
     this.theftStartWave = startWave;
     this.theftEndWave = this.calculateTheftChaseEndWave(startWave);
@@ -187,7 +193,7 @@ export class KecleonShopManager {
     if (globalScene.gameMode.modeId === GameModes.THEOTHER && isTheOtherLeagueWave(wave)) {
       return false;
     }
-    return this.theftBattleActive && wave >= this.theftStartWave && wave <= this.theftEndWave;
+    return this.theftBattleActive && !isProtectedSideEventWave(wave) && wave >= this.theftStartWave && wave <= this.theftEndWave;
   }
 
   public getTheftStartWave(): number {
@@ -208,6 +214,16 @@ export class KecleonShopManager {
     this.theftStartWave = -1;
     this.theftEndWave = -1;
     this.pendingTheftRestore = false;
+  }
+
+  /** Called after the actual saved mode/difficulty/seed is restored. */
+  public enforceProtectedWaves(currentWave: number): void {
+    if (this.theftBattleActive) {
+      this.theftEndWave = Math.min(this.theftEndWave, this.calculateTheftChaseEndWave(this.theftStartWave));
+      if (this.theftEndWave < this.theftStartWave || currentWave > this.theftEndWave
+          || isProtectedSideEventWave(currentWave)) this.finishTheftChase();
+    }
+    if (this.generatedWave > 0 && this.isFixedBattleShopBlocked(this.generatedWave)) this.clearShop();
   }
 
   public markTheftRestorePending(): void {
@@ -261,15 +277,15 @@ export class KecleonShopManager {
     // 혹시 특수한 상황으로 보스층 자체에서 추격이 시작된 경우
     // 종료층이 시작층보다 작아지는 것을 방지한다.
     if (endWave < startWave) {
-      const nextTenWave = Math.ceil((startWave + 1) / 10) * 10;
-
-      endWave = nextTenWave % 50 === 0 ? nextTenWave - 1 : nextTenWave;
+      return startWave - 1;
     }
 
     if (globalScene.gameMode.modeId === GameModes.THEOTHER) {
-      return capTheOtherLeagueEventEnd(startWave, endWave);
+      endWave = capTheOtherLeagueEventEnd(startWave, endWave);
+    } else if (globalScene.gameMode.modeId === GameModes.GENESIS) {
+      endWave = capGenesisSideEventEnd(startWave, endWave);
     }
-    return globalScene.gameMode.modeId === GameModes.GENESIS ? capGenesisSideEventEnd(startWave, endWave) : endWave;
+    return capSideEventEnd(startWave, endWave);
   }
 
   constructor(config: Partial<KecleonShopConfig> = {}) {
@@ -281,6 +297,7 @@ export class KecleonShopManager {
 
   /** 현재 게임 모드의 고정 배틀 층이면 상점을 생성하지 않습니다. */
   private isFixedBattleShopBlocked(waveIndex: number): boolean {
+    if (isNewShopOrHouseBlocked(waveIndex)) return true;
     const modeId = globalScene.gameMode.modeId;
     if (modeId === GameModes.GENESIS && isGenesisStoryWave(waveIndex)) {
       return true;
@@ -315,6 +332,8 @@ export class KecleonShopManager {
 
       this.finishTheftChase();
     }
+
+    if (mysteryTimeManager.blocksOtherEvents(waveIndex) || isMysteryEncounterOnWave(waveIndex)) return false;
 
     // 고정 트레이너전의 층은 캘리몬 상점으로 변경하지 않습니다.
     if (this.isFixedBattleShopBlocked(waveIndex)) {
@@ -397,7 +416,7 @@ export class KecleonShopManager {
     itemCount?: number,
   ): ModifierTypeOption[] {
     // 직접 호출 또는 구버전 저장 데이터 재생성에서도 고정층을 보호합니다.
-    if (this.isFixedBattleShopBlocked(waveIndex) || (globalScene.gameMode.isClassic && waveIndex >= 180)) {
+    if (this.theftBattleActive || mysteryTimeManager.blocksOtherEvents(waveIndex) || isMysteryEncounterOnWave(waveIndex) || this.isFixedBattleShopBlocked(waveIndex) || (globalScene.gameMode.isClassic && waveIndex >= 180)) {
       this.clearShop();
       return [];
     }
@@ -505,6 +524,12 @@ export class KecleonShopManager {
    * 등장 판정에 성공하면 바로 상품을 생성한다.
    */
   public tryGenerateShop(waveIndex = globalScene.currentBattle.waveIndex): ModifierTypeOption[] {
+    // A repeated start for an already-generated shop must reuse its stock, not reroll.
+    if (this.hasShop() && this.generatedWave === waveIndex
+      && !this.theftBattleActive && !mysteryTimeManager.blocksOtherEvents(waveIndex)
+      && !isMysteryEncounterOnWave(waveIndex) && !this.isFixedBattleShopBlocked(waveIndex)) {
+      return [...this.shopOptions];
+    }
     if (!this.shouldSpawnShop(waveIndex)) {
       this.clearShop();
 

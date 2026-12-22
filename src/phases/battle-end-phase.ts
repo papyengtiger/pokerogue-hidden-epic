@@ -4,6 +4,7 @@ import { grantAnotherWaveRewards } from "#data/another/another-wave-rewards";
 import { isNaturalCombatTrapTag } from "#data/battler-tags";
 import { completeEggHatchTurn, queueReadyEggHatch } from "#data/egg-turn-progress";
 import { grantGenesisWaveRewards } from "#data/genesis/genesis-wave-rewards";
+import { mysteryTimeManager } from "#data/mystery-time/mystery-time-manager";
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
 import { clearTrapChanges } from "#data/trap/trap-change-state";
 import { trapManager } from "#data/trap/trap-manager";
@@ -63,6 +64,16 @@ export class BattleEndPhase extends BattlePhase {
       (phase: BattleEndPhase) => phase.isVictory,
     );
     globalScene.phaseManager.removeAllPhasesOfType("BattleEndPhase");
+
+    // Ordinary final floor (KO or escape): no Demonstery reward phase will run.
+    // Never end the real boss clear here; its queued reward phase owns the exit.
+    if (mysteryTimeManager.isFinalWave(globalScene.currentBattle.waveIndex)
+      && !mysteryTimeManager.isBossDefeated()
+      && !mysteryTimeManager.isBossAwakened()) {
+      mysteryTimeManager.finish();
+      globalScene.toggleMysteryTimeGrayscale(false);
+      globalScene.playBgm(undefined, true);
+    }
 
     // 스토리 게이트 확정 보상: 해당 층 승리 시 한 번만 지급합니다.
     if (this.isVictory && !this.isQuestRescue) {

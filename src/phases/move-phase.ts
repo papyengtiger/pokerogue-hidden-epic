@@ -1,3 +1,4 @@
+import { tryUseTrainerMove } from "#app/ai/trainer-gimmick-limit";
 import {
   blocksInstantChargeByAbsoluteTime,
   bypassChargeOrRechargeByAbsoluteTime,
@@ -57,6 +58,7 @@ import { applyMoveAttrs } from "#moves/apply-attrs";
 import { getMoveTargets, isDualRinkConverted } from "#moves/move-utils";
 import { NATURAL_GIFT_BERRY_TO_MOVE } from "#moves/natural-gift-utils";
 import type { PokemonMove } from "#moves/pokemon-move";
+import { questManager } from "#system/quest-manager";
 import { trainerCardManager } from "#system/trainer-card-manager";
 import type { Move, PreUseInterruptAttr } from "#types/move-types";
 import type { TurnMove } from "#types/turn-move";
@@ -254,6 +256,7 @@ export class MovePhase extends PokemonPhase {
     }
 
     this.resolveFrenzyTarget();
+    this.resolveStruggleTarget();
     this.resolveRedirectTarget();
     this.resolveCounterAttackTarget();
 
@@ -435,6 +438,17 @@ export class MovePhase extends PokemonPhase {
         finishPriorityBerryAction(user);
       }
 
+      this.handlePreMoveFailures();
+      this.endPhaseOnly();
+      return;
+    }
+
+    // Commit once only after status/PP/pre-use checks. A virtual or forced
+    // Z-move must obey the same team budget.
+    if (!tryUseTrainerMove(user, this.move.moveId)) {
+      this.cancel();
+      if (!isVirtual(this.useMode)) finishPriorityBerryAction(user);
+      this.showFailedText();
       this.handlePreMoveFailures();
       this.endPhaseOnly();
       return;
@@ -716,7 +730,8 @@ export class MovePhase extends PokemonPhase {
    */
   protected checkPP(): boolean {
     const move = this.move;
-    if (move.getMove().pp !== -1 && !isIgnorePP(this.useMode) && move.ppUsed >= move.getMovePp()) {
+    if (move.moveId !== MoveId.STRUGGLE && move.getMove().pp !== -1
+      && !isIgnorePP(this.useMode) && move.ppUsed >= move.getMovePp()) {
       this.cancel();
       this.showFailedText();
       return true;
@@ -756,7 +771,8 @@ export class MovePhase extends PokemonPhase {
 
       return true;
     } else if (
-      this.pokemon.isPlayer()
+      moveId !== MoveId.STRUGGLE
+      && this.pokemon.isPlayer()
       && applyChallenges(ChallengeType.POKEMON_MOVE, moveId, usability) // check the value inside of usability after calling applyChallenges
       && !usability.value
     ) {
@@ -951,6 +967,29 @@ export class MovePhase extends PokemonPhase {
     }
   }
 
+  /** Revalidate Struggle's random opposing target if it has fainted or left. */
+  private resolveStruggleTarget(): void {
+    const user = this.pokemon;
+    if (this.move.moveId !== MoveId.STRUGGLE || isDualRinkConverted(user, this.move.getMove())) {
+      return;
+    }
+
+    const wave = globalScene.currentBattle.waveIndex;
+    const opponents = user.getOpponents(true).filter(p =>
+      p.isActive(true) && !p.isFainted() && !p.switchOutStatus
+      && (!user.isPlayer() || (
+        !questManager.isActiveHeldItemQuestPokemon(p.id, wave)
+        && !questManager.isActiveCatchQuestTarget(p.species.speciesId, wave)
+      )),
+    );
+    const targets = opponents.map(p => p.getBattlerIndex());
+    if (this.targets.length === 1 && targets.includes(this.targets[0])) {
+      return;
+    }
+    this.targets = targets.length ? [targets[user.randBattleSeedInt(targets.length)]] : [];
+    this.moveHistoryEntry.targets = [...this.targets];
+  }
+
   /**
    * Modify `this.targets` in place based on move redirection effects.
    */
@@ -1083,7 +1122,7 @@ export class MovePhase extends PokemonPhase {
       return;
     }
 
-    if (isIgnorePP(this.useMode)) {
+    if (isIgnorePP(this.useMode) || this.move.moveId === MoveId.STRUGGLE) {
       return;
     }
 

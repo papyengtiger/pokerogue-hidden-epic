@@ -28,5 +28,17 @@
   "cancel": "Cancel",
   "donate": "Donate",
   "losingProgressionWarning": "You will lose any progress since the beginning of the battle. Proceed?",
-  "noEggs": "You are not hatching\nany Eggs at the moment!"
+  "noEggs": "You are not hatching\nany Eggs at the moment!",
+  "importOfficialAccount": "Import official PokéRogue data",
+  "exportOfficialImportBackup": "Export pre-import backup",
+  "officialImportTitleOnly": "Use the offline title screen to import account data.",
+  "officialImportAlready": "This offline profile has already imported an official account.",
+  "officialImportConfirm": "Merge official collection data once? A backup will be saved. Current runs will not be imported.",
+  "officialImportInvalid": "Invalid or unsupported official account PRSV. Nothing was changed.",
+  "officialImportFailed": "Import failed. Your account was not overwritten.",
+  "officialImportReload": "Import saved. Restart the game to finish loading.",
+  "officialImportNoBackup": "No official import backup exists.",
+  "logShop": "Rogue Center",
+  "coupon": "Redeem Coupon",
+  "berryPlanter": "Berry Planter"
 }

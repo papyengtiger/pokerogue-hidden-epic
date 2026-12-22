@@ -197,6 +197,8 @@ export interface SameSpeciesEggPity {
 }
 
 export interface SystemSaveData {
+  /** One-time official account migration marker (offline only). */
+  officialImportCompleted?: boolean;
   trainerId: number;
   secretId: number;
   gender: PlayerGender;
@@ -379,6 +381,8 @@ export interface DexEdits {
 export interface StarterDataEntry {
   moveset: StarterMoveset | StarterFormMoveData | null;
   eggMoves: number;
+  /** Additional 32-bit egg move unlock words, after the first 32 slots. */
+  eggMovePages?: number[];
   candyCount: number;
   friendship: number;
   abilityAttr: number;

@@ -11758,7 +11758,7 @@ export class ExpBalanceModifier extends PersistentModifier {
   }
 
   getMaxStackCount(): number {
-    return 4;
+    return 5;
   }
 }
 

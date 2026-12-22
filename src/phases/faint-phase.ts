@@ -22,7 +22,7 @@ import { MysteryMonsterId } from "#enums/mystery-monster-id";
 import { SpeciesId } from "#enums/species-id";
 import { StatusEffect } from "#enums/status-effect";
 import { SwitchType } from "#enums/switch-type";
-import type { EnemyPokemon, PlayerPokemon, Pokemon } from "#field/pokemon";
+import type { EnemyPokemon, MysteryMonster, PlayerPokemon, Pokemon } from "#field/pokemon";
 import {
   CalyrexReinsUnifiedModifier,
   DawnWingsBeadModifier,
@@ -416,12 +416,13 @@ export class FaintPhase extends PokemonPhase {
         if (
           mysteryTimeManager.isActive()
           && pokemon.isMysteryMonster()
+          && (pokemon as MysteryMonster).mysterySpecies.id === MysteryMonsterId.MYSTERIAN
           && pokemon.mark === MarkId.MYSTERY
           && !mysteryTimeManager.hasDefeatedOminous()
         ) {
           mysteryTimeManager.defeatOminousMonster();
 
-          this.mysteryTimeAwakeningPending = true;
+          this.mysteryTimeAwakeningPending = mysteryTimeManager.isBossAwakened();
 
           console.log("[MYSTERY_TIME_OMINOUS_DEFEATED]", {
             wave: globalScene.currentBattle.waveIndex,
@@ -440,9 +441,9 @@ export class FaintPhase extends PokemonPhase {
         // ========================================
         if (
           mysteryTimeManager.isActive()
-          && mysteryTimeManager.isFinalWave(globalScene.currentBattle.waveIndex)
+          && mysteryTimeManager.shouldSpawnBoss(globalScene.currentBattle.waveIndex)
           && pokemon.isMysteryMonster()
-          && pokemon.isBoss()
+          && (pokemon as MysteryMonster).mysterySpecies.id === MysteryMonsterId.DEMONSTERY
           && !mysteryTimeManager.isBossDefeated()
         ) {
           mysteryTimeManager.defeatBoss();
