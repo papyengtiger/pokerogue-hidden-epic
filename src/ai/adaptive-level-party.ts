@@ -1,4 +1,4 @@
-import { distributeAdaptiveEnemyLevels, getAdaptiveEnemyLevelTarget } from "#app/ai/adaptive-level";
+import { distributeAdaptiveEnemyLevels, distributeAdaptiveEnemyLevelsWithFloor, getAdaptiveEnemyLevelTarget } from "#app/ai/adaptive-level";
 import { getLevelTotalExp } from "#data/exp";
 import type { GameDifficulty } from "#enums/game-difficulty";
 import type { EnemyPokemon } from "#field/pokemon";
@@ -7,6 +7,7 @@ interface AdaptiveLevelBattle {
   enemyParty: EnemyPokemon[];
   enemyLevels: number[] | undefined;
   waveIndex: number;
+  getWaveLevelFloor?: () => number;
 }
 
 // Weak references provide a one-time guard for new opponents without adding a
@@ -37,10 +38,20 @@ export function finalizeAdaptiveLevelParty(
 
   const target = getAdaptiveEnemyLevelTarget(playerLevels, difficulty, kecleonTheft);
   if (!target) return false;
-  const levels = plannedLevels?.length === party.length
-    && plannedLevels.every(level => Number.isInteger(level) && level >= 1)
-    ? [...plannedLevels]
-    : distributeAdaptiveEnemyLevels(party.map(p => p.level), target.average);
+  const hasPlan = plannedLevels?.length === party.length
+    && plannedLevels.every(level => Number.isSafeInteger(level) && level >= 1);
+  const actual = party.map(p => p.level);
+  const waveFloor = battle.getWaveLevelFloor?.() ?? 1;
+  const original = battle.enemyLevels?.length === party.length ? battle.enemyLevels : undefined;
+  // Never lower a scripted enemy or strip MysteryMonster's constructor-level
+  // 1.5x/2x boss bonus. Kecleon theft retains its exact dedicated multiplier.
+  const levels = kecleonTheft
+    ? (hasPlan ? [...plannedLevels!] : distributeAdaptiveEnemyLevels(actual, target.average))
+    : hasPlan
+      ? actual.map((level, i) => Math.max(level, plannedLevels![i]))
+      : distributeAdaptiveEnemyLevelsWithFloor(actual, target.average, actual.map(
+          (level, i) => Math.max(level, original?.[i] ?? 1, waveFloor),
+        ));
   if (!levels) return false;
 
   for (let i = 0; i < party.length; i++) {

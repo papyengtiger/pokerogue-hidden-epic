@@ -1,34 +1,106 @@
 import { globalScene } from "#app/global-scene";
 import { modifierTypes } from "#data/data-lists";
-import { type MysteryTimeRank, mysteryTimeManager } from "#data/mystery-time/mystery-time-manager";
+import { mysteryTimeManager } from "#data/mystery-time/mystery-time-manager";
 import { ArenaTagType } from "#enums/arena-tag-type";
 import {
-  ExpBoosterModifier,
-  MarkRateBoosterModifier,
   MoneyMultiplierModifier,
-  type PersistentModifier,
-  ShinyRateBoosterModifier,
+  PersistentModifier,
+  PokemonHeldItemModifier,
 } from "#modifiers/modifier";
 import { type ModifierType, PokemonModifierType } from "#modifiers/modifier-type";
 import { BattlePhase } from "#phases/battle-phase";
 import { NumberHolder } from "#utils/common";
 
-/**
- * 미스터리타임 보스(Demonstery) 격파 보상.
- *
- * 보상:
- * - 등급별 대량의 골드
- * - 등급별 로그포인트
- * - 황금경험치부적 ×5
- * - 빛나는부적 ×2
- * - 증표의부적 ×2
- * - 행복의알 ×3 (파티원 전원)
- * - 황금의알 ×3 (파티원 전원)
- */
+type RewardItem = readonly [id: Extract<keyof typeof modifierTypes, string>, amount: number];
+type RewardPlan = {
+  readonly shared: readonly RewardItem[];
+  readonly held: readonly RewardItem[];
+};
+
+type RewardReceipt = {
+  id: string;
+  name: string;
+  requested: number;
+  granted: number;
+  perPokemon?: { pokemonId: number; granted: number }[];
+};
+
+// Shared modifiers are awarded once per party; held items are awarded to every party member.
+const CORE_HELD_REWARDS = [
+  ["POWER_UP_WEIGHT", 1],
+  ["LIFE_ORB", 3],
+  ["LEFTOVERS", 4],
+  ["SHELL_BELL", 5],
+  ["SIMPLE_BAND", 1],
+  ["UNAWARE_BAND", 1],
+  ["CRITICAL_BAND", 1],
+] as const satisfies readonly RewardItem[];
+
+const ADVANCED_HELD_REWARDS = [
+  ["MOLD_BREAKER_BRACER", 1],
+  ["SCRAPPY_BELT", 1],
+  ["CHOICE_BAND", 1],
+  ["CHOICE_SPECS", 1],
+  ["CHOICE_SCARF", 1],
+  ["ASSAULT_VEST", 1],
+] as const satisfies readonly RewardItem[];
+
+// Future reward only: 고대의부적 ×1 / ×2 / ×5. Not awarded until its implementation is ready.
+const MYSTERY_TIME_REWARDS = {
+  1: {
+    shared: [
+      ["GOLDEN_EXP_CHARM", 3],
+      ["SHINY_CHARM", 2],
+      ["MARK_CHARM", 2],
+    ],
+    held: [
+      ["LUCKY_EGG", 5],
+      ["GOLDEN_EGG", 5],
+      ...CORE_HELD_REWARDS,
+    ],
+  },
+  2: {
+    shared: [
+      ["GOLDEN_EXP_CHARM", 5],
+      ["SHINY_CHARM", 3],
+      ["MARK_CHARM", 3],
+    ],
+    held: [
+      ["LUCKY_EGG", 10],
+      ["GOLDEN_EGG", 10],
+      ...CORE_HELD_REWARDS,
+      ...ADVANCED_HELD_REWARDS,
+    ],
+  },
+  3: {
+    shared: [
+      ["GOLDEN_EXP_CHARM", 10],
+      ["SHINY_CHARM", 4],
+      ["MARK_CHARM", 4],
+      ["HEALING_CHARM", 5],
+      ["ABILITY_CHARM", 4],
+      ["AMULET_COIN", 5],
+      ["COIN_CASE", 3],
+      ["ROGUE_RADAR", 1],
+      ["SYNCHRO_MACHINE", 1],
+    ],
+    held: [
+      ["LUCKY_EGG", 20],
+      ["GOLDEN_EGG", 20],
+      ...CORE_HELD_REWARDS,
+      ...ADVANCED_HELD_REWARDS,
+      ["CHAMPION_BELT", 1],
+      ["SCHOLAR_TOME", 1],
+    ],
+  },
+} as const satisfies Record<1 | 2 | 3, RewardPlan>;
+
+/** 미스터리타임 단계별 보스 격파 보상. */
 export class MysteryTimeRewardPhase extends BattlePhase {
   public readonly phaseName = "MysteryTimeRewardPhase";
 
-  private readonly rank: MysteryTimeRank;
+  private readonly rank: ReturnType<typeof mysteryTimeManager.getRank>;
+  private readonly bossName: string;
   private readonly battle = globalScene.currentBattle;
 
   constructor() {
@@ -39,6 +111,7 @@ export class MysteryTimeRewardPhase extends BattlePhase {
      * 대비해서 큐에 들어가는 시점의 등급을 복사한다.
      */
     this.rank = mysteryTimeManager.getRank();
+    this.bossName = mysteryTimeManager.getBossName();
   }
 
   public start(): void {
@@ -68,9 +141,24 @@ export class MysteryTimeRewardPhase extends BattlePhase {
      */
     // Claim before any side effects so duplicate queued phases cannot pay twice.
     mysteryTimeManager.markRewardGranted();
-    const moneyMultipliers = [0, 3, 5, 7, 10, 15] as const;
 
-    const roguePointRewards = [0, 100, 200, 350, 500, 750] as const;
+    // Persist the account unlock before granting run/RP rewards, avoiding an early
+    // account-only save of newly granted RP while the session still points at the boss.
+    void this.unlockAndGrantRewards();
+  }
+
+  private async unlockAndGrantRewards(): Promise<void> {
+    const unlocked = await globalScene.gameData.unlockMysteryTimeRankOnBossClear(this.rank);
+    if (this.battle !== globalScene.currentBattle || globalScene.phaseManager.getCurrentPhase() !== this) {
+      return;
+    }
+    // A session-out-of-date response can enqueue a reload and clear the current phase queue.
+    if (globalScene.phaseManager.hasPhaseOfType("ReloadSessionPhase")) {
+      this.end();
+      return;
+    }
+    const moneyMultipliers = [0, 3, 5, 7] as const;
+    const roguePointRewards = [0, 100, 200, 350] as const;
 
     const moneyMultiplier = moneyMultipliers[this.rank] ?? 3;
 
@@ -97,68 +185,53 @@ export class MysteryTimeRewardPhase extends BattlePhase {
       globalScene.updateroguePointText();
     }
 
-    /*
-     * ========================================
-     * 2. 파티 공용 부적
-     * ========================================
-     */
+    const plan = MYSTERY_TIME_REWARDS[this.rank];
 
-    const goldenExpCharmCount = this.addPersistentModifier(modifierTypes.GOLDEN_EXP_CHARM, ExpBoosterModifier, 5);
+    const sharedRewards = plan.shared.map(([id, amount]) => this.grantSharedItem(id, amount));
+    const heldRewards = plan.held.map(([id, amount]) => this.grantHeldItemToEntireParty(id, amount));
 
-    const shinyCharmCount = this.addPersistentModifier(modifierTypes.SHINY_CHARM, ShinyRateBoosterModifier, 2);
-
-    const markCharmCount = this.addPersistentModifier(modifierTypes.MARK_CHARM, MarkRateBoosterModifier, 2);
-
-    /*
-     * ========================================
-     * 3. 파티원 전원에게 알 지급
-     * ========================================
-     */
-
-    const luckyEggCount = this.grantHeldItemToEntireParty(modifierTypes.LUCKY_EGG(), 3);
-
-    const goldenEggCount = this.grantHeldItemToEntireParty(modifierTypes.GOLDEN_EGG(), 3);
-
-    /*
-     * Modifier 표시 갱신
-     */
+    // Batch all modifier updates once the full reward plan is applied.
     globalScene.updateModifiers(true);
 
-    /*
-     * 보상 지급 완료 플래그.
-     */
     const userLocale = navigator.language || "ko-KR";
-
     const formattedMoney = moneyAmount.value.toLocaleString(userLocale);
-
     const formattedRoguePoints = roguePoints.toLocaleString(userLocale);
+
+    const sharedGranted = sharedRewards.reduce((total, item) => total + item.granted, 0);
+    const sharedRequested = sharedRewards.reduce((total, item) => total + item.requested, 0);
+    const heldGranted = heldRewards.reduce((total, item) => total + item.granted, 0);
+    const heldRequested = heldRewards.reduce((total, item) => total + item.requested, 0);
 
     console.log("[MYSTERY_TIME_BOSS_REWARD]", {
       rank: this.rank,
       moneyMultiplier,
       money: moneyAmount.value,
       roguePoints,
-
-      goldenExpCharmCount,
-      shinyCharmCount,
-      markCharmCount,
-
-      luckyEggCount,
-      goldenEggCount,
+      sharedRewards,
+      heldRewards,
+      sharedGranted,
+      sharedRequested,
+      heldGranted,
+      heldRequested,
     });
 
     globalScene.ui.showText(
       [
-        "데몬스터리를 쓰러뜨렸다!",
+        `${this.bossName}를 쓰러뜨렸다!`,
         "",
-        `미스터리타임 ${this.rank}등급 보상을 획득했다!`,
+        `미스터리타임 ${this.rank}단계 보상을 획득했다!`,
+        ...(unlocked ? [
+          unlocked.saved
+            ? `미스터리타임 ${unlocked.rank}단계가 영구 해금되었다!`
+            : `미스터리타임 ${unlocked.rank}단계 해금 저장에 실패했다. 다시 토벌하면 재시도할 수 있다.`,
+        ] : []),
         `골드 ${formattedMoney}`,
         `로그포인트 ${formattedRoguePoints} RP`,
-        `황금경험치부적 ×${goldenExpCharmCount}`,
-        `빛나는부적 ×${shinyCharmCount}`,
-        `증표의부적 ×${markCharmCount}`,
-        "행복의알 ×3 · 파티원 전원",
-        "황금의알 ×3 · 파티원 전원",
+        `파티 공용 도구 ×${sharedGranted}`,
+        `파티원 지닌도구 합계 ×${heldGranted}`,
+        ...(sharedGranted < sharedRequested || heldGranted < heldRequested
+          ? ["중첩 한도 또는 지급 조건으로 일부 도구가 제외되었다."]
+          : []),
       ].join("\n"),
       null,
       () => {
@@ -211,88 +284,77 @@ export class MysteryTimeRewardPhase extends BattlePhase {
     );
   }
 
-  /**
-   * 파티 공용 PersistentModifier를
-   * 최대 스택을 넘지 않는 범위에서 지급한다.
-   */
-  private addPersistentModifier<T extends PersistentModifier>(
-    modifierFunc: () => any,
-    modifierClass: new (...args: any[]) => T,
-    amount: number,
-  ): number {
-    const existingModifier = globalScene.findModifier(m => m instanceof modifierClass, true) as T | undefined;
-
-    const type = modifierFunc();
-
-    type.withIdFromFunc(modifierFunc);
-
-    const dummyModifier = type.newModifier() as T | null;
-
-    if (!dummyModifier) {
-      return 0;
+  /** Construct the registered item type with the same persistent ID used by shop rewards. */
+  private createRewardType(id: RewardItem[0]): ModifierType | null {
+    const factory = modifierTypes[id];
+    const type = factory();
+    type.withIdFromFunc(factory);
+    if (!type.id) {
+      console.warn("[MYSTERY_TIME_REWARD_INVALID_ID]", { id });
+      return null;
     }
-
-    const currentCount = existingModifier?.getStackCount() ?? 0;
-
-    const maxCount = existingModifier?.getMaxStackCount() ?? dummyModifier.getMaxStackCount();
-
-    const addCount = Math.min(amount, Math.max(0, maxCount - currentCount));
-
-    if (addCount <= 0) {
-      return 0;
-    }
-
-    dummyModifier.stackCount = addCount;
-
-    globalScene.addModifier(dummyModifier, true, false, false, true);
-
-    return addCount;
+    return type;
   }
 
   /**
-   * 동일한 지닌도구를 파티원 전원에게 지급한다.
-   *
-   * amount = 각 파티원이 받는 개수.
+   * Add no more than the matching modifier's remaining capacity.
+   * Use the engine's match() contract (not a broad instanceof check) so EXP
+   * charm tiers and the two CategoryPowerBoostModifier variants stay distinct.
+   * Preclamping also avoids addModifier()'s automatic full-stack replacement.
    */
-  private grantHeldItemToEntireParty(modifierType: ModifierType, amount: number): number {
-    if (!(modifierType instanceof PokemonModifierType)) {
-      console.warn("[MYSTERY_TIME_INVALID_HELD_ITEM]", {
-        item: modifierType.name,
-      });
+  private grantCappedModifier(modifier: PersistentModifier, amount: number): number {
+    const findMatching = () => globalScene.findModifier(existing => modifier.match(existing), true);
+    const existing = findMatching();
+    const before = existing?.getStackCount() ?? 0;
+    const maxCount = (existing ?? modifier).getMaxStackCount();
+    const grantCount = Math.min(amount, Math.max(0, maxCount - before));
 
+    if (!Number.isFinite(grantCount) || grantCount <= 0) {
       return 0;
     }
 
-    let totalGranted = 0;
-
-    for (const pokemon of globalScene.getPlayerParty()) {
-      const filterMessage = modifierType.selectFilter?.(pokemon);
-
-      if (filterMessage) {
-        console.log("[MYSTERY_TIME_HELD_ITEM_SKIPPED]", {
-          item: modifierType.name,
-          pokemon: pokemon.name,
-          reason: filterMessage,
-        });
-
-        continue;
-      }
-
-      /*
-       * 같은 포켓몬에게 amount번 지급.
-       *
-       * 기존 Modifier가 존재하면
-       * addModifier()의 스택 병합 로직을 사용한다.
-       */
-      for (let i = 0; i < amount; i++) {
-        const modifier = modifierType.newModifier(pokemon);
-
-        if (modifier && globalScene.addModifier(modifier, true, false, false, true)) {
-          totalGranted++;
-        }
-      }
+    modifier.stackCount = grantCount;
+    if (!globalScene.addModifier(modifier, true, false, false, true)) {
+      return 0;
     }
 
-    return totalGranted;
+    const after = findMatching()?.getStackCount() ?? before;
+    return Math.max(0, Math.min(grantCount, after - before));
+  }
+
+  private grantSharedItem(id: RewardItem[0], amount: number): RewardReceipt {
+    const type = this.createRewardType(id);
+    const modifier = type?.newModifier();
+    const granted = modifier instanceof PersistentModifier && !(modifier instanceof PokemonHeldItemModifier)
+      ? this.grantCappedModifier(modifier, amount)
+      : 0;
+
+    return { id, name: type?.name ?? id, requested: amount, granted };
+  }
+
+  /** Each current player party member receives the specified number of copies. */
+  private grantHeldItemToEntireParty(id: RewardItem[0], amount: number): RewardReceipt {
+    const type = this.createRewardType(id);
+    const party = globalScene.getPlayerParty();
+    const perPokemon: { pokemonId: number; granted: number }[] = [];
+
+    for (const pokemon of party) {
+      let granted = 0;
+      if (type instanceof PokemonModifierType && !type.selectFilter?.(pokemon)) {
+        const modifier = type.newModifier(pokemon);
+        if (modifier instanceof PokemonHeldItemModifier) {
+          granted = this.grantCappedModifier(modifier, amount);
+        }
+      }
+      perPokemon.push({ pokemonId: pokemon.id, granted });
+    }
+
+    return {
+      id,
+      name: type?.name ?? id,
+      requested: amount * party.length,
+      granted: perPokemon.reduce((total, entry) => total + entry.granted, 0),
+      perPokemon,
+    };
   }
 }

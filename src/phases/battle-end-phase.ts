@@ -65,11 +65,10 @@ export class BattleEndPhase extends BattlePhase {
     );
     globalScene.phaseManager.removeAllPhasesOfType("BattleEndPhase");
 
-    // Ordinary final floor (KO or escape): no Demonstery reward phase will run.
-    // Never end the real boss clear here; its queued reward phase owns the exit.
+    // A final-floor escape or an unawakened boss must not leave Mystery Time active.
+    // Only a confirmed boss KO queues its reward phase and owns the exit.
     if (mysteryTimeManager.isFinalWave(globalScene.currentBattle.waveIndex)
-      && !mysteryTimeManager.isBossDefeated()
-      && !mysteryTimeManager.isBossAwakened()) {
+      && !mysteryTimeManager.isBossDefeated()) {
       mysteryTimeManager.finish();
       globalScene.toggleMysteryTimeGrayscale(false);
       globalScene.playBgm(undefined, true);

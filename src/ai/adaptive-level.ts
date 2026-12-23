@@ -6,7 +6,7 @@ export interface AdaptiveEnemyLevelTarget {
   average: number;
 }
 
-/** The target is independent of all legacy wave/difficulty level multipliers. */
+/** Player-relative target; ordinary encounters also retain their wave-based floor. */
 export function getAdaptiveEnemyLevelTarget(
   playerLevels: readonly number[],
   difficulty: GameDifficulty,
@@ -51,4 +51,27 @@ export function distributeAdaptiveEnemyLevels(
     .sort((a, b) => b.remainder - a.remainder || b.weight - a.weight || a.i - b.i);
   for (let i = 0; i < remaining; i++) levels[order[i].i]++;
   return levels;
+}
+
+/**
+ * Preserve each legacy wave-level slot as a minimum, while raising the party
+ * average to the original player-relative target when it is higher.
+ * Allocate only the extra levels using the original party-strength weights.
+ * No extra difficulty multiplier is applied to either input.
+ */
+export function distributeAdaptiveEnemyLevelsWithFloor(
+  weights: readonly number[],
+  average: number,
+  waveLevels: readonly number[],
+): number[] | null {
+  if (!weights.length || waveLevels.length !== weights.length || !Number.isFinite(average) || average < 1) return null;
+  const floors = waveLevels.map(level => Math.max(1, Math.floor(level)));
+  if (!floors.every(Number.isSafeInteger)) return null;
+  const floorTotal = floors.reduce((sum, level) => sum + level, 0);
+  const targetTotal = Math.round(average * floors.length);
+  if (!Number.isSafeInteger(floorTotal) || !Number.isSafeInteger(targetTotal)) return null;
+  if (floorTotal >= targetTotal) return floors;
+  const extra = targetTotal - floorTotal;
+  const distribution = distributeAdaptiveEnemyLevels(weights, (extra + floors.length) / floors.length);
+  return distribution?.map((level, i) => floors[i] + level - 1) ?? null;
 }

@@ -2429,6 +2429,16 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
           }
         }
 
+        // 미스터리타임 보스 HP 배율
+        const bossId = (this as any).mysterySpecies?.id;
+        if (bossId === MysteryMonsterId.DEMONSTERY) {
+          statHolder.value *= 2;
+        } else if (bossId === MysteryMonsterId.ENIGMARIS) {
+          statHolder.value *= 3;
+        } else if (bossId === MysteryMonsterId.ABYSTERY) {
+          statHolder.value *= 5;
+        }
+
         statHolder.value = Phaser.Math.Clamp(statHolder.value, 1, Number.MAX_SAFE_INTEGER);
 
         // stats[HP] 갱신
@@ -11679,7 +11689,16 @@ export class MysteryMonster extends EnemyPokemon {
      * 실제 이름, 타입, 종족값, 특성, 기술은
      * 아래에서 MysteryMonsterSpecies 데이터로 덮어쓴다.
      */
-    super(getPokemonSpecies(SpeciesId.DITTO), level, trainerSlot, boss, true, dataSource, true, true);
+    // 미스터리타임 보스 레벨 보정: 기존 조우 레벨 기준.
+    // 세션 복원 시에는 이미 보정된 저장 레벨을 사용하므로 중복 적용하지 않는다.
+    const levelMultiplier = boss && !dataSource
+      ? mysterySpecies.id === MysteryMonsterId.ABYSTERY ? 2
+        : mysterySpecies.id === MysteryMonsterId.ENIGMARIS ? 1.5
+          : 1
+      : 1;
+    const encounterLevel = levelMultiplier === 1 ? level : Math.floor(level * levelMultiplier);
+
+    super(getPokemonSpecies(SpeciesId.DITTO), encounterLevel, trainerSlot, boss, true, dataSource, true, true);
 
     this.mysterySpecies = mysterySpecies;
     this.mysteryMonster = true;
@@ -11738,6 +11757,17 @@ export class MysteryMonster extends EnemyPokemon {
     const thresholdHp = nextForm ? Math.max(1, Math.floor(this.getMaxHp() * nextForm.threshold)) : 0;
 
     // 폼체인지 자체로 피해를 제한하지 않는다. 기존 배리어/버티기 판정은 상위 damage에서 처리한다.
+    // 미스터리타임 보스: 단계별 1회 피해 상한
+    const capRates: Partial<Record<MysteryMonsterId, number>> = {
+      [MysteryMonsterId.DEMONSTERY]: 0.34,
+      [MysteryMonsterId.ENIGMARIS]: 0.25,
+      [MysteryMonsterId.ABYSTERY]: 0.17,
+    };
+    const capRate = capRates[this.mysterySpecies.id];
+    if (capRate) {
+      damage = Math.min(damage, Math.ceil(this.getMaxHp() * capRate));
+    }
+
     const applied = super.damage(damage, ignoreSegments, preventEndure, ignoreFaintPhase);
 
     if (nextForm && !this.isFainted() && this.hp <= thresholdHp) {
@@ -11836,12 +11866,28 @@ export class MysteryMonster extends EnemyPokemon {
     // M4A/MP3 share one stable cry key; failed audio does not block the battle.
     await this.mysterySpecies.loadCry();
 
-    const battleFrameNames = globalScene.anims.generateFrameNames(battleSpriteKey, {
-      zeroPad: 4,
-      suffix: ".png",
-      start: 1,
-      end: this.mysterySpecies.frameCount,
-    });
+    const isRankedMysteryTimeMonster =
+      this.mysterySpecies.id === MysteryMonsterId.ENIGMIAN
+      || this.mysterySpecies.id === MysteryMonsterId.ENIGMARIS
+      || this.mysterySpecies.id === MysteryMonsterId.OBLIVION
+      || this.mysterySpecies.id === MysteryMonsterId.ABYSTERY;
+
+    // The four new atlases have their own frame counts. Read the actual names,
+    // leaving existing story/Rank 1 monster animation behavior unchanged.
+    const actualFrameNames = isRankedMysteryTimeMonster && globalScene.textures.exists(battleSpriteKey)
+      ? globalScene.textures.get(battleSpriteKey).getFrameNames()
+        .filter(name => name !== "__BASE")
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+      : [];
+
+    const battleFrameNames = actualFrameNames.length
+      ? actualFrameNames.map(frame => ({ key: battleSpriteKey, frame }))
+      : globalScene.anims.generateFrameNames(battleSpriteKey, {
+        zeroPad: 4,
+        suffix: ".png",
+        start: 1,
+        end: this.mysterySpecies.frameCount,
+      });
 
     if (!globalScene.anims.exists(battleSpriteKey)) {
       globalScene.anims.create({

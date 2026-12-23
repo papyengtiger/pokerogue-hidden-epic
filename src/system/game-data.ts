@@ -309,6 +309,8 @@ export class GameData {
       [Unlockables.MONTHLY_MODE]: false,
       [Unlockables.ANOTHER_GATE_MODE]: false,
       [Unlockables.GENESIS_MODE]: false,
+      [Unlockables.MYSTERY_TIME_RANK_2]: false,
+      [Unlockables.MYSTERY_TIME_RANK_3]: false,
     };
 
     this.achvUnlocks = {};
@@ -1134,6 +1136,35 @@ export class GameData {
     return false;
   }
 
+  /**
+   * Save the next Mystery Time rank only after the current rank's boss clear is confirmed.
+   * null means no new rank is eligible; a failed write rolls the new unlock back.
+   */
+  public async unlockMysteryTimeRankOnBossClear(
+    defeatedRank: number,
+  ): Promise<{ rank: 2 | 3; saved: boolean } | null> {
+    const next = defeatedRank === 1
+      ? { rank: 2 as const, unlockable: Unlockables.MYSTERY_TIME_RANK_2 }
+      : defeatedRank === 2 && this.unlocks[Unlockables.MYSTERY_TIME_RANK_2] === true
+        ? { rank: 3 as const, unlockable: Unlockables.MYSTERY_TIME_RANK_3 }
+        : null;
+
+    if (!next || this.unlocks[next.unlockable] === true) {
+      return null;
+    }
+
+    this.unlocks[next.unlockable] = true;
+    try {
+      if (await this.saveSystem()) {
+        return { rank: next.rank, saved: true };
+      }
+    } catch (error) {
+      console.error("[MYSTERY_TIME_RANK_UNLOCK_SAVE_FAILED]", error);
+    }
+    this.unlocks[next.unlockable] = false;
+    return { rank: next.rank, saved: false };
+  }
+
   public async unlockTutorialCompletion(): Promise<boolean> {
     const tutorialUnlocks = [
       Unlockables.CLASSIC_MODE,
@@ -1909,6 +1940,12 @@ export class GameData {
 
     // 기존 저장 데이터 호환성 처리
     const oldUnlocks = systemData.unlocks as Partial<Record<Unlockables, boolean>> | undefined;
+
+    // New flags must start locked on older accounts; rank 3 always implies rank 2.
+    this.unlocks[Unlockables.MYSTERY_TIME_RANK_3] = oldUnlocks?.[Unlockables.MYSTERY_TIME_RANK_3] === true;
+    this.unlocks[Unlockables.MYSTERY_TIME_RANK_2] =
+      oldUnlocks?.[Unlockables.MYSTERY_TIME_RANK_2] === true
+      || this.unlocks[Unlockables.MYSTERY_TIME_RANK_3] === true;
 
     const hasOldProgress =
       (this.gameStats.classicSessionsPlayed ?? 0) > 0 || this.unlocks[Unlockables.ENDLESS_MODE] === true;

@@ -1,6 +1,7 @@
+import { equipAdaptiveTrainerItems, selectAdaptiveItemTargets } from "#app/ai/adaptive-held-items";
 import { initializeTrainerGimmicks, normalizeTrainerGimmickMember } from "#app/ai/trainer-gimmick-limit";
 import { finalizeAdaptiveLevelParty, markAdaptiveLevelParty } from "#app/ai/adaptive-level-party";
-import { distributeAdaptiveEnemyLevels, getAdaptiveEnemyLevelTarget } from "#app/ai/adaptive-level";
+import { distributeAdaptiveEnemyLevels, distributeAdaptiveEnemyLevelsWithFloor, getAdaptiveEnemyLevelTarget } from "#app/ai/adaptive-level";
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { PLAYER_PARTY_MAX_SIZE, WEIGHT_INCREMENT_ON_SPAWN_MISS } from "#app/constants";
 import { globalScene } from "#app/global-scene";
@@ -802,6 +803,8 @@ export class EncounterPhase extends BattlePhase {
       // player declines. Do not roll a monster house while the prompt is open.
       monsterHouseManager.reserveMysteryGateWave(wave);
       mysteryTimeManager.reserveGateOffer(wave);
+      // Decide once when the gate is discovered, before the player sees the prompt.
+      const gateRank = mysteryTimeManager.rollGateRank();
 
       let choiceShown = false;
       let choiceHandled = false;
@@ -828,13 +831,14 @@ export class EncounterPhase extends BattlePhase {
           monsterHouseManager.reserveMysteryGateWave(wave);
           if (enter) {
             // Preserve the existing 5-wave cap and protected story-wave rules.
-            mysteryTimeManager.start(wave, undefined, 5);
+            mysteryTimeManager.start(wave, gateRank, 5);
             console.log("[MYSTERY_GATE_ENTER]", {
               startWave: mysteryTimeManager.getStartWave(),
               endWave: mysteryTimeManager.getEndWave(),
+              rank: gateRank,
             });
           } else {
-            console.log("[MYSTERY_GATE_DECLINED]", { wave });
+            console.log("[MYSTERY_GATE_DECLINED]", { wave, rank: gateRank });
           }
           this.initializeEncounter();
         });
@@ -844,7 +848,7 @@ export class EncounterPhase extends BattlePhase {
         if (!isCurrentEncounter() || choiceHandled) {
           return;
         }
-        globalScene.ui.showText("미스터리게이트를 발견했다! 넘어가볼까?", null, () => {
+        globalScene.ui.showText(`미스터리타임 ${gateRank}단계 게이트를 발견했다! 넘어가볼까?`, null, () => {
           if (!isCurrentEncounter() || choiceShown || choiceHandled) {
             return;
           }
@@ -1264,8 +1268,8 @@ export class EncounterPhase extends BattlePhase {
       }
     }
 
-    // Every newly created battle at NORMAL/HARD/EXTREME uses the same final
-    // target level, including story bosses, Mystery Monsters and monster houses.
+    // The adaptive target is a minimum average, not a replacement for the
+    // legacy wave-generated levels. Keep each original slot's wave-level floor.
     // Do not rescale loaded parties or the Kecleon party which is built in its
     // own phase and deliberately enters EncounterPhase as loaded=true.
     const levelMode = globalScene.gameMode;
@@ -1278,7 +1282,9 @@ export class EncounterPhase extends BattlePhase {
         const weights = battle.battleType === BattleType.TRAINER
           ? levelTrainer?.getAdaptiveLevelWeights(battle.waveIndex, encounterEnemyLevels.length) ?? encounterEnemyLevels
           : encounterEnemyLevels.map(() => 1);
-        const scaled = distributeAdaptiveEnemyLevels(weights, target.average);
+        const scaled = isKecleonRaid
+          ? distributeAdaptiveEnemyLevels(weights, target.average)
+          : distributeAdaptiveEnemyLevelsWithFloor(weights, target.average, encounterEnemyLevels);
         if (scaled) {
           const previous = encounterEnemyLevels;
           encounterEnemyLevels = scaled;
@@ -1416,7 +1422,7 @@ export class EncounterPhase extends BattlePhase {
         // ========================================
         else if (isMysteryTime) {
           const mysterySpecies = getMysteryMonster(
-            isMysteryTimeBoss ? MysteryMonsterId.DEMONSTERY : MysteryMonsterId.MYSTERIAN,
+            isMysteryTimeBoss ? mysteryTimeManager.getBossId() : mysteryTimeManager.getMinionId(),
           );
 
           const mysteryMonster = globalScene.addMysteryMonster(
@@ -1430,7 +1436,7 @@ export class EncounterPhase extends BattlePhase {
           // 일반 증표 제거
           mysteryMonster.mark = MarkId.NONE;
 
-          // 특수 Mysterian 판정
+          // 해당 단계 특수 개체 판정
           const isOminous = !isMysteryTimeBoss && mysteryTimeManager.shouldSpawnOminousMonster(battle.waveIndex);
 
           if (isOminous) {
@@ -1446,6 +1452,7 @@ export class EncounterPhase extends BattlePhase {
             id: MysteryMonsterId[mysterySpecies.id],
             name: mysterySpecies.name,
             boss: isMysteryTimeBoss,
+            rank: mysteryTimeManager.getRank(),
             ominous: isOminous,
           });
         }
@@ -1828,6 +1835,30 @@ export class EncounterPhase extends BattlePhase {
         // only fresh Extreme mystery/abyss item loadouts before saving the wave.
         if (!this.loaded) {
           await this.applyExtremeMysteryHeldItems();
+          // Assign tactical gear after existing copy/default-item rules,
+          // before the first save/summon. Only ordinary trainers are subject
+          // to mode/battle exclusions; every mystery monster is eligible.
+          const allowOrdinaryTrainerItems = !isKecleonRaid
+            && levelMode.modeId !== GameModes.TUTORIAL
+            && levelMode.modeId !== GameModes.PRACTICE;
+          const adaptiveItemTargets = selectAdaptiveItemTargets(
+            battle.enemyParty,
+            battle.battleType === BattleType.TRAINER,
+            !!(battle.trainer as any)?.isMysteryAbyssTrainer,
+            allowOrdinaryTrainerItems,
+          );
+          if (adaptiveItemTargets.length) {
+            try {
+              await equipAdaptiveTrainerItems(
+                adaptiveItemTargets,
+                globalScene.getPlayerParty().filter(p => !(p as any).isCompanionPokemon),
+                levelMode.difficulty,
+                battle.waveIndex,
+              );
+            } catch (error) {
+              console.warn("[ADAPTIVE_TRAINER_ITEMS_FAILED]", error);
+            }
+          }
         }
         const shouldSave = !this.loaded || kecleonShopManager.isTheftBattleActive();
 

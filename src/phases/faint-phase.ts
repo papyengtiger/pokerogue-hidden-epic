@@ -18,7 +18,6 @@ import { BattlerTagType } from "#enums/battler-tag-type";
 import { GameModes } from "#enums/game-modes";
 import { HitResult } from "#enums/hit-result";
 import { MarkId } from "#enums/mark-id";
-import { MysteryMonsterId } from "#enums/mystery-monster-id";
 import { SpeciesId } from "#enums/species-id";
 import { StatusEffect } from "#enums/status-effect";
 import { SwitchType } from "#enums/switch-type";
@@ -34,7 +33,6 @@ import {
 import { PokemonMove } from "#moves/pokemon-move";
 import { PokemonPhase } from "#phases/pokemon-phase";
 import i18next from "i18next";
-import Phaser from "phaser";
 
 export class FaintPhase extends PokemonPhase {
   public readonly phaseName = "FaintPhase";
@@ -411,12 +409,12 @@ export class FaintPhase extends PokemonPhase {
         const isMonsterHouse = monsterHouseManager.isActive();
 
         // ========================================
-        // 미스터리타임 특수 미스터리언 격파
+        // 미스터리타임 단계별 특수 개체 격파
         // ========================================
         if (
           mysteryTimeManager.isActive()
           && pokemon.isMysteryMonster()
-          && (pokemon as MysteryMonster).mysterySpecies.id === MysteryMonsterId.MYSTERIAN
+          && (pokemon as MysteryMonster).mysterySpecies.id === mysteryTimeManager.getMinionId()
           && pokemon.mark === MarkId.MYSTERY
           && !mysteryTimeManager.hasDefeatedOminous()
         ) {
@@ -443,7 +441,7 @@ export class FaintPhase extends PokemonPhase {
           mysteryTimeManager.isActive()
           && mysteryTimeManager.shouldSpawnBoss(globalScene.currentBattle.waveIndex)
           && pokemon.isMysteryMonster()
-          && (pokemon as MysteryMonster).mysterySpecies.id === MysteryMonsterId.DEMONSTERY
+          && (pokemon as MysteryMonster).mysterySpecies.id === mysteryTimeManager.getBossId()
           && !mysteryTimeManager.isBossDefeated()
         ) {
           mysteryTimeManager.defeatBoss();
@@ -622,7 +620,7 @@ export class FaintPhase extends PokemonPhase {
           }
 
           // ========================================
-          // 데몬스터리 각성 연출
+          // 미스터리타임 단계별 보스 각성 연출
           // ========================================
           if (this.mysteryTimeAwakeningPending) {
             this.mysteryTimeAwakeningPending = false;
@@ -637,45 +635,38 @@ export class FaintPhase extends PokemonPhase {
   }
 
   private playMysteryTimeAwakening(): void {
-    const demonstery = getMysteryMonster(MysteryMonsterId.DEMONSTERY);
+    const battle = globalScene.currentBattle;
+    const boss = getMysteryMonster(mysteryTimeManager.getBossId());
+    const cryKey = boss.getCryKey();
 
-    const cryKey = demonstery.getCryKey();
+    const playAwakening = (cryLoaded: boolean) => {
+      // A delayed audio callback must not affect a later battle.
+      if (globalScene.currentBattle !== battle || !mysteryTimeManager.isBossAwakened()) {
+        return;
+      }
 
-    const playAwakening = () => {
-      console.log("[MYSTERY_TIME_DEMONSTERY_AWAKENING]", {
-        wave: globalScene.currentBattle.waveIndex,
+      console.log("[MYSTERY_TIME_BOSS_AWAKENING]", {
+        wave: battle.waveIndex,
+        rank: mysteryTimeManager.getRank(),
+        boss: boss.name,
         cryKey,
-        bgm: "something_is_comming!",
       });
 
-      // 화면 흔들림
       globalScene.cameras.main.shake(1000, 0.012);
-
-      // 데몬스터리 울음소리
-      globalScene.playSound(cryKey);
-
-      // 불길한 BGM으로 전환
+      if (cryLoaded) {
+        globalScene.playSound(cryKey);
+      }
       globalScene.playBgm("something_is_comming!", true);
     };
 
-    /*
-     * 이 시점에는 아직 데몬스터리 자체가
-     * 생성되지 않았을 수 있으므로 울음소리가
-     * 캐시에 없다면 먼저 로드한다.
-     */
+    // Use the species-level M4A/MP3 fallback and shared concurrent loading.
     if (globalScene.cache.audio.exists(cryKey)) {
-      playAwakening();
-      return;
-    }
-
-    globalScene.load.audio(cryKey, `audio/${cryKey}.m4a`);
-
-    globalScene.load.once(Phaser.Loader.Events.COMPLETE, () => {
-      playAwakening();
-    });
-
-    if (!globalScene.load.isLoading()) {
-      globalScene.load.start();
+      playAwakening(true);
+    } else {
+      void boss.loadCry().then(playAwakening).catch(error => {
+        console.warn("[MYSTERY_TIME_BOSS_CRY_LOAD_FAILED]", error);
+        playAwakening(false);
+      });
     }
   }
 

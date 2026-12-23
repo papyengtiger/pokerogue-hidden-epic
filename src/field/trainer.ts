@@ -46,11 +46,11 @@ export function levelFloor80(values: readonly number[]): number {
 }
 
 /**
- * 익스트림 특수 트레이너(관장/조직 간부/미스터리 도전자 등)를 위한
- * 원본 번들의 setExtremeGymLevels() 동등 동작. 생성 시 한 번만 호출할 것.
- * 배율이 포함된 레벨이므로 Battle 쪽의 난이도 배율 중복 적용을 방지한다.
+ * 익스트림 특수 트레이너의 웨이브 기준 레벨을 보존한다.
+ * 기존 호출부의 multiplier 인자는 호환용이며, 플레이어 기준 배율은 공통 레벨 보정이 담당한다.
+ * 배율이 포함된 레벨이므로 Battle 쪽의 기존 난이도 배율 중복 적용을 방지한다.
  */
-export function setExtremeGymLevels(trainer: Trainer, multiplier = 2): Trainer {
+export function setExtremeGymLevels(trainer: Trainer, _multiplier = 2): Trainer {
   if (
     globalScene.gameMode?.modeId !== GameModes.CLASSIC
     || globalScene.gameMode.difficulty !== GameDifficulty.EXTREME
@@ -64,22 +64,17 @@ export function setExtremeGymLevels(trainer: Trainer, multiplier = 2): Trainer {
   trainer.extremeGymLevelScaled = true;
   trainer.getPartyLevels = (wave: number): number[] => {
     const levels = getBaseLevels(wave);
-    const partyLevels = globalScene
-      .getPlayerParty()
-      .map(pokemon => pokemon.level)
-      .filter(level => Number.isFinite(level) && level > 0);
-    if (partyLevels.length === 0) {
-      return levels.map(level => Math.max(1, Math.floor(level * globalScene.gameMode.getEnemyLevelMultiplier())));
-    }
-    const level = Math.max(1, Math.round(multiplier * levelFloor80(partyLevels)));
-    return levels.map(() => level);
+    // Player-relative scaling is performed once by the common adaptive-level
+    // helper. Keep the actual wave-level template, including the legacy
+    // difficulty factor, as the floor for this special trainer.
+    return levels.map(level => Math.max(1, Math.floor(level * globalScene.gameMode.getEnemyLevelMultiplier())));
   };
   return trainer;
 }
 
 export class Trainer extends Phaser.GameObjects.Container {
   public config: TrainerConfig;
-  /** EXTREME 특수 트레이너가 이미 아군 레벨에 비례하여 계산했는지 여부 */
+  /** EXTREME 특수 트레이너의 웨이브 레벨에 기존 난이도 배율이 포함되었는지 여부 */
   public extremeGymLevelScaled = false;
   public variant: TrainerVariant;
   public partyTemplateIndex: number;
@@ -377,33 +372,9 @@ export class Trainer extends Phaser.GameObjects.Container {
 
     this.adaptiveLevelTemplate = { wave: waveIndex, weights: [...ret] };
 
-    // 기존 JS 패치의 extremeOrdinaryTrainerLevels 이식.
-    // 고정/보스/특수 트레이너는 각 전용 생성 로직이 레벨을 책임진다.
-    // 일반 트레이너는 1.5배 기준 레벨을 반환하고, Battle에서 기존
-    // 난이도 배율(EXTREME 1.5배)을 한 번 더 적용하는 원본 동작을 유지한다.
-    const config = this.config as typeof this.config & {
-      extremeKind?: string;
-      hard300Ordered?: boolean;
-    };
-    if (
-      globalScene.gameMode.modeId === GameModes.CLASSIC
-      && globalScene.gameMode.difficulty === GameDifficulty.EXTREME
-      && !config.isBoss
-      && !config.hasStaticParty
-      && !config.extremeKind
-      && !config.hard300Ordered
-      && !this.extremeGymLevelScaled
-      && !(this as Trainer & { isMysteryAbyssTrainer?: boolean }).isMysteryAbyssTrainer
-    ) {
-      const partyLevels = globalScene
-        .getPlayerParty()
-        .map(pokemon => pokemon.level)
-        .filter(level => Number.isFinite(level) && level > 0);
-      if (partyLevels.length > 0) {
-        const level = Math.max(1, Math.round(levelFloor80(partyLevels) * 1.5));
-        return ret.map(() => level);
-      }
-    }
+    // All ordinary and named trainers now retain their wave-based template.
+    // The common encounter code raises the average to the adaptive target,
+    // without replacing a higher wave-derived level with a lower one.
     return ret;
   }
 

@@ -6,25 +6,44 @@ import { ClassicFixedBossWaves } from "#enums/fixed-boss-waves";
 import { GameModes } from "#enums/game-modes";
 import { MarkId } from "#enums/mark-id";
 import { MysteryMonsterId } from "#enums/mystery-monster-id";
+import { Unlockables } from "#enums/unlockables";
 import type { MysteryMonster } from "#field/pokemon";
 
-/**
- * 미스터리타임의 등급.
- *
- * 우선 1~5등급으로 만들어 두고,
- * 이후 등급에 따라
- * - 등장 미스터리언
- * - 특수개체 등장률
- * - 보스
- * - 보상
- * 등을 다르게 설정할 수 있다.
- */
+/** 1~3단계 사용. 기존 4/5등급 enum 값은 외부 코드 및 저장 호환을 위해 보존한다. */
 export enum MysteryTimeRank {
   RANK_1 = 1,
   RANK_2,
   RANK_3,
+  /** @deprecated */
   RANK_4,
+  /** @deprecated */
   RANK_5,
+}
+
+type ActiveMysteryTimeRank = MysteryTimeRank.RANK_1 | MysteryTimeRank.RANK_2 | MysteryTimeRank.RANK_3;
+
+const MYSTERY_TIME_ROSTERS = {
+  [MysteryTimeRank.RANK_1]: {
+    minionId: MysteryMonsterId.MYSTERIAN,
+    bossId: MysteryMonsterId.DEMONSTERY,
+    bossName: "데몬스터리",
+  },
+  [MysteryTimeRank.RANK_2]: {
+    minionId: MysteryMonsterId.ENIGMIAN,
+    bossId: MysteryMonsterId.ENIGMARIS,
+    bossName: "에니그마리스",
+  },
+  [MysteryTimeRank.RANK_3]: {
+    minionId: MysteryMonsterId.OBLIVION,
+    bossId: MysteryMonsterId.ABYSTERY,
+    bossName: "아비스테리",
+  },
+} as const;
+
+function normalizeRank(rank: MysteryTimeRank | undefined): ActiveMysteryTimeRank {
+  return rank === MysteryTimeRank.RANK_2 || rank === MysteryTimeRank.RANK_3
+    ? rank
+    : MysteryTimeRank.RANK_1;
 }
 
 export interface MysteryTimeSaveData {
@@ -38,6 +57,9 @@ export interface MysteryTimeSaveData {
 
   /** 미스터리타임 등급 */
   rank: MysteryTimeRank;
+
+  /** Legacy sessions used the Rank 1 roster regardless of the rank field. */
+  rankedRoster?: true;
 
   ominousSpawned: boolean;
 
@@ -73,7 +95,7 @@ export class MysteryTimeManager {
   private startWave: number | null = null;
   private endWave: number | null = null;
 
-  private rank: MysteryTimeRank = MysteryTimeRank.RANK_1;
+  private rank: ActiveMysteryTimeRank = MysteryTimeRank.RANK_1;
 
   private ominousSpawnWave: number | null = null;
   private ominousSpawned = false;
@@ -90,9 +112,9 @@ export class MysteryTimeManager {
    * 나중에 증표/이로치/아이템 등에 의해
    * 발생률을 보정하기도 쉬워진다.
    */
-  private baseSpawnChance = 10;
+  private baseSpawnChance = 2;
 
-  private readonly maxSpawnChance = 25;
+  private readonly maxSpawnChance = 8;
   private readonly spawnChanceIncrease = 1;
 
   private currentSpawnChance = this.baseSpawnChance;
@@ -166,8 +188,38 @@ export class MysteryTimeManager {
     return this.endWave;
   }
 
-  public getRank(): MysteryTimeRank {
+  public getRank(): ActiveMysteryTimeRank {
     return this.rank;
+  }
+
+  public getMinionId(): MysteryMonsterId {
+    return MYSTERY_TIME_ROSTERS[this.rank].minionId;
+  }
+
+  public getBossId(): MysteryMonsterId {
+    return MYSTERY_TIME_ROSTERS[this.rank].bossId;
+  }
+
+  public getBossName(): string {
+    return MYSTERY_TIME_ROSTERS[this.rank].bossName;
+  }
+
+  public getHighestUnlockedRank(): ActiveMysteryTimeRank {
+    const unlocks = globalScene.gameData?.unlocks;
+    if (unlocks?.[Unlockables.MYSTERY_TIME_RANK_2] !== true) {
+      return MysteryTimeRank.RANK_1;
+    }
+    return unlocks[Unlockables.MYSTERY_TIME_RANK_3] === true
+      ? MysteryTimeRank.RANK_3
+      : MysteryTimeRank.RANK_2;
+  }
+
+  /** Gate discovery rolls once. Locked ranks transfer their entire chance to rank 1. */
+  public rollGateRank(): ActiveMysteryTimeRank {
+    const roll = globalScene.currentBattle.randSeedInt(100);
+    const rolled = roll < 70 ? MysteryTimeRank.RANK_1
+      : roll < 95 ? MysteryTimeRank.RANK_2 : MysteryTimeRank.RANK_3;
+    return rolled <= this.getHighestUnlockedRank() ? rolled : MysteryTimeRank.RANK_1;
   }
 
   public hasDefeatedOminous(): boolean {
@@ -283,7 +335,8 @@ export class MysteryTimeManager {
     this.startWave = waveIndex;
     this.endWave = endWave;
 
-    this.rank = rank;
+    const selectedRank = normalizeRank(rank);
+    this.rank = selectedRank <= this.getHighestUnlockedRank() ? selectedRank : MysteryTimeRank.RANK_1;
 
     this.ominousSpawned = false;
     this.ominousDefeated = false;
@@ -416,7 +469,7 @@ export class MysteryTimeManager {
     // 정말 기절했는지 재검증
     const ominousMonster = globalScene.getEnemyParty().find(pokemon =>
       pokemon?.isMysteryMonster()
-      && (pokemon as MysteryMonster).mysterySpecies.id === MysteryMonsterId.MYSTERIAN
+      && (pokemon as MysteryMonster).mysterySpecies.id === this.getMinionId()
       && pokemon.mark === MarkId.MYSTERY
     );
 
@@ -448,7 +501,7 @@ export class MysteryTimeManager {
     if (!this.shouldSpawnBoss(globalScene.currentBattle.waveIndex)
       || !globalScene.getEnemyParty().some(pokemon =>
         pokemon?.isMysteryMonster()
-        && (pokemon as MysteryMonster).mysterySpecies.id === MysteryMonsterId.DEMONSTERY
+        && (pokemon as MysteryMonster).mysterySpecies.id === this.getBossId()
         && pokemon.isFainted()
       )) {
       return;
@@ -600,6 +653,7 @@ export class MysteryTimeManager {
       endWave: this.endWave,
 
       rank: this.rank,
+      rankedRoster: true,
 
       ominousSpawnWave: this.ominousSpawnWave,
 
@@ -676,7 +730,8 @@ export class MysteryTimeManager {
       }
     }
 
-    this.rank = data.rank ?? MysteryTimeRank.RANK_1;
+    // Prior versions always spawned Mysterian / Demonstery, including legacy rank 2+ data.
+    this.rank = data.rankedRoster === true ? normalizeRank(data.rank) : MysteryTimeRank.RANK_1;
 
     this.ominousSpawnWave = data.ominousSpawnWave ?? null;
     if (

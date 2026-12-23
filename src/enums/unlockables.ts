@@ -24,4 +24,8 @@ export enum Unlockables {
 
   // 어나더 최종 클리어 후 해금
   GENESIS_MODE,
+
+  // Mystery Time: append only to preserve existing account unlock IDs.
+  MYSTERY_TIME_RANK_2,
+  MYSTERY_TIME_RANK_3,
 }

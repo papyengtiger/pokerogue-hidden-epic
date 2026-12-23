@@ -72,4 +72,32 @@ export const mysteryMonsterLevelMoves: Partial<
     [1, MoveId.SHADOW_BALL],
     [1, MoveId.DARK_PULSE],
   ],
+  // 미스터리타임 2단계 잡몹 — Enigmian
+  [MysteryMonsterId.ENIGMIAN]: [
+    [1, MoveId.CONFUSE_RAY],
+    [1, MoveId.PSYSHOCK],
+    [1, MoveId.NIGHT_SLASH],
+    [1, MoveId.SHADOW_BALL],
+  ],
+  // 미스터리타임 2단계 보스 — Enigmaris
+  [MysteryMonsterId.ENIGMARIS]: [
+    [1, MoveId.PSYSHOCK],
+    [1, MoveId.SHADOW_BALL],
+    [1, MoveId.NIGHT_DAZE],
+    [1, MoveId.AURA_SPHERE],
+  ],
+  // 미스터리타임 3단계 잡몹 — Oblivion
+  [MysteryMonsterId.OBLIVION]: [
+    [1, MoveId.SHADOW_CLAW],
+    [1, MoveId.DARK_PULSE],
+    [1, MoveId.PSYCHIC_NOISE],
+    [1, MoveId.AURA_SPHERE],
+  ],
+  // 미스터리타임 3단계 보스 — Abystery
+  [MysteryMonsterId.ABYSTERY]: [
+    [1, MoveId.PSYSTRIKE],
+    [1, MoveId.SPECTRAL_THIEF],
+    [1, MoveId.DARK_PULSE],
+    [1, MoveId.OBLIVION_WING],
+  ],
 };

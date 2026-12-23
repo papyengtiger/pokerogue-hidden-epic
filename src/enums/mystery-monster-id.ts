@@ -13,4 +13,9 @@ export enum MysteryMonsterId {
   // Genesis: append only, to preserve existing saved IDs.
   MYSTERIUS,
   MEW20,
+  // Mystery Time: append only; preserve existing saved IDs.
+  ENIGMIAN,
+  OBLIVION,
+  ENIGMARIS,
+  ABYSTERY,
 }

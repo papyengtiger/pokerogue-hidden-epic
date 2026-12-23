@@ -197,6 +197,21 @@ export class Battle {
     return applyDifficulty(Math.max(Math.round(baseLevel + levelOffset), 1));
   }
 
+  /** Deterministic lower bound for special parties without an ordinary wave template. */
+  public getWaveLevelFloor(): number {
+    const wave = this.gameMode.getWaveForDifficulty(this.waveIndex);
+    const starting = this.gameMode.modeId === GameModes.WEEKLY || this.gameMode.modeId === GameModes.MONTHLY
+      ? this.gameMode.getStartingLevel() - 1 : 0;
+    let level = starting + 1 + wave / 2 + Math.pow(wave / 25, 2);
+    if (this.gameMode.isBoss(this.waveIndex)) {
+      level = Math.floor(level * 1.2);
+      if (this.battleSpec === BattleSpec.FINAL_BOSS || !(this.waveIndex % 250)) {
+        level = Math.ceil(level / 25) * 25;
+      }
+    }
+    return Math.max(1, Math.floor(level * this.gameMode.getEnemyLevelMultiplier()));
+  }
+
   randSeedGaussForLevel(value: number): number {
     let rand = 0;
     for (let i = value; i > 0; i--) {
