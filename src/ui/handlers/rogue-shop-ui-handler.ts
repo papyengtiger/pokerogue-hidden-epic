@@ -8,9 +8,9 @@ import { CraftingLocation } from "#data/crafting/crafting-manager";
 import { modifierTypes } from "#data/data-lists";
 import { GENESIS_PUBLIC_ENABLED } from "#data/genesis/genesis-battles";
 import { getGenesisPrologue } from "#data/genesis/genesis-story";
-import { getPokeballEffectDescription, getPokeballName, MAX_PER_TYPE_POKEBALLS } from "#data/pokeball";
+import { getPokeballAtlasKey, getPokeballEffectDescription, getPokeballName, MAX_PER_TYPE_POKEBALLS } from "#data/pokeball";
 import { TerrainType } from "#data/terrain";
-import type { ApricornType } from "#enums/apricorn-type";
+import { ApricornType } from "#enums/apricorn-type";
 import { BankCurrencyType } from "#enums/bank-currency-type";
 import { BerryType } from "#enums/berry-type";
 import { Button } from "#enums/buttons";
@@ -684,6 +684,7 @@ export interface RogueShopStorageEntry {
   description: string;
   purchaseMode: "INSTANT" | "SELECT_POKEMON" | "TRAINER_LOADOUT";
   option?: ModifierTypeOption;
+  iconFrame?: string;
   /** 창고에 보관되지만 일반 목록에는 표시되지 않는 항목 */
   storageHidden?: boolean;
 }
@@ -772,6 +773,8 @@ export class RogueShopUiHandler extends MessageUiHandler {
   private moneyHeaderGoldScale = 1;
 
   private listTextObjects: Phaser.GameObjects.Text[] = [];
+  private listItemIcons: Phaser.GameObjects.Sprite[] = [];
+  private detailItemIcon: Phaser.GameObjects.Sprite;
   private detailTitleText: Phaser.GameObjects.Text;
   private detailBodyText: Phaser.GameObjects.Text;
   private footerHelpText: Phaser.GameObjects.Text;
@@ -861,6 +864,22 @@ export class RogueShopUiHandler extends MessageUiHandler {
   private selectedStorageEntry: RogueShopStorageEntry | null = null;
 
   private questFooterText: Phaser.GameObjects.Text;
+
+  private purchaseQuantityPad?: Phaser.GameObjects.Container;
+  private purchaseQuantityLabels: Phaser.GameObjects.Text[] = [];
+  private purchaseQuantityTitle?: Phaser.GameObjects.Text;
+  private purchaseQuantityValue?: Phaser.GameObjects.Text;
+  private purchaseQuantityInfo?: Phaser.GameObjects.Text;
+  private purchaseQuantityDigits = "";
+  private purchaseQuantityCursor = 0;
+  private purchaseQuantityKeys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "최대", "0", "⌫", "확인", "취소"];
+  private purchaseQuantityKeyListener?: (event: KeyboardEvent) => void;
+  private purchaseQuantityGuardUntil = 0;
+  private purchaseQuantityState?: {
+    listing: RogueShopListing;
+    getCapacity: () => number;
+    purchase: (quantity: number) => boolean;
+  };
 
   private pendingShopListing: RogueShopListing | null = null;
   private selectingShopDestination = false;
@@ -972,8 +991,11 @@ export class RogueShopUiHandler extends MessageUiHandler {
     for (let i = 0; i < this.visibleRows; i++) {
       const rowText = addTextObject(16, 44 + i * 14, "", TextStyle.WINDOW);
       this.listTextObjects.push(rowText);
+      const icon = globalScene.add.sprite(22, 50 + i * 14, "items", "unknown").setVisible(false);
+      this.listItemIcons.push(icon);
     }
 
+    this.detailItemIcon = globalScene.add.sprite(160, 51, "items", "unknown").setVisible(false);
     this.detailTitleText = addTextObject(152, 44, "", TextStyle.SUMMARY, {
       fontSize: 78,
       wordWrap: {
@@ -1039,6 +1061,8 @@ export class RogueShopUiHandler extends MessageUiHandler {
       this.tabCursorObj,
       this.listCursorObj,
       ...this.listTextObjects,
+      ...this.listItemIcons,
+      this.detailItemIcon,
       this.detailTitleText,
       this.detailBodyText,
 
@@ -1054,7 +1078,59 @@ export class RogueShopUiHandler extends MessageUiHandler {
     ]);
   }
 
+  /** A later story clear also proves all earlier facility stages. */
+  private getFacilityProgress(): { classic: boolean; theOther: boolean; another: boolean; genesis: boolean } {
+    const data = globalScene.gameData;
+    const genesis = data.isUnlocked(Unlockables.GENESIS_CLEARED);
+    // These mode-unlock flags are granted by the preceding mode's final victory.
+    const another = genesis || data.isUnlocked(Unlockables.GENESIS_MODE);
+    const theOther = another || data.isUnlocked(Unlockables.ANOTHER_GATE_MODE);
+    const classic = theOther
+      || data.isUnlocked(Unlockables.LOG_CENTER)
+      || data.isUnlocked(Unlockables.ANOTHER_MODE)
+      || data.isUnlocked(Unlockables.ENDLESS_MODE)
+      || (data.gameStats.sessionsWon ?? 0) > 0;
+    return { classic: !!classic, theOther: !!theOther, another: !!another, genesis: !!genesis };
+  }
+
+  private getAvailableFacilityTabs(): RogueShopTab[] {
+    const { classic, theOther, another, genesis } = this.getFacilityProgress();
+    const args = this.uiArgs;
+    const tabs: RogueShopTab[] = [];
+    if (args?.allowShop ?? true) tabs.push("SHOP");
+    if (args?.allowBank ?? true) tabs.push("BANK");
+    if (args?.allowStorage ?? true) tabs.push("STORAGE");
+    // The two story/information facilities remain exclusive to the title center.
+    if ((args?.source ?? "TITLE") === "TITLE") tabs.push("BRIEFING", "HEADQUARTERS");
+
+    // Apply the same story progression at title, starter select, and in-run entry.
+    if (classic && (args?.allowQuest ?? true)) tabs.push("QUEST");
+    if (theOther) tabs.push("MEETING", "CAFE");
+    if (another) tabs.push("PRACTICE");
+    if (genesis) {
+      if (args?.allowWorkshop ?? true) tabs.push("WORKSHOP");
+      tabs.push("MINE");
+    }
+
+    // A restricted caller must never fall back to a locked Practice tab.
+    return tabs.length ? tabs : ["HEADQUARTERS"];
+  }
+
+  private getFacilityUnlockDescription(): string {
+    const progress = this.getFacilityProgress();
+    return [
+      `클래식: 의뢰소 [${progress.classic ? "개방" : "잠김"}]`,
+      `디 아더: 만남의광장·카페 [${progress.theOther ? "개방" : "잠김"}]`,
+      `어나더: 연습실 [${progress.another ? "개방" : "잠김"}]`,
+      `제네시스: 공방·로그광산 [${progress.genesis ? "개방" : "잠김"}]`,
+    ].join("\n");
+  }
+
   show(args: any[]): boolean {
+    this.closePurchaseQuantityPad();
+    this.selectingShopDestination = false;
+    this.pendingShopListing = null;
+    this.shopDestinationCursor = 0;
     super.show(args);
 
     console.log("[ROGUE_SHOP] show called", args);
@@ -1110,154 +1186,124 @@ export class RogueShopUiHandler extends MessageUiHandler {
 
     this.storageItems = this.buildStorageEntries();
 
-    const quests = questManager.getQuests();
+    const unlockedTabs = this.getAvailableFacilityTabs();
+    if (unlockedTabs.includes("QUEST")) {
+      const quests = questManager.getQuests();
 
-    const currentWave = globalScene.currentBattle?.waveIndex ?? 1;
+      const currentWave = globalScene.currentBattle?.waveIndex ?? 1;
 
-    const currentBiomeIndex = questManager.getQuestBiomeIndex(currentWave);
+      const currentBiomeIndex = questManager.getQuestBiomeIndex(currentWave);
 
-    // 이전 바이옴에서 남은 미수락 의뢰 제거
-    for (let i = quests.length - 1; i >= 0; i--) {
-      const quest = quests[i];
+      // 이전 바이옴에서 남은 미수락 의뢰 제거
+      for (let i = quests.length - 1; i >= 0; i--) {
+        const quest = quests[i];
 
-      // 수락한 의뢰는 절대 유지
-      if (quest.accepted) {
-        continue;
-      }
-
-      // 완료 의뢰도 기존 처리 유지
-      if (quest.completed) {
-        continue;
-      }
-
-      // ★ 다른 바이옴 세대의 미수락 의뢰는 게시판에서 제거
-      if (quest.generatedBiomeIndex === undefined || quest.generatedBiomeIndex !== currentBiomeIndex) {
-        console.log("[QUEST_BOARD_REFRESH]", {
-          questId: quest.id,
-          oldIndex: quest.generatedBiomeIndex,
-          newIndex: currentBiomeIndex,
-          currentWave,
-        });
-
-        quests.splice(i, 1);
-        continue;
-      }
-
-      let invalid = false;
-
-      switch (quest.objectiveType) {
-        case "CATCH_POKEMON":
-          invalid = quest.targetSpeciesId === undefined || quest.targetCatchWave === undefined;
-          break;
-
-        case "FIND_ITEM":
-          invalid = quest.targetItemId === undefined || quest.targetItemWave === undefined;
-          break;
-
-        case "FIND_TRAINER":
-          invalid = quest.targetTrainerType === undefined || quest.targetTrainerWave === undefined;
-          break;
-
-        case "REACH_BIOME":
-          invalid = quest.targetBiome === undefined;
-          break;
-      }
-
-      if (invalid) {
-        console.warn("[QUEST_BOARD_REMOVE_INVALID]", {
-          questId: quest.id,
-          objectiveType: quest.objectiveType,
-        });
-
-        quests.splice(i, 1);
-      }
-    }
-
-    const canGenerateQuest = questManager.canGenerateQuestAtWave(currentWave);
-
-    if (canGenerateQuest) {
-      const testQuests = this.buildTestQuestList();
-
-      for (const testQuest of testQuests) {
-        const exists = quests.some(quest => quest.id === testQuest.id);
-
-        if (exists) {
+        // 수락한 의뢰는 절대 유지
+        if (quest.accepted) {
           continue;
         }
 
-        questManager.setupQuest(testQuest, currentWave);
-
-        // ★ 목표 생성에 실패한 의뢰는 게시판에 올리지 않음
-        let setupSucceeded = true;
-
-        switch (testQuest.objectiveType) {
-          case "CATCH_POKEMON":
-            setupSucceeded = testQuest.targetSpeciesId !== undefined && testQuest.targetCatchWave !== undefined;
-            break;
-
-          case "FIND_ITEM":
-            setupSucceeded = testQuest.targetItemId !== undefined && testQuest.targetItemWave !== undefined;
-            break;
-
-          case "FIND_TRAINER":
-            setupSucceeded = testQuest.targetTrainerType !== undefined && testQuest.targetTrainerWave !== undefined;
-            break;
-
-          case "REACH_BIOME":
-            setupSucceeded = testQuest.targetBiome !== undefined;
-            break;
+        // 완료 의뢰도 기존 처리 유지
+        if (quest.completed) {
+          continue;
         }
 
-        if (!setupSucceeded) {
-          console.warn("[QUEST_BOARD_SKIP_INVALID]", {
-            questId: testQuest.id,
-            objectiveType: testQuest.objectiveType,
+        // ★ 다른 바이옴 세대의 미수락 의뢰는 게시판에서 제거
+        if (quest.generatedBiomeIndex === undefined || quest.generatedBiomeIndex !== currentBiomeIndex) {
+          console.log("[QUEST_BOARD_REFRESH]", {
+            questId: quest.id,
+            oldIndex: quest.generatedBiomeIndex,
+            newIndex: currentBiomeIndex,
             currentWave,
           });
 
+          quests.splice(i, 1);
           continue;
         }
 
-        quests.push(testQuest);
+        let invalid = false;
+
+        switch (quest.objectiveType) {
+          case "CATCH_POKEMON":
+            invalid = quest.targetSpeciesId === undefined || quest.targetCatchWave === undefined;
+            break;
+
+          case "FIND_ITEM":
+            invalid = quest.targetItemId === undefined || quest.targetItemWave === undefined;
+            break;
+
+          case "FIND_TRAINER":
+            invalid = quest.targetTrainerType === undefined || quest.targetTrainerWave === undefined;
+            break;
+
+          case "REACH_BIOME":
+            invalid = quest.targetBiome === undefined;
+            break;
+        }
+
+        if (invalid) {
+          console.warn("[QUEST_BOARD_REMOVE_INVALID]", {
+            questId: quest.id,
+            objectiveType: quest.objectiveType,
+          });
+
+          quests.splice(i, 1);
+        }
+      }
+
+      const canGenerateQuest = questManager.canGenerateQuestAtWave(currentWave);
+
+      if (canGenerateQuest) {
+        const testQuests = this.buildTestQuestList();
+
+        for (const testQuest of testQuests) {
+          const exists = quests.some(quest => quest.id === testQuest.id);
+
+          if (exists) {
+            continue;
+          }
+
+          questManager.setupQuest(testQuest, currentWave);
+
+          // ★ 목표 생성에 실패한 의뢰는 게시판에 올리지 않음
+          let setupSucceeded = true;
+
+          switch (testQuest.objectiveType) {
+            case "CATCH_POKEMON":
+              setupSucceeded = testQuest.targetSpeciesId !== undefined && testQuest.targetCatchWave !== undefined;
+              break;
+
+            case "FIND_ITEM":
+              setupSucceeded = testQuest.targetItemId !== undefined && testQuest.targetItemWave !== undefined;
+              break;
+
+            case "FIND_TRAINER":
+              setupSucceeded = testQuest.targetTrainerType !== undefined && testQuest.targetTrainerWave !== undefined;
+              break;
+
+            case "REACH_BIOME":
+              setupSucceeded = testQuest.targetBiome !== undefined;
+              break;
+          }
+
+          if (!setupSucceeded) {
+            console.warn("[QUEST_BOARD_SKIP_INVALID]", {
+              questId: testQuest.id,
+              objectiveType: testQuest.objectiveType,
+              currentWave,
+            });
+
+            continue;
+          }
+
+          quests.push(testQuest);
+        }
       }
     }
 
     globalScene.gameData.saveSystem();
 
-    const allowShop = this.uiArgs?.allowShop ?? true;
-    const allowBank = this.uiArgs?.allowBank ?? true;
-    const allowStorage = this.uiArgs?.allowStorage ?? true;
-    const allowQuest = this.uiArgs?.allowQuest ?? true;
-    const allowWorkshop = this.uiArgs?.allowWorkshop ?? true;
-
-    const enabledTabs: RogueShopTab[] = [];
-    const isTitleCenter = (this.uiArgs?.source ?? "TITLE") === "TITLE";
-    if (allowShop) {
-      enabledTabs.push("SHOP");
-    }
-    if (allowBank) {
-      enabledTabs.push("BANK");
-    }
-    if (allowStorage) {
-      enabledTabs.push("STORAGE");
-    }
-
-    if (isTitleCenter) {
-      // 클래식 이후 첫 개방 시설 5개. 나머지는 별도 해금 조건 설정 후 개방.
-      enabledTabs.push("BRIEFING", "HEADQUARTERS");
-    } else {
-      // 전투/스타팅 메뉴에서 사용하는 기존 로그센터 기능은 그대로 유지.
-      if (allowQuest) {
-        enabledTabs.push("QUEST");
-      }
-      enabledTabs.push("PRACTICE");
-      if (allowWorkshop) {
-        enabledTabs.push("WORKSHOP");
-      }
-      enabledTabs.push("MINE", "MEETING", "CAFE");
-    }
-
-    this.enabledTabs = enabledTabs.length > 0 ? enabledTabs : ["PRACTICE"];
+    this.enabledTabs = unlockedTabs;
 
     const requestedInitialTab = this.uiArgs?.initialTab;
 
@@ -1440,6 +1486,16 @@ export class RogueShopUiHandler extends MessageUiHandler {
   }
 
   processInput(button: Button): boolean {
+    if (
+      (button === Button.ACTION || button === Button.SUBMIT || button === Button.CANCEL)
+      && Date.now() < this.purchaseQuantityGuardUntil
+    ) {
+      this.purchaseQuantityGuardUntil = Date.now() + 250;
+      return true;
+    }
+    if (this.purchaseQuantityPad) {
+      return this.processPurchaseQuantityInput(button);
+    }
     if (this.withdrawalPad) {
       return this.processWithdrawalPadInput(button);
     }
@@ -1933,12 +1989,19 @@ export class RogueShopUiHandler extends MessageUiHandler {
 
     // 1 = 창고 보관
     if (action === 1) {
-      return this.purchaseListingToStorage(listing);
+      return this.openPurchaseQuantityPad(
+        listing,
+        () => Infinity,
+        quantity => this.purchaseListingToStorage(listing, quantity),
+      );
     }
 
     // 0 = 바로 적용 / 즉시 반영
     if (listing.purchaseMode === "TRAINER_LOADOUT") {
-      return this.purchaseTrainerLoadoutDirectly(listing);
+      return this.openPurchaseQuantityPad(
+        listing, () => this.getDirectTrainerPurchaseCapacity(listing),
+        quantity => this.purchaseTrainerLoadoutDirectly(listing, quantity),
+      );
     }
 
     if (listing.purchaseMode === "SELECT_POKEMON") {
@@ -1965,12 +2028,15 @@ export class RogueShopUiHandler extends MessageUiHandler {
     }
 
     // INSTANT
-    return this.purchaseInstantListing(listing);
+    return this.openPurchaseQuantityPad(
+      listing, () => this.getInstantPurchaseCapacity(listing),
+      quantity => this.purchaseInstantListing(listing, quantity),
+    );
   }
 
   private shopDestinationCursor = 0; // 0: 바로 적용/즉시 반영, 1: 창고 보관, 2: 취소
 
-  private addVoucherCount(voucherType: VoucherType, amount = 1): void {
+  private addVoucherCount(voucherType: VoucherType, amount = 1, save = true): void {
     globalScene.gameData.voucherCounts ??= {
       [VoucherType.REGULAR]: 0,
       [VoucherType.PLUS]: 0,
@@ -1979,8 +2045,9 @@ export class RogueShopUiHandler extends MessageUiHandler {
     };
 
     globalScene.gameData.voucherCounts[voucherType] = (globalScene.gameData.voucherCounts[voucherType] ?? 0) + amount;
-
-    globalScene.gameData.saveSystem();
+    if (save) {
+      globalScene.gameData.saveSystem();
+    }
   }
 
   private processShopDestinationInput(button: Button): boolean {
@@ -2290,6 +2357,205 @@ export class RogueShopUiHandler extends MessageUiHandler {
         return true;
     }
     this.refreshWithdrawalPad();
+    this.getUi().playSelect();
+    return true;
+  }
+
+  private getPurchaseQuantityMax(): number {
+    const state = this.purchaseQuantityState;
+    return state ? this.getListingPurchaseMax(state.listing, state.getCapacity()) : 0;
+  }
+
+  private openPurchaseQuantityPad(
+    listing: RogueShopListing,
+    getCapacity: () => number,
+    purchase: (quantity: number) => boolean,
+  ): boolean {
+    if (this.purchaseQuantityPad) {
+      return true;
+    }
+    const max = this.getListingPurchaseMax(listing, getCapacity());
+    if (max < 1) {
+      const message = this.getListingPurchaseMax(listing) < 1
+        ? "재고 또는 로그포인트가 부족합니다."
+        : "적용 한도에 도달했거나 즉시 적용할 수 없습니다. 창고 보관을 이용해주세요.";
+      this.setNotice(message);
+      this.getUi().playError();
+      return true;
+    }
+
+    this.purchaseQuantityState = { listing, getCapacity, purchase };
+    this.purchaseQuantityDigits = "";
+    this.purchaseQuantityCursor = 0;
+    this.purchaseQuantityGuardUntil = Date.now() + 250;
+    const pad = globalScene.add.container(0, 0);
+    this.purchaseQuantityPad = pad;
+    this.rootContainer.add(pad);
+    const shade = globalScene.add.rectangle(
+      0, 0, globalScene.scaledCanvas.width, globalScene.scaledCanvas.height, 0x000000, 0.55,
+    ).setOrigin(0).setInteractive();
+    pad.add([shade, addWindow(54, 6, 212, 168)]);
+    pad.add(addTextObject(160, 12, "구매 수량 직접 입력", TextStyle.WINDOW).setOrigin(0.5, 0));
+
+    const frame = this.getListingIconFrame(listing);
+    if (frame) {
+      const icon = globalScene.add.sprite(70, 31, "items", "unknown");
+      this.applyShopItemIcon(icon, frame, 16);
+      pad.add(icon);
+    }
+    this.purchaseQuantityTitle = addTextObject(160, 24, this.getListingDisplayName(listing), TextStyle.WINDOW)
+      .setOrigin(0.5, 0);
+    this.fitMoneyHeaderText(this.purchaseQuantityTitle, this.purchaseQuantityTitle.scaleX, 154);
+    this.purchaseQuantityInfo = addTextObject(160, 39, "", TextStyle.WINDOW).setOrigin(0.5, 0);
+    this.purchaseQuantityValue = addTextObject(160, 53, "", TextStyle.WINDOW, { fontSize: 62 }).setOrigin(0.5, 0);
+    pad.add([this.purchaseQuantityTitle, this.purchaseQuantityInfo, this.purchaseQuantityValue]);
+    this.purchaseQuantityLabels = [];
+    this.purchaseQuantityKeys.forEach((key, i) => {
+      const x = 98 + (i % 3) * 62;
+      const y = 72 + Math.floor(i / 3) * 18;
+      const hit = globalScene.add.rectangle(x, y + 6, 56, 17, 0x315555).setInteractive();
+      const label = addTextObject(x, y, key, TextStyle.WINDOW).setOrigin(0.5, 0);
+      hit.on("pointerdown", () => {
+        if (this.purchaseQuantityPad !== pad || Date.now() < this.purchaseQuantityGuardUntil) {
+          return;
+        }
+        this.purchaseQuantityCursor = i;
+        this.activatePurchaseQuantityKey();
+      });
+      pad.add([hit, label]);
+      this.purchaseQuantityLabels.push(label);
+    });
+    this.purchaseQuantityKeyListener = event => {
+      if (this.purchaseQuantityPad !== pad) {
+        return;
+      }
+      const key = event.key;
+      if (!/^[0-9]$/.test(key) && !["Backspace", "Enter", "Escape"].includes(key)) {
+        return;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.repeat || (["Enter", "Escape"].includes(key) && Date.now() < this.purchaseQuantityGuardUntil)) {
+        return;
+      }
+      if (key === "Enter") {
+        this.finishPurchaseQuantityPad();
+      } else if (key === "Escape") {
+        this.closePurchaseQuantityPad();
+      } else {
+        this.editPurchaseQuantity(key === "Backspace" ? "⌫" : key);
+      }
+    };
+    window.addEventListener("keydown", this.purchaseQuantityKeyListener, true);
+    this.refreshPurchaseQuantityPad();
+    this.getUi().playSelect();
+    return true;
+  }
+
+  private refreshPurchaseQuantityPad(): void {
+    const state = this.purchaseQuantityState;
+    if (!state) {
+      return;
+    }
+    const max = this.getPurchaseQuantityMax();
+    const amount = Number(this.purchaseQuantityDigits);
+    const pack = this.getPokeballTypeFromShopId(state.listing.id) !== null ? 5 : 1;
+    this.purchaseQuantityInfo?.setText(
+      `단가 ${formatRogueOwnedAmount(state.listing.priceRp)}RP / 최대 ${max}${pack === 5 ? "묶음" : "개"}`,
+    );
+    this.purchaseQuantityValue?.setText(
+      `${pack === 5 ? `입력 ${amount}묶음 (${amount * pack}개)` : `수량 ${amount}개`} / 총 ${formatRogueOwnedAmount(amount * state.listing.priceRp)}RP`,
+    );
+    this.purchaseQuantityLabels.forEach((label, i) => {
+      label.setText(`${i === this.purchaseQuantityCursor ? "▶ " : ""}${this.purchaseQuantityKeys[i]}`);
+    });
+  }
+
+  private editPurchaseQuantity(key: string): void {
+    const max = this.getPurchaseQuantityMax();
+    if (key === "최대") {
+      this.purchaseQuantityDigits = String(max);
+    } else if (key === "⌫") {
+      this.purchaseQuantityDigits = this.purchaseQuantityDigits.slice(0, -1);
+    } else {
+      const next = Number(this.purchaseQuantityDigits + key);
+      if (!Number.isSafeInteger(next) || next > max) {
+        this.getUi().playError();
+        return;
+      }
+      this.purchaseQuantityDigits = String(next);
+    }
+    this.refreshPurchaseQuantityPad();
+  }
+
+  private finishPurchaseQuantityPad(): void {
+    const state = this.purchaseQuantityState;
+    const quantity = Number(this.purchaseQuantityDigits);
+    if (!state || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > this.getPurchaseQuantityMax()) {
+      this.getUi().playError();
+      this.refreshPurchaseQuantityPad();
+      return;
+    }
+    // Clear state before committing so repeated key/touch events cannot buy twice.
+    this.closePurchaseQuantityPad();
+    state.purchase(quantity);
+  }
+
+  private closePurchaseQuantityPad(): void {
+    if (this.purchaseQuantityKeyListener) {
+      window.removeEventListener("keydown", this.purchaseQuantityKeyListener, true);
+      this.purchaseQuantityKeyListener = undefined;
+    }
+    if (this.purchaseQuantityPad) {
+      this.purchaseQuantityGuardUntil = Date.now() + 250;
+      this.purchaseQuantityPad.destroy(true);
+      this.purchaseQuantityPad = undefined;
+    }
+    this.purchaseQuantityState = undefined;
+    this.purchaseQuantityLabels = [];
+    this.purchaseQuantityTitle = undefined;
+    this.purchaseQuantityValue = undefined;
+    this.purchaseQuantityInfo = undefined;
+  }
+
+  private activatePurchaseQuantityKey(): void {
+    const key = this.purchaseQuantityKeys[this.purchaseQuantityCursor];
+    if (key === "확인") {
+      this.finishPurchaseQuantityPad();
+    } else if (key === "취소") {
+      this.closePurchaseQuantityPad();
+      this.getUi().playSelect();
+    } else {
+      this.editPurchaseQuantity(key);
+    }
+  }
+
+  private processPurchaseQuantityInput(button: Button): boolean {
+    switch (button) {
+      case Button.UP:
+        this.purchaseQuantityCursor = Math.max(0, this.purchaseQuantityCursor - 3);
+        break;
+      case Button.DOWN:
+        this.purchaseQuantityCursor = Math.min(this.purchaseQuantityKeys.length - 1, this.purchaseQuantityCursor + 3);
+        break;
+      case Button.LEFT:
+        this.purchaseQuantityCursor = Math.max(0, this.purchaseQuantityCursor - 1);
+        break;
+      case Button.RIGHT:
+        this.purchaseQuantityCursor = Math.min(this.purchaseQuantityKeys.length - 1, this.purchaseQuantityCursor + 1);
+        break;
+      case Button.ACTION:
+      case Button.SUBMIT:
+        this.activatePurchaseQuantityKey();
+        return true;
+      case Button.CANCEL:
+        this.closePurchaseQuantityPad();
+        this.getUi().playSelect();
+        return true;
+      default:
+        return true;
+    }
+    this.refreshPurchaseQuantityPad();
     this.getUi().playSelect();
     return true;
   }
@@ -2731,7 +2997,7 @@ export class RogueShopUiHandler extends MessageUiHandler {
       return 0;
     }
 
-    const modifierType = this.resolveModifierTypeFromStorageItemId(entry.id);
+    const modifierType = entry.option?.type ?? this.resolveModifierTypeFromStorageItemId(entry.id);
     if (!modifierType) {
       console.warn("[ROGUE_SHOP] modifierType not found by id", entry.id);
       return 0;
@@ -2747,14 +3013,34 @@ export class RogueShopUiHandler extends MessageUiHandler {
     let applied = 0;
 
     for (let i = 0; i < amount; i++) {
-      const modifier = modifierType.newModifier(targetPokemon);
+      let modifier: ReturnType<ModifierType["newModifier"]>;
+      try {
+        modifier = modifierType.newModifier(targetPokemon);
+        if (modifier instanceof PokemonHeldItemModifier) {
+          const matching = globalScene.findModifier(
+            m => m instanceof PokemonHeldItemModifier && m.pokemonId === targetPokemon.id && m.matchType(modifier!),
+          ) as PokemonHeldItemModifier | undefined;
+          if ((matching?.stackCount ?? 0) >= modifier.getMaxStackCount()) {
+            break;
+          }
+        }
+      } catch (error) {
+        console.warn("[ROGUE_SHOP] failed to create/check modifier", entry.id, error);
+        break;
+      }
 
       if (!modifier) {
         console.warn("[ROGUE_SHOP] failed to create modifier for", entry.id);
         break;
       }
 
-      const result = globalScene.addModifier(modifier, false, false);
+      let result: boolean;
+      try {
+        result = globalScene.addModifier(modifier, true, false);
+      } catch (error) {
+        console.warn("[ROGUE_SHOP] failed to apply modifier", entry.id, error);
+        break;
+      }
       if (!result) {
         console.warn("[ROGUE_SHOP] addModifier failed for", entry.id);
         break;
@@ -2786,7 +3072,7 @@ export class RogueShopUiHandler extends MessageUiHandler {
       return 0;
     }
 
-    const modifierType = this.resolveModifierTypeFromStorageItemId(entry.id);
+    const modifierType = entry.option?.type ?? this.resolveModifierTypeFromStorageItemId(entry.id);
     if (!modifierType) {
       console.warn("[ROGUE_SHOP] modifierType not found for capacity check", entry.id);
       return 0;
@@ -2966,6 +3252,10 @@ export class RogueShopUiHandler extends MessageUiHandler {
         continue;
       }
 
+      textObj.off("pointerover");
+      textObj.off("pointerout");
+      textObj.disableInteractive();
+      this.setRowItemIcon(i, row?.iconFrame);
       if (!row) {
         textObj.setText("");
         textObj.setAlpha(0);
@@ -2973,10 +3263,11 @@ export class RogueShopUiHandler extends MessageUiHandler {
       }
 
       const cursor = index === this.storageCursor && this.selectingStorageItem ? "▶ " : "  ";
-      textObj.setText(`${cursor}${row.name} x${row.quantity}`);
+      this.setListRowText(textObj, `${cursor}${row.name} x${row.quantity}`);
       textObj.setAlpha(1);
     }
 
+    this.setDetailItemIcon(selectedEntry?.iconFrame);
     this.detailTitleText.setText(selectedEntry?.name ?? "창고");
 
     const starters = this.uiArgs?.starters ?? [];
@@ -3149,6 +3440,7 @@ export class RogueShopUiHandler extends MessageUiHandler {
             purchaseMode: "INSTANT" as const,
             option: undefined,
             storageHidden: false,
+            iconFrame: this.getBallIconFrame(ballType),
           };
         }
         const modifierType =
@@ -3208,6 +3500,7 @@ export class RogueShopUiHandler extends MessageUiHandler {
           purchaseMode,
           option: undefined,
           storageHidden: hidden,
+          iconFrame: this.getStorageIconFrame(item.itemId, modifierType),
         };
       });
     const visible = entries.filter(entry => (this.storageShowHidden ? entry.storageHidden : !entry.storageHidden));
@@ -3581,77 +3874,99 @@ export class RogueShopUiHandler extends MessageUiHandler {
       return false;
     }
 
-    const itemName = this.getListingDisplayName(listing);
-    const speciesName = getPokemonSpecies(starter.speciesId).name;
+    return this.openPurchaseQuantityPad(
+      listing, () => this.getTargetPurchaseCapacity(listing, starter),
+      quantity => this.purchaseTargetListing(listing, starter, quantity),
+    );
+  }
 
-    if (listing.purchaseMode === "SELECT_POKEMON" && this.uiArgs?.source === "MENU") {
-      const fakeEntry: RogueShopStorageEntry = {
-        id: listing.id,
-        name: itemName,
-        quantity: 1,
-        description:
-          typeof listing.option?.type?.getDescription === "function"
-            ? listing.option.type.getDescription()
-            : "설명이 없습니다.",
-        purchaseMode: listing.purchaseMode,
-        option: listing.option,
-      };
+  private getTargetPurchaseEntry(listing: RogueShopListing, quantity: number): RogueShopStorageEntry {
+    return {
+      id: this.getStorageItemIdFromListing(listing),
+      name: this.getListingDisplayName(listing),
+      quantity,
+      description: listing.option?.type?.getDescription() ?? "",
+      purchaseMode: listing.purchaseMode,
+      option: listing.option,
+    };
+  }
 
-      const availableCapacity = this.getAvailableHeldItemCapacity(starter, fakeEntry);
-      if (availableCapacity <= 0) {
-        this.setNotice(`${speciesName}은(는) 이미 ${itemName} 최대치입니다.`);
-        this.getUi().playError();
-        return true;
+  private getTargetPurchaseCapacity(listing: RogueShopListing, starter: Starter): number {
+    const entry = this.getTargetPurchaseEntry(listing, 1);
+    const type = entry.option?.type;
+    // PP Max requires a move selector; the existing warehouse withdrawal
+    // flow handles it correctly, so do not sell unusable direct reservations.
+    if (!type || entry.id === "PP_MAX") {
+      return 0;
+    }
+    try {
+      if (this.uiArgs?.source === "MENU") {
+        const pokemon = globalScene.getPlayerParty().find(p => p.species.speciesId === starter.speciesId);
+        if (!pokemon) {
+          return 0;
+        }
+        const modifier = type.newModifier(pokemon);
+        if (modifier instanceof PokemonHeldItemModifier) {
+          return this.getAvailableHeldItemCapacity(starter, entry);
+        }
+        // Consumables are applied one by one; unused purchases are refunded.
+        return modifier ? Infinity : 0;
       }
-    }
 
-    if (!this.tryConsumeListingPurchase(listing)) {
+      // For a pre-run reservation, the modifier factory generally only reads
+      // the ID. Probe static held-item limits without adding a Pokemon or item
+      // to the actual game. If a species-dependent limit cannot be evaluated
+      // yet, allow at most one reserved copy; larger orders can go to storage.
+      const reserved = (starter.preRunItems ?? []).filter(raw => {
+        const itemId = typeof raw === "string" ? raw : (raw as { itemId?: string; id?: string })?.itemId
+          ?? (raw as { id?: string })?.id;
+        return itemId === entry.id || itemId === listing.id;
+      }).length;
+      let limit = 1;
+      try {
+        const probe = type.newModifier({ id: 0, species: getPokemonSpecies(starter.speciesId) });
+        if (probe instanceof PokemonHeldItemModifier) {
+          const max = probe.getMaxHeldItemCount();
+          if (Number.isFinite(max) && max >= 1) {
+            limit = Math.floor(max);
+          }
+        } else if (probe) {
+          return Infinity;
+        }
+      } catch {
+        // A runtime-dependent limit cannot be evaluated before the run.
+      }
+      return Math.max(0, limit - reserved);
+    } catch (error) {
+      console.warn("[ROGUE_SHOP_TARGET_CAPACITY]", entry.id, error);
+      return 0;
+    }
+  }
+
+  private purchaseTargetListing(listing: RogueShopListing, starter: Starter, quantity: number): boolean {
+    if (quantity > this.getTargetPurchaseCapacity(listing, starter) || !this.tryConsumeListingPurchase(listing, quantity)) {
       return true;
     }
-
-    let applied = false;
-
+    const entry = this.getTargetPurchaseEntry(listing, quantity);
+    let applied = 0;
     if (this.uiArgs?.source === "MENU") {
-      const fakeEntry: RogueShopStorageEntry = {
-        id: listing.id,
-        name: itemName,
-        quantity: 1,
-        description:
-          typeof listing.option?.type?.getDescription === "function"
-            ? listing.option.type.getDescription()
-            : "설명이 없습니다.",
-        purchaseMode: listing.purchaseMode,
-        option: listing.option,
-      };
-
-      applied = this.applyStorageItemImmediatelyToPartyPokemon(starter, fakeEntry, 1);
+      // Count actual successful applications, not merely a truthy result.
+      applied = this.applyStorageItemImmediatelyToPartyPokemon(starter, entry, quantity);
     } else {
-      (starter as any).preRunItems ??= [];
-      (starter as any).preRunItems.push(listing.id);
-      applied = true;
+      starter.preRunItems ??= [];
+      for (let i = 0; i < quantity; i++) {
+        starter.preRunItems.push(entry.id);
+      }
+      applied = quantity;
     }
 
-    if (!applied) {
-      globalScene.gameData.addRoguePoints(listing.priceRp);
-      listing.stock++;
-      this.setNotice("아이템을 적용할 수 없습니다.");
-      this.getUi().playError();
-      return true;
-    }
-
+    this.refundListingPurchase(listing, quantity - applied);
     this.selectingTarget = false;
     this.pendingTargetListing = null;
-
-    this.syncBankDataWithGame();
-    this.refreshMoneyTexts();
     this.refreshStarterIcons();
-    this.refreshList();
-    this.refreshDetail();
-    this.refreshHelpText();
-    globalScene.gameData.saveSystem();
-
-    this.setNotice(`${itemName}을(를) ${speciesName}에게 적용했습니다.`);
-    this.getUi().playSelect();
+    this.finishShopPurchaseCleanup();
+    const speciesName = getPokemonSpecies(starter.speciesId).name;
+    this.showPurchaseResult(`${entry.name} → ${speciesName}`, quantity, applied);
     return true;
   }
 
@@ -3663,6 +3978,11 @@ export class RogueShopUiHandler extends MessageUiHandler {
   }
 
   private handleSubmit(): boolean {
+    if (!this.getAvailableFacilityTabs().includes(this.currentTab)) {
+      this.setNotice("아직 개방되지 않은 시설입니다.");
+      this.getUi().playError();
+      return false;
+    }
     switch (this.currentTab) {
       case "SHOP":
         return this.handleShopConfirm();
@@ -4043,7 +4363,11 @@ export class RogueShopUiHandler extends MessageUiHandler {
         source: this.uiArgs?.source,
       });
 
-      return this.purchaseListingToStorage(listing);
+      return this.openPurchaseQuantityPad(
+        listing,
+        () => Infinity,
+        quantity => this.purchaseListingToStorage(listing, quantity),
+      );
     }
 
     /*
@@ -4066,6 +4390,12 @@ export class RogueShopUiHandler extends MessageUiHandler {
 
     if (!entry) {
       return false;
+    }
+
+    if (entry.mode === "DEPOSIT" && !globalScene.gameData.canDepositBankCurrency()) {
+      this.setNotice("무한모드에서는 출금만 가능하며 입금할 수 없습니다.");
+      this.getUi().playError();
+      return true;
     }
 
     if (entry.mode === "EXCHANGE" && entry.exchangeCurrencyType === ExchangeCurrencyType.CANDY) {
@@ -4094,6 +4424,12 @@ export class RogueShopUiHandler extends MessageUiHandler {
       this.getUi().setOverlayMode(UiMode.BANK_AMOUNT_FORM, {
         buttonActions: [
           (amount: number) => {
+            if (entry.mode === "DEPOSIT" && !globalScene.gameData.canDepositBankCurrency()) {
+              this.setNotice("무한모드에서는 출금만 가능하며 입금할 수 없습니다.");
+              this.getUi().playError();
+              this.getUi().revertMode();
+              return;
+            }
             if (entry.mode === "EXCHANGE") {
               const exchangeType = entry.exchangeCurrencyType;
               if (!exchangeType) {
@@ -4973,7 +5309,7 @@ export class RogueShopUiHandler extends MessageUiHandler {
         {
           recipeId: "hq_facilities",
           name: "시설 해금",
-          description: "현재는 상점, 은행, 창고, 회의실, 본부를 이용할 수 있습니다.",
+          description: this.getFacilityUnlockDescription(),
         },
       ];
     }
@@ -4983,7 +5319,8 @@ export class RogueShopUiHandler extends MessageUiHandler {
     }
 
     if (this.currentTab === "BANK") {
-      return [
+      const canDeposit = globalScene.gameData.canDepositBankCurrency();
+      const actions: RogueBankActionEntry[] = [
         {
           name: "RP 입금",
           description: "원하는 양의 로그포인트를 은행에 입금합니다. 100마다 이자 +10",
@@ -4993,7 +5330,9 @@ export class RogueShopUiHandler extends MessageUiHandler {
         },
         {
           name: "RP 출금",
-          description: "원하는 양의 로그포인트를 은행에서 출금합니다.",
+          description: canDeposit
+            ? "원하는 양의 로그포인트를 은행에서 출금합니다."
+            : "무한모드에서는 출금만 가능하며 입금할 수 없습니다.",
           currency: BankCurrencyType.ROGUE_POINTS,
           mode: "WITHDRAW",
           useCustomAmount: true,
@@ -5007,13 +5346,16 @@ export class RogueShopUiHandler extends MessageUiHandler {
         },
         {
           name: "골드 출금",
-          description: "원하는 양의 골드를 은행에서 출금합니다.",
+          description: canDeposit
+            ? "원하는 양의 골드를 은행에서 출금합니다."
+            : "무한모드에서는 출금만 가능하며 입금할 수 없습니다.",
           currency: BankCurrencyType.MONEY,
           mode: "WITHDRAW",
           useCustomAmount: true,
         },
         ...this.getExchangeList(),
       ];
+      return canDeposit ? actions : actions.filter(action => action.mode !== "DEPOSIT");
     }
 
     if (this.currentTab === "QUEST") {
@@ -5290,11 +5632,105 @@ export class RogueShopUiHandler extends MessageUiHandler {
     }
   }
 
+  /** Use the real modifier icon, never a texture name guessed from its translated name. */
+  private findItemIconFrame(...candidates: Array<string | null | undefined>): string | undefined {
+    if (!globalScene.textures.exists("items")) {
+      return undefined;
+    }
+    const atlas = globalScene.textures.get("items");
+    return candidates.find((frame): frame is string => !!frame && atlas.has(frame))
+      ?? (atlas.has("unknown") ? "unknown" : undefined);
+  }
+
+  private getBallIconFrame(ballType: PokeballType, iconImage?: string): string | undefined {
+    const key = PokeballType[ballType];
+    let factoryIcon: string | undefined;
+    try {
+      const factory = (modifierTypes as Record<string, (() => ModifierType) | undefined>)[key];
+      factoryIcon = factory?.()?.iconImage;
+    } catch {
+      // Older/custom ball types may not have a standalone modifier factory.
+    }
+    const atlasKey = getPokeballAtlasKey(ballType);
+    const candidates = [iconImage, factoryIcon, key?.toLowerCase(), atlasKey];
+    if (globalScene.textures.exists("items")) {
+      const atlas = globalScene.textures.get("items");
+      const frame = candidates.find((candidate): candidate is string => !!candidate && atlas.has(candidate));
+      if (frame) {
+        return frame;
+      }
+    }
+    if (atlasKey && globalScene.textures.exists("pb") && globalScene.textures.get("pb").has(atlasKey)) {
+      return `pb:${atlasKey}`;
+    }
+    return this.findItemIconFrame();
+  }
+
+  private getListingIconFrame(listing: RogueShopListing): string | undefined {
+    if (listing.specialAction === "COUPON") {
+      return this.findItemIconFrame("coupon");
+    }
+    const ball = this.getPokeballTypeFromShopId(listing.id);
+    return ball !== null
+      ? this.getBallIconFrame(ball, listing.option?.type?.iconImage)
+      : this.findItemIconFrame(listing.option?.type?.iconImage);
+  }
+
+  private getStorageIconFrame(itemId: string, modifierType?: ModifierType | null): string | undefined {
+    const ball = this.parsePokeballTypeFromStorageId(itemId);
+    if (ball !== null) {
+      return this.getBallIconFrame(ball);
+    }
+    const apricorn = this.parseApricornTypeFromItemId(itemId);
+    if (apricorn !== null && typeof ApricornType[apricorn] === "string") {
+      const color = ApricornType[apricorn].toLowerCase();
+      return this.findItemIconFrame(`${color}_apricorn`, `apricorn_${color}`);
+    }
+    const voucherType = this.getShopVoucherType(itemId);
+    if (voucherType !== undefined && !modifierType?.iconImage) {
+      const listing = this.shopListings.find(item => this.getShopVoucherType(item.id) === voucherType);
+      if (listing) {
+        return this.getListingIconFrame(listing);
+      }
+    }
+    const berry = this.parseBerryTypeFromItemId(itemId);
+    const berryFrame = berry !== null ? `${BerryType[berry]?.toLowerCase()}_berry` : undefined;
+    return this.findItemIconFrame(modifierType?.iconImage, berryFrame, itemId.toLowerCase());
+  }
+
+  private applyShopItemIcon(icon: Phaser.GameObjects.Sprite, frame: string, size: number): void {
+    if (frame.startsWith("pb:")) {
+      icon.setTexture("pb", frame.slice(3));
+    } else {
+      icon.setTexture("items", frame);
+    }
+    icon.setDisplaySize(size, size);
+  }
+
+  private setRowItemIcon(row: number, frame?: string): void {
+    const icon = this.listItemIcons[row];
+    const text = this.listTextObjects[row];
+    icon.setVisible(!!frame);
+    text.setX(frame ? 30 : 16);
+    if (frame) {
+      this.applyShopItemIcon(icon, frame, 12);
+    }
+  }
+
+  private setDetailItemIcon(frame?: string): void {
+    this.detailItemIcon.setVisible(!!frame);
+    this.detailTitleText.setX(frame ? 171 : 152);
+    this.detailTitleText.setWordWrapWidth((frame ? 96 : 115) * 6, true);
+    if (frame) {
+      this.applyShopItemIcon(this.detailItemIcon, frame, 16);
+    }
+  }
+
   /** 목록 폭을 넘는 상품/아이템명은 축약하고 전체 이름은 툴팁으로 제공합니다. */
   private setListRowText(textObj: Phaser.GameObjects.Text, fullText: string): void {
     textObj.setText(fullText);
     // UI는 320x180 논리 좌표이고 텍스트 폰트는 6배 기준으로 작성됩니다.
-    const maxWidth = 124 * 6;
+    const maxWidth = Math.max(1, 140 - textObj.x) * 6;
     if (textObj.width <= maxWidth) {
       return;
     }
@@ -5329,6 +5765,7 @@ export class RogueShopUiHandler extends MessageUiHandler {
       textObj.off("pointerout");
       textObj.disableInteractive();
       textObj.setFontSize(72);
+      this.setRowItemIcon(i);
 
       if (!row) {
         textObj.setText("");
@@ -5350,6 +5787,7 @@ export class RogueShopUiHandler extends MessageUiHandler {
       // 상점
       else if (this.currentTab === "SHOP") {
         const listing = row as RogueShopListing;
+        this.setRowItemIcon(i, this.getListingIconFrame(listing));
 
         if (listing.specialAction === "COUPON") {
           textObj.setText("쿠폰 교환소");
@@ -5365,6 +5803,7 @@ export class RogueShopUiHandler extends MessageUiHandler {
       // 창고
       else if (this.currentTab === "STORAGE") {
         const storageItem = row as RogueShopStorageEntry;
+        this.setRowItemIcon(i, storageItem.iconFrame);
         this.setListRowText(textObj, `${storageItem.name} x${storageItem.quantity}`);
       }
 
@@ -5504,6 +5943,7 @@ export class RogueShopUiHandler extends MessageUiHandler {
   }
 
   private refreshDetail(): void {
+    this.setDetailItemIcon();
     this.detailTitleText.setFontSize(78);
     this.detailBodyText.setFontSize(72).setVisible(true);
     this.detailBodyText.off("pointerover");
@@ -5533,6 +5973,7 @@ export class RogueShopUiHandler extends MessageUiHandler {
 
     if (this.selectingShopDestination && this.pendingShopListing) {
       const listing = this.pendingShopListing;
+      this.setDetailItemIcon(this.getListingIconFrame(listing));
       const itemName = this.getListingDisplayName(listing);
       const itemDesc =
         typeof listing.option?.type?.getDescription === "function"
@@ -5561,6 +6002,7 @@ export class RogueShopUiHandler extends MessageUiHandler {
 
     if (this.currentTab === "SHOP") {
       const listing = selected as RogueShopListing;
+      this.setDetailItemIcon(this.getListingIconFrame(listing));
 
       // ★ 쿠폰 교환소는 일반 상품과 별도로 표시
       if (listing.specialAction === "COUPON") {
@@ -5779,6 +6221,7 @@ export class RogueShopUiHandler extends MessageUiHandler {
     }
 
     const storageItem = selected as RogueShopStorageEntry;
+    this.setDetailItemIcon(storageItem.iconFrame);
     this.detailTitleText.setText(storageItem.name);
     const canAssignToStarter = (this.uiArgs?.starters?.length ?? 0) > 0;
 
@@ -5860,22 +6303,52 @@ export class RogueShopUiHandler extends MessageUiHandler {
     }
   }
 
-  private tryConsumeListingPurchase(listing: RogueShopListing): boolean {
-    if (listing.stock <= 0) {
-      this.setNotice("매진된 상품입니다.");
+  private getListingPurchaseMax(listing: RogueShopListing, capacity = Infinity): number {
+    const price = listing.priceRp;
+    const stock = listing.stock;
+    const rp = globalScene.gameData.roguePoints ?? 0;
+    if (!Number.isSafeInteger(stock) || stock < 1 || !Number.isSafeInteger(price) || price < 0
+        || !Number.isFinite(rp) || rp < 0 || Number.isNaN(capacity)) {
+      return 0;
+    }
+    const affordable = price === 0 ? stock : Math.floor(rp / price);
+    return Math.max(0, Math.min(stock, affordable, Math.floor(capacity), Math.floor(Number.MAX_SAFE_INTEGER / Math.max(price, 5))));
+  }
+
+  private tryConsumeListingPurchase(listing: RogueShopListing, quantity = 1): boolean {
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > this.getListingPurchaseMax(listing)) {
+      this.setNotice("재고 또는 로그포인트가 부족합니다.");
       this.getUi().playError();
       return false;
     }
 
-    const spent = globalScene.gameData.spendroguePoints(listing.priceRp);
-    if (!spent) {
+    if (!globalScene.gameData.spendroguePoints(listing.priceRp * quantity)) {
       this.setNotice("로그포인트가 부족합니다.");
       this.getUi().playError();
       return false;
     }
-
-    listing.stock--;
+    listing.stock -= quantity;
     return true;
+  }
+
+  /** Return the exact previously debited RP, including in practice mode. */
+  private refundListingPurchase(listing: RogueShopListing, quantity: number): void {
+    if (quantity > 0) {
+      globalScene.gameData.roguePoints += listing.priceRp * quantity;
+      listing.stock += quantity;
+      globalScene.updateroguePointText?.();
+    }
+  }
+
+  private showPurchaseResult(itemName: string, requested: number, applied: number): void {
+    if (!applied) {
+      this.setNotice("아이템을 적용하지 못했습니다. RP 및 재고를 반환했습니다.");
+      this.getUi().playError();
+    } else {
+      const refund = requested > applied ? ` (미적용 ${requested - applied}개 환불)` : "";
+      this.setNotice(`${itemName} x${applied} 적용 완료${refund}`);
+      this.getUi().playSelect();
+    }
   }
 
   private finishShopPurchaseCleanup(): void {
@@ -5969,39 +6442,36 @@ export class RogueShopUiHandler extends MessageUiHandler {
     return getModifierTypeById(itemId) ?? null;
   }
 
-  private purchaseListingToStorage(listing: RogueShopListing): boolean {
-    if (!this.tryConsumeListingPurchase(listing)) {
+  private purchaseListingToStorage(listing: RogueShopListing, quantity = 1): boolean {
+    // Buying to the shared warehouse during Endless must not bypass the held-item rule.
+    if (listing.purchaseMode === "SELECT_POKEMON" && !globalScene.gameData.canStoreRunHeldItems()) {
+      this.setNotice("무한모드에서는 지닌 도구를 창고에 저장할 수 없습니다.");
+      this.getUi().playError();
+      return true;
+    }
+    if (!this.tryConsumeListingPurchase(listing, quantity)) {
       return true;
     }
 
     const ballType = this.getPokeballTypeFromShopId(listing.id);
-
-    const storageItemId = ballType !== null ? `BALL_${ballType}` : this.getStorageItemIdFromListing(listing);
-
-    // 몬스터볼류는 1회 구매당 5개
-    const storageAmount = ballType !== null ? 5 : 1;
-
-    const stored = globalScene.gameData.addToStorage(storageItemId, storageAmount);
-
+    const storageItemId = this.getStorageItemIdFromListing(listing);
+    // Keep the existing five-ball pack price.
+    const storageAmount = quantity * (ballType !== null ? 5 : 1);
+    let stored = false;
+    try {
+      stored = globalScene.gameData.addToStorage(storageItemId, storageAmount);
+    } catch (error) {
+      console.warn("[ROGUE_SHOP_STORAGE_PURCHASE]", error);
+    }
     if (!stored) {
-      globalScene.gameData.addRoguePoints(listing.priceRp);
-      listing.stock++;
-
+      this.refundListingPurchase(listing, quantity);
       this.setNotice("창고 저장에 실패했습니다.");
       this.getUi().playError();
       return true;
     }
 
-    const itemName = this.getListingDisplayName(listing);
-
     this.finishShopPurchaseCleanup();
-
-    this.setNotice(
-      ballType !== null
-        ? `${itemName} x5 구매 완료! 창고에 저장했습니다.`
-        : `${itemName} 구매 완료! 창고에 저장했습니다.`,
-    );
-
+    this.setNotice(`${this.getListingDisplayName(listing)} x${storageAmount} 구매 완료! 창고에 저장했습니다.`);
     this.getUi().playSelect();
     return true;
   }
@@ -6065,133 +6535,135 @@ export class RogueShopUiHandler extends MessageUiHandler {
     return true;
   }
 
-  private purchaseTrainerLoadoutDirectly(listing: RogueShopListing): boolean {
+  private getDirectTrainerPurchaseCapacity(listing: RogueShopListing): number {
+    const type = listing.option?.type;
+    if (!type) {
+      return 0;
+    }
+    try {
+      const modifier = type.newModifier();
+      if (!(modifier instanceof PersistentModifier) || modifier instanceof PokemonHeldItemModifier) {
+        return 0;
+      }
+      const max = this.getTrainerItemMaxStackCount(type);
+      const itemId = this.getStorageItemIdFromListing(listing);
+      const owned = this.uiArgs?.source === "MENU"
+        ? this.getOwnedTrainerItemCount(type.id || listing.id)
+        : this.getPendingRunItemCount(itemId);
+      return Number.isNaN(max) ? 0 : Math.max(0, max - owned);
+    } catch (error) {
+      console.warn("[ROGUE_SHOP_TRAINER_CAPACITY]", listing.id, error);
+      return 0;
+    }
+  }
+
+  private purchaseTrainerLoadoutDirectly(listing: RogueShopListing, quantity = 1): boolean {
     const modifierType = listing.option?.type;
-    if (!modifierType) {
-      this.setNotice("도구 정보를 찾을 수 없습니다.");
+    if (!modifierType || quantity > this.getDirectTrainerPurchaseCapacity(listing)) {
+      this.setNotice("도구 소지 한도 또는 적용 조건을 확인해주세요.");
       this.getUi().playError();
       return true;
     }
-
-    const itemId = modifierType.id || listing.id;
-    const maxStackCount = this.getTrainerItemMaxStackCount(modifierType);
-    const owned =
-      this.uiArgs?.source === "MENU" ? this.getOwnedTrainerItemCount(itemId) : this.getPendingRunItemCount(itemId);
-    if (owned >= maxStackCount) {
-      this.setNotice("도구 소지 한도에 도달했습니다.");
-      this.getUi().playError();
+    if (!this.tryConsumeListingPurchase(listing, quantity)) {
       return true;
     }
-
-    if (!this.tryConsumeListingPurchase(listing)) {
-      return true;
-    }
-
+    let applied = 0;
+    const itemId = this.getStorageItemIdFromListing(listing);
     if (this.uiArgs?.source === "MENU") {
-      const modifier = modifierType.newModifier();
-      if (!modifier || !globalScene.addModifier(modifier, false, false)) {
-        globalScene.gameData.addRoguePoints(listing.priceRp);
-        listing.stock++;
-        this.setNotice("트레이너 도구를 지급할 수 없습니다.");
-        this.getUi().playError();
-        return true;
+      const typeId = modifierType.id || listing.id;
+      while (applied < quantity && this.getDirectTrainerPurchaseCapacity(listing) > 0) {
+        const before = this.getOwnedTrainerItemCount(typeId);
+        try {
+          const modifier = modifierType.newModifier();
+          if (!(modifier instanceof PersistentModifier) || modifier instanceof PokemonHeldItemModifier
+            || !globalScene.addModifier(modifier, true, false)) {
+            break;
+          }
+        } catch (error) {
+          console.warn("[ROGUE_SHOP_TRAINER_PURCHASE]", error);
+          break;
+        }
+        if (this.getOwnedTrainerItemCount(typeId) <= before) {
+          break;
+        }
+        applied++;
       }
-      globalScene.updateModifiers?.(true);
+      if (applied > 0) {
+        globalScene.updateModifiers?.(true);
+      }
     } else {
-      const added = this.addPendingRunItems(itemId, 1, maxStackCount);
-      if (!added) {
-        globalScene.gameData.addRoguePoints(listing.priceRp);
-        listing.stock++;
-        this.setNotice("도구 예약 한도에 도달했습니다.");
-        this.getUi().playError();
-        return true;
+      const limit = this.getPendingRunItemCount(itemId) + this.getDirectTrainerPurchaseCapacity(listing);
+      if (this.addPendingRunItems(itemId, quantity, limit)) {
+        applied = quantity;
       }
     }
-
-    const itemName = this.getListingDisplayName(listing);
+    this.refundListingPurchase(listing, quantity - applied);
     this.finishShopPurchaseCleanup();
-    this.setNotice(`${itemName} 즉시 반영 완료`);
-    this.getUi().playSelect();
+    this.showPurchaseResult(this.getListingDisplayName(listing), quantity, applied);
     return true;
   }
 
-  private purchaseInstantListing(listing: RogueShopListing): boolean {
-    if (!this.tryConsumeListingPurchase(listing)) {
-      return true;
+  private getShopVoucherType(id: string): VoucherType | undefined {
+    if (["VOUCHER", "VOUCHER_REGULAR", "EGG_VOUCHER"].includes(id)) {
+      return VoucherType.REGULAR;
     }
-
-    const itemName = this.getListingDisplayName(listing);
-
-    if (listing.id === "VOUCHER" || listing.id === "VOUCHER_REGULAR" || listing.id === "EGG_VOUCHER") {
-      this.addVoucherCount(VoucherType.REGULAR, 1);
-      this.finishShopPurchaseCleanup();
-      this.setNotice(`${itemName} 획득 완료`);
-      this.getUi().playSelect();
-      return true;
+    if (["VOUCHER_PLUS", "EGG_VOUCHER_PLUS"].includes(id)) {
+      return VoucherType.PLUS;
     }
-
-    if (listing.id === "VOUCHER_PLUS" || listing.id === "EGG_VOUCHER_PLUS") {
-      this.addVoucherCount(VoucherType.PLUS, 1);
-      this.finishShopPurchaseCleanup();
-      this.setNotice(`${itemName} 획득 완료`);
-      this.getUi().playSelect();
-      return true;
+    if (["VOUCHER_PREMIUM", "EGG_VOUCHER_PREMIUM"].includes(id)) {
+      return VoucherType.PREMIUM;
     }
-
-    if (listing.id === "VOUCHER_PREMIUM" || listing.id === "EGG_VOUCHER_PREMIUM") {
-      this.addVoucherCount(VoucherType.PREMIUM, 1);
-      this.finishShopPurchaseCleanup();
-      this.setNotice(`${itemName} 획득 완료`);
-      this.getUi().playSelect();
-      return true;
+    if (["VOUCHER_GOLD", "VOUCHER_GOLDEN", "EGG_VOUCHER_GOLD", "EGG_VOUCHER_GOLDEN"].includes(id)) {
+      return VoucherType.GOLDEN;
     }
+    return undefined;
+  }
 
-    if (
-      listing.id === "VOUCHER_GOLD"
-      || listing.id === "VOUCHER_GOLDEN"
-      || listing.id === "EGG_VOUCHER_GOLD"
-      || listing.id === "EGG_VOUCHER_GOLDEN"
-    ) {
-      this.addVoucherCount(VoucherType.GOLDEN, 1);
-      this.finishShopPurchaseCleanup();
-      this.setNotice(`${itemName} 획득 완료`);
-      this.getUi().playSelect();
-      return true;
+  private getInstantPurchaseCapacity(listing: RogueShopListing): number {
+    const voucher = this.getShopVoucherType(listing.id);
+    if (voucher !== undefined) {
+      const owned = globalScene.gameData.voucherCounts?.[voucher] ?? 0;
+      return Math.max(0, Number.MAX_SAFE_INTEGER - owned);
     }
+    const ball = this.getPokeballTypeFromShopId(listing.id);
+    if (ball !== null) {
+      const owned = this.uiArgs?.source === "MENU"
+        ? globalScene.pokeballCounts[ball] ?? 0
+        : this.getPendingRunItemCount(`BALL_${ball}`);
+      return Math.max(0, Math.floor((MAX_PER_TYPE_POKEBALLS - owned) / 5));
+    }
+    // Other INSTANT catalogue entries are non-held persistent items.
+    // Do not charge RP for a type which cannot actually be applied.
+    return this.getDirectTrainerPurchaseCapacity(listing);
+  }
 
+  private purchaseInstantListing(listing: RogueShopListing, quantity = 1): boolean {
+    const voucher = this.getShopVoucherType(listing.id);
     const ballType = this.getPokeballTypeFromShopId(listing.id);
-
-    if (ballType !== null) {
-      const amount = 5;
-
+    if (voucher === undefined && ballType === null) {
+      return this.purchaseTrainerLoadoutDirectly(listing, quantity);
+    }
+    if (quantity > this.getInstantPurchaseCapacity(listing) || !this.tryConsumeListingPurchase(listing, quantity)) {
+      return true;
+    }
+    const itemName = this.getListingDisplayName(listing);
+    if (voucher !== undefined) {
+      this.addVoucherCount(voucher, quantity, false);
+      this.finishShopPurchaseCleanup();
+      this.setNotice(`${itemName} x${quantity} 획득 완료`);
+    } else if (ballType !== null) {
+      const amount = 5 * quantity;
       if (this.uiArgs?.source === "MENU") {
-        // 진행 중인 런에서 구매
         globalScene.pokeballCounts[ballType] = (globalScene.pokeballCounts[ballType] ?? 0) + amount;
       } else {
-        // 새 런 시작 전에 구매
         globalScene.gameData.pendingRunItems ??= [];
-
-        const storageId = `BALL_${ballType}`;
-
         for (let i = 0; i < amount; i++) {
-          globalScene.gameData.pendingRunItems.push(storageId);
+          globalScene.gameData.pendingRunItems.push(`BALL_${ballType}`);
         }
       }
-
       this.finishShopPurchaseCleanup();
-      this.setNotice(`${this.getListingDisplayName(listing)} x${amount} 획득 완료`);
-      this.getUi().playSelect();
-
-      return true;
+      this.setNotice(`${itemName} x${amount} 획득 완료`);
     }
-
-    if (this.uiArgs?.source !== "MENU") {
-      (globalScene.gameData as any).pendingRunItems ??= [];
-      (globalScene.gameData as any).pendingRunItems.push(listing.id);
-    }
-
-    this.finishShopPurchaseCleanup();
-    this.setNotice(`${itemName} 즉시 적용 완료`);
     this.getUi().playSelect();
     return true;
   }
@@ -6323,6 +6795,7 @@ export class RogueShopUiHandler extends MessageUiHandler {
   }
 
   clear(): void {
+    this.closePurchaseQuantityPad();
     this.closeWithdrawalPad();
     super.clear();
     globalScene.ui.hideTooltip();
@@ -6334,6 +6807,9 @@ export class RogueShopUiHandler extends MessageUiHandler {
 
     this.rootContainer?.setVisible(false);
 
+    this.selectingShopDestination = false;
+    this.pendingShopListing = null;
+    this.shopDestinationCursor = 0;
     this.selectingTarget = false;
     this.pendingTargetListing = null;
     this.pendingStorageItem = null;

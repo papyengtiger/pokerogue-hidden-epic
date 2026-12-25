@@ -1188,7 +1188,7 @@ export class Arena {
    * 장판은 피해를 받는 진영(side)이 아닌 설치자(sourceId) 진영으로 판정한다.
    * 1턴 보호기/단발성 효과는 무기한 지속시키지 않는다.
    */
-  private isAbsoluteZoneProtectedTag(tag: ArenaTag): boolean {
+  public isAbsoluteZoneProtectedTag(tag: ArenaTag): boolean {
     const holder = getActiveLawAbilityHolder("AbsoluteZoneAbAttr");
     if (!holder || tag.maxDuration === 1) {
       return false;

@@ -392,17 +392,6 @@ export class GameOverPhase extends BattlePhase {
                 this.handleUnlocks();
               }
 
-              // 디 아더의 기존 해금 키는 ANOTHER_MODE입니다.
-              // 정상 클래식 승리라면 newClear와 무관하게 시스템 저장 전에 해금합니다.
-              if (
-                !isQuestClear
-                && globalScene.gameMode.isClassic
-                && globalScene.gameData.unlocks[Unlockables.ANOTHER_MODE] !== true
-              ) {
-                globalScene.gameData.unlocks[Unlockables.ANOTHER_MODE] = true;
-                console.log("[THEOTHER_UNLOCKED_ON_CLASSIC_CLEAR]");
-              }
-
               // Rayquaza phase 2 victory ONLY. Save candies before clearing the run.
               if (
                 !isQuestClear
@@ -453,6 +442,24 @@ export class GameOverPhase extends BattlePhase {
                 }
                 if (GENESIS_PUBLIC_ENABLED && !wasUnlocked) {
                   globalScene.phaseManager.unshiftNew("UnlockPhase", Unlockables.GENESIS_MODE);
+                }
+              }
+
+              // Genesis workshop/mine unlock is a *clear* reward, not an entry unlock.
+              // VictoryPhase already validates the final M.E.W.2.0 KO and roster.
+              if (
+                !isQuestClear
+                && globalScene.gameMode.modeId === GameModes.GENESIS
+                && globalScene.gameMode.isWaveFinal(globalScene.currentBattle.waveIndex)
+              ) {
+                const wasUnlocked = globalScene.gameData.isUnlocked(Unlockables.GENESIS_CLEARED);
+                if (!(await globalScene.gameData.unlockGenesisFacilitiesOnClear())) {
+                  await globalScene.ui.fadeIn(250);
+                  globalScene.ui.showText("공방·로그광산 해금 저장에 실패했습니다. 저장 상태를 확인해 주세요.");
+                  return;
+                }
+                if (!wasUnlocked) {
+                  globalScene.phaseManager.unshiftNew("UnlockPhase", Unlockables.GENESIS_CLEARED);
                 }
               }
 

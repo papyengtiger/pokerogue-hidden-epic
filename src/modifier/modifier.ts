@@ -3120,6 +3120,17 @@ export class EvasiveItemModifier extends PokemonHeldItemModifier {
 
 // Legend Plate (PLA) - Arceus 전용
 export class LegendPlateModifier extends PokemonHeldItemModifier {
+  /** Arceus's plate-dependent signature moves supported by Legend Plate. */
+  private static readonly SUPPORTED_MOVE_IDS: ReadonlySet<MoveId> = new Set<MoveId>([
+    MoveId.JUDGMENT,
+    MoveId.PRIMORDIAL_FORCE,
+    MoveId.GENESIS_LIGHT,
+    MoveId.SPACETIME_BLADE,
+    MoveId.ELEMENTAL_SHOCK,
+    MoveId.OVERBOOST,
+    MoveId.RUIN_SPEAR,
+  ]);
+
   constructor(type: ModifierType, pokemonId: number, stackCount = 1) {
     super(type, pokemonId, stackCount);
   }
@@ -3159,7 +3170,7 @@ export class LegendPlateModifier extends PokemonHeldItemModifier {
     if (user.isTerastallized) {
       return;
     }
-    if (move.id !== MoveId.JUDGMENT) {
+    if (!LegendPlateModifier.SUPPORTED_MOVE_IDS.has(move.id)) {
       return;
     }
 
@@ -3190,7 +3201,7 @@ export class LegendPlateModifier extends PokemonHeldItemModifier {
       td.legendPlateChosenType = bestType;
     }
 
-    // ✅ 계산 반영(이게 “심판 타입” 최종값이 됨)
+    // ✅ 계산 반영(레전드플레이트 적용 기술의 최종 타입)
     moveTypeHolder.value = bestType;
 
     // ✅ 커밋은 실전에서만

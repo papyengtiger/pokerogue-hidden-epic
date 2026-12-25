@@ -10597,6 +10597,9 @@ export class PlayerPokemon extends Pokemon {
   }
 }
 
+/** 모드 최종 보스에게 한 번의 피해 판정으로 줄 수 있는 최대 HP 비율. */
+const FINAL_BOSS_DAMAGE_CAP_PERCENT = 34;
+
 export class EnemyPokemon extends Pokemon {
   declare protected battleInfo: EnemyBattleInfo;
   public trainerSlot: TrainerSlot;
@@ -11446,6 +11449,24 @@ export class EnemyPokemon extends Pokemon {
       return 0;
     }
 
+    // 각 유한 모드의 최종 야생 보스: 미스터리타임과 동일한 1회 피해 상한 방식.
+    // 모드의 최종 층 판정을 사용하므로 클래식의 변경된 최종 층과
+    // 제네시스의 미스터리몬스터 보스도 포함된다. 일반 보스와 엔들리스는 제외한다.
+    const { currentBattle, gameMode } = globalScene;
+    if (
+      this.isBoss()
+      && !this.hasTrainer()
+      && currentBattle
+      && !gameMode.isEndless
+      && gameMode.isWaveFinal(currentBattle.waveIndex)
+      && !(currentBattle as typeof currentBattle & { isPracticeBattle?: boolean }).isPracticeBattle
+      && !currentBattle.isBattleMysteryEncounter()
+      && !monsterHouseManager.isActive()
+    ) {
+      // 배리어 계산 및 페이즈 전환보다 먼저 적용하여 ignoreSegments 공격도 상한을 지킨다.
+      damage = Math.min(damage, Math.ceil(this.getMaxHp() * FINAL_BOSS_DAMAGE_CAP_PERCENT / 100));
+    }
+
     let clearedBossSegmentIndex = this.isBoss() ? this.bossSegmentIndex + 1 : 0;
 
     if (this.isBoss() && !ignoreSegments) {
@@ -11696,7 +11717,11 @@ export class MysteryMonster extends EnemyPokemon {
         : mysterySpecies.id === MysteryMonsterId.ENIGMARIS ? 1.5
           : 1
       : 1;
-    const encounterLevel = levelMultiplier === 1 ? level : Math.floor(level * levelMultiplier);
+    const boostedLevel = levelMultiplier === 1 ? level : Math.floor(level * levelMultiplier);
+    // Tier bonus remains meaningful below the cap, but cannot exceed it.
+    // Never change an already saved monster's level on restoration.
+    const maximumLevel = !dataSource ? globalScene.currentBattle?.getAdaptiveEnemyLevelCeiling() : undefined;
+    const encounterLevel = maximumLevel === undefined ? boostedLevel : Math.min(boostedLevel, maximumLevel);
 
     super(getPokemonSpecies(SpeciesId.DITTO), encounterLevel, trainerSlot, boss, true, dataSource, true, true);
 

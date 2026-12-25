@@ -25,6 +25,8 @@ import type { PokemonMove } from "#moves/pokemon-move";
 import type { Variant } from "#sprites/variant";
 import { getVariantTint } from "#sprites/variant";
 import { achvs } from "#system/achv";
+import { getMoveInfoTags } from "#ui/move-info-tags";
+import { MOVE_TAG_ROW_HEIGHT, MoveTagStrip } from "#ui/move-tag-strip";
 import { addBBCodeTextObject, addTextObject, getBBCodeFrag, getTextColor } from "#ui/text";
 import { UiHandler } from "#ui/ui-handler";
 import {
@@ -97,6 +99,8 @@ export class SummaryUiHandler extends UiHandler {
   private movesContainer: Phaser.GameObjects.Container;
   private movesContainerMovesTitle: Phaser.GameObjects.Image;
   private movesContainerDescriptionsTitle: Phaser.GameObjects.Image;
+  private moveDescriptionMaskRect: Phaser.GameObjects.Graphics;
+  private moveTagStrip?: MoveTagStrip;
   private moveDescriptionText: Phaser.GameObjects.Text;
   private moveCursorObj: Phaser.GameObjects.Sprite | null;
   private selectedMoveCursorObj: Phaser.GameObjects.Sprite | null;
@@ -808,7 +812,6 @@ export class SummaryUiHandler extends UiHandler {
       const selectedMove = this.getSelectedMove();
 
       if (selectedMove) {
-        this.moveDescriptionText.setY(84);
         this.movePowerText.setText(selectedMove.power >= 0 ? selectedMove.power.toString() : "---");
         this.moveAccuracyText.setText(selectedMove.accuracy >= 0 ? selectedMove.accuracy.toString() : "---");
         this.moveCategoryIcon.setFrame(MoveCategory[selectedMove.category].toLowerCase());
@@ -817,22 +820,26 @@ export class SummaryUiHandler extends UiHandler {
         this.hideMoveEffect();
       }
 
-      this.moveDescriptionText.setText(selectedMove?.effect || "");
-      const moveDescriptionLineCount = Math.floor(this.moveDescriptionText.displayHeight / 14.83);
+      this.descriptionScrollTween?.remove();
+      this.descriptionScrollTween = null;
+      this.moveDescriptionText.setY(84).setText(selectedMove?.effect || "");
 
-      if (this.descriptionScrollTween) {
-        this.descriptionScrollTween.remove();
-        this.descriptionScrollTween = null;
-      }
+      const tags = getMoveInfoTags(selectedMove);
+      this.moveTagStrip?.setTags(tags);
+      const descriptionHeight = 46 - (tags.length ? MOVE_TAG_ROW_HEIGHT + 1 : 0);
+      this.moveDescriptionMaskRect.clear();
+      this.moveDescriptionMaskRect.fillStyle(0xffffff);
+      this.moveDescriptionMaskRect.fillRect(112, 130, 202, descriptionHeight);
 
-      if (moveDescriptionLineCount > 3) {
+      const overflow = Math.max(0, this.moveDescriptionText.displayHeight - descriptionHeight);
+      if (overflow > 0) {
         this.descriptionScrollTween = globalScene.tweens.add({
           targets: this.moveDescriptionText,
           delay: fixedInt(2000),
           loop: -1,
           hold: fixedInt(2000),
-          duration: fixedInt((moveDescriptionLineCount - 3) * 2000),
-          y: `-=${14.83 * (moveDescriptionLineCount - 3)}`,
+          duration: fixedInt(Math.max(1000, overflow * 170)),
+          y: 84 - overflow,
         });
       }
 
@@ -1592,6 +1599,7 @@ export class SummaryUiHandler extends UiHandler {
         this.movesContainer.add(this.moveDescriptionText);
 
         const moveDescriptionTextMaskRect = globalScene.make.graphics({});
+        this.moveDescriptionMaskRect = moveDescriptionTextMaskRect;
         moveDescriptionTextMaskRect.setScale(6);
         moveDescriptionTextMaskRect.fillStyle(0xffffff);
         moveDescriptionTextMaskRect.beginPath();
@@ -1599,7 +1607,20 @@ export class SummaryUiHandler extends UiHandler {
 
         const moveDescriptionTextMask = moveDescriptionTextMaskRect.createGeometryMask();
 
-        this.moveDescriptionText.setMask(moveDescriptionTextMask);
+        const descriptionText = this.moveDescriptionText;
+        descriptionText.setMask(moveDescriptionTextMask);
+        descriptionText.once("destroy", () => {
+          descriptionText.clearMask(false);
+          moveDescriptionTextMask.destroy();
+          moveDescriptionTextMaskRect.destroy();
+        });
+        this.moveTagStrip = new MoveTagStrip(this.movesContainer, {
+          x: 2,
+          y: 84 + 46 - MOVE_TAG_ROW_HEIGHT,
+          screenX: 112,
+          screenY: 130 + 46 - MOVE_TAG_ROW_HEIGHT,
+          width: 202,
+        });
         break;
       }
     }
@@ -1661,7 +1682,10 @@ export class SummaryUiHandler extends UiHandler {
 
     this.moveSelect = false;
     this.extraMoveRowContainer.setVisible(false);
-    this.moveDescriptionText.setText("");
+    this.descriptionScrollTween?.remove();
+    this.descriptionScrollTween = null;
+    this.moveDescriptionText.setY(84).setText("");
+    this.moveTagStrip?.clear();
 
     this.destroyBlinkCursor();
     this.hideMoveEffect();
@@ -1709,6 +1733,9 @@ export class SummaryUiHandler extends UiHandler {
   }
 
   clear() {
+    this.descriptionScrollTween?.remove();
+    this.descriptionScrollTween = null;
+    this.moveTagStrip?.clear();
     super.clear();
 
     this.pokemon = null;

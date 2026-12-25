@@ -867,6 +867,21 @@ export abstract class Move implements Localizable {
     this.setFlag(MoveFlags2.TAIL_MOVE, true);
     return this;
   }
+  
+  pressMove(): this {
+    this.setFlag(MoveFlags2.PRESS_MOVE, true);
+    return this;
+  }
+
+  risingMove(): this {
+    this.setFlag(MoveFlags2.RISING_MOVE, true);
+    return this;
+  }
+  
+  explosionMove(): this {
+    this.setFlag(MoveFlags2.EXPLOSION_MOVE, true);
+    return this;
+  }
 
   /**
    * Checks if the move flag applies to the pokemon(s) using/receiving the move
@@ -10381,7 +10396,11 @@ export class ForceSwitchOutAttr extends MoveEffectAttr {
         // wild pokemon cannot switch out with baton pass.
         return (
           !this.isBatonPass()
-          && globalScene.currentBattle.waveIndex % 10 !== 0 // Don't allow wild mons to flee with U-turn et al.
+          // Self-switches (U-turn et al.) stay blocked every 10th wave. Forcing the
+          // opponent out is allowed there, except on 50th waves, END and monster houses.
+          && (globalScene.currentBattle.waveIndex % 10 !== 0
+            || (!this.selfSwitch && globalScene.currentBattle.waveIndex % 50 !== 0
+              && globalScene.arena.biomeType !== BiomeId.END && !monsterHouseManager.isActive()))
           && !(this.selfSwitch && MoveCategory.STATUS !== move.category)
         );
       }
@@ -12679,6 +12698,7 @@ export function initMoves() {
       .windMove()
       .reflectable(),
     new ChargingAttackMove(MoveId.FLY, PokemonType.FLYING, MoveCategory.PHYSICAL, 90, 95, 15, -1, 0, 1)
+      .risingMove()
       .chargeText(i18next.t("moveTriggers:flewUpHigh", { pokemonName: "{USER}" }))
       .chargeAttr(SemiInvulnerableAttr, BattlerTagType.FLYING)
       .chargeAttr(StatStageChangeAttr, [Stat.SPD], 1, true)
@@ -12694,6 +12714,7 @@ export function initMoves() {
     new AttackMove(MoveId.VINE_WHIP, PokemonType.GRASS, MoveCategory.PHYSICAL, 45, 100, 25, -1, 0, 1).whipMove(),
     new AttackMove(MoveId.STOMP, PokemonType.NORMAL, MoveCategory.PHYSICAL, 65, 100, 20, 30, 0, 1)
       .attr(AlwaysHitMinimizeAttr)
+      .pressMove()
       .attr(HitsTagForDoubleDamageAttr, BattlerTagType.MINIMIZED)
       .attr(FlinchAttr),
     new AttackMove(MoveId.DOUBLE_KICK, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 50, 100, 30, -1, 0, 1)
@@ -12701,6 +12722,7 @@ export function initMoves() {
       .kickMove(),
     new AttackMove(MoveId.MEGA_KICK, PokemonType.NORMAL, MoveCategory.PHYSICAL, 120, 85, 5, -1, 0, 1).kickMove(),
     new AttackMove(MoveId.JUMP_KICK, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 100, 95, 10, -1, 0, 1)
+      .risingMove()
       .attr(MissEffectAttr, crashDamageFunc)
       .attr(NoEffectAttr, crashDamageFunc)
       .condition(failOnGravityCondition)
@@ -12732,6 +12754,7 @@ export function initMoves() {
     new AttackMove(MoveId.TACKLE, PokemonType.NORMAL, MoveCategory.PHYSICAL, 40, 100, 35, -1, 0, 1),
     new AttackMove(MoveId.BODY_SLAM, PokemonType.NORMAL, MoveCategory.PHYSICAL, 85, 100, 15, 30, 0, 1)
       .attr(AlwaysHitMinimizeAttr)
+      .pressMove()
       .attr(HitsTagForDoubleDamageAttr, BattlerTagType.MINIMIZED)
       .attr(StatusEffectAttr, StatusEffect.PARALYSIS),
     new AttackMove(MoveId.WRAP, PokemonType.NORMAL, MoveCategory.PHYSICAL, 15, 90, 20, -1, 0, 1).attr(
@@ -13122,6 +13145,7 @@ export function initMoves() {
       .attr(ZStatStageChangeAttr, [Stat.ATK], 2, true),
     new AttackMove(MoveId.SELF_DESTRUCT, PokemonType.NORMAL, MoveCategory.PHYSICAL, 200, 100, 5, -1, 0, 1)
       .attr(SacrificialAttr)
+      .explosionMove()
       .makesContact(false)
       .condition(failIfDampCondition)
       .target(MoveTarget.ALL_NEAR_OTHERS),
@@ -13184,6 +13208,7 @@ export function initMoves() {
       .triageMove(),
     new AttackMove(MoveId.HIGH_JUMP_KICK, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 130, 90, 10, -1, 0, 1)
       .attr(MissEffectAttr, crashDamageFunc)
+      .risingMove()
       .attr(NoEffectAttr, crashDamageFunc)
       .condition(failOnGravityCondition)
       .kickMove()
@@ -13260,6 +13285,7 @@ export function initMoves() {
     ),
     new SelfStatusMove(MoveId.SPLASH, PokemonType.NORMAL, -1, 40, -1, 0, 1)
       .attr(MessageAttr, i18next.t("moveTriggers:splash"))
+      .risingMove()
       .condition(failOnGravityCondition)
       .target(MoveTarget.USER)
       .attr(ZStatStageChangeAttr, [Stat.ATK], 3, true),
@@ -13273,6 +13299,7 @@ export function initMoves() {
       .attr(HighCritAttr),
     new AttackMove(MoveId.EXPLOSION, PokemonType.NORMAL, MoveCategory.PHYSICAL, 250, 100, 5, -1, 0, 1)
       .condition(failIfDampCondition)
+      .explosionMove()
       .attr(SacrificialAttr)
       .makesContact(false)
       .target(MoveTarget.ALL_NEAR_OTHERS),
@@ -14181,6 +14208,7 @@ export function initMoves() {
       .target(MoveTarget.USER)
       .attr(ZStatStageChangeAttr, [Stat.SPD], 1, true),
     new ChargingAttackMove(MoveId.BOUNCE, PokemonType.FLYING, MoveCategory.PHYSICAL, 85, 85, 5, 100, 0, 3)
+      .risingMove()
       .chargeText(i18next.t("moveTriggers:sprangUp", { pokemonName: "{USER}" }))
       .chargeAttr(InstantChargeAttr, (user, move) => {
         return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
@@ -14498,6 +14526,7 @@ export function initMoves() {
     new AttackMove(MoveId.DRAGON_PULSE, PokemonType.DRAGON, MoveCategory.SPECIAL, 95, 100, 10, -1, 0, 4).pulseMove(),
     new AttackMove(MoveId.DRAGON_RUSH, PokemonType.DRAGON, MoveCategory.PHYSICAL, 100, 85, 10, 20, 0, 4)
       .attr(AlwaysHitMinimizeAttr)
+      .pressMove()
       .attr(HitsTagForDoubleDamageAttr, BattlerTagType.MINIMIZED)
       .attr(FlinchAttr),
     new AttackMove(MoveId.POWER_GEM, PokemonType.ROCK, MoveCategory.SPECIAL, 95, 100, 20, -1, 0, 4),
@@ -14715,7 +14744,8 @@ export function initMoves() {
     new AttackMove(MoveId.OMINOUS_WIND, PokemonType.GHOST, MoveCategory.SPECIAL, 60, 100, 5, 10, 0, 4)
       .attr(StatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true)
       .windMove(),
-    new ChargingAttackMove(MoveId.SHADOW_FORCE, PokemonType.GHOST, MoveCategory.PHYSICAL, 120, 100, 5, -1, 0, 4)
+    new ChargingAttackMove(MoveId.SHADOW_FORCE, PokemonType.GHOST, MoveCategory.PHYSICAL, 150, 100, 5, -1, 0, 4)
+      .pressMove()
       .chargeText(i18next.t("moveTriggers:vanishedInstantly", { pokemonName: "{USER}" }))
       .chargeAttr(InstantChargeAttr, (user, move) => {
         return user.getActiveHeldItems().some(item => item instanceof InstantChargeItemModifier);
@@ -14766,6 +14796,7 @@ export function initMoves() {
       .attr(AddBattlerTagAttr, BattlerTagType.CENTER_OF_ATTENTION, true),
     new StatusMove(MoveId.TELEKINESIS, PokemonType.PSYCHIC, -1, 15, -1, 0, 5)
       .condition(failOnGravityCondition)
+      .risingMove()
       .attr(ZStatStageChangeAttr, [Stat.SPATK], 3, false)
       .target(MoveTarget.NEAR_OTHER)
       .condition(
@@ -14819,6 +14850,7 @@ export function initMoves() {
       .danceMove(),
     new AttackMove(MoveId.HEAVY_SLAM, PokemonType.STEEL, MoveCategory.PHYSICAL, -1, 100, 10, -1, 0, 5)
       .attr(AlwaysHitMinimizeAttr)
+      .pressMove()
       .attr(CompareWeightPowerAttr)
       .attr(HitsTagForDoubleDamageAttr, BattlerTagType.MINIMIZED),
     new AttackMove(MoveId.SYNCHRONOISE, PokemonType.PSYCHIC, MoveCategory.SPECIAL, 180, 100, 10, -1, 0, 5)
@@ -14923,6 +14955,7 @@ export function initMoves() {
       (user, target, move) => (target.status || target.hasAbility(AbilityId.COMATOSE) ? 2 : 1),
     ),
     new ChargingAttackMove(MoveId.SKY_DROP, PokemonType.FLYING, MoveCategory.PHYSICAL, 60, 100, 10, -1, 0, 5)
+      .risingMove()
       .chargeText(i18next.t("moveTriggers:tookTargetIntoSky", { pokemonName: "{USER}", targetName: "{TARGET}" }))
       .condition(failOnGravityCondition)
       .condition(
@@ -15082,6 +15115,7 @@ export function initMoves() {
       .slicingMove(),
     new AttackMove(MoveId.HEAT_CRASH, PokemonType.FIRE, MoveCategory.PHYSICAL, -1, 100, 10, -1, 0, 5)
       .attr(AlwaysHitMinimizeAttr)
+      .pressMove()
       .attr(CompareWeightPowerAttr)
       .attr(HitsTagForDoubleDamageAttr, BattlerTagType.MINIMIZED),
     new AttackMove(MoveId.LEAF_TORNADO, PokemonType.GRASS, MoveCategory.SPECIAL, 65, 90, 10, 100, 0, 5)
@@ -15090,6 +15124,7 @@ export function initMoves() {
       .attr(StatStageChangeAttr, [Stat.ACC], -1),
     new AttackMove(MoveId.STEAMROLLER, PokemonType.BUG, MoveCategory.PHYSICAL, 75, 100, 20, 30, 0, 5)
       .attr(AlwaysHitMinimizeAttr)
+      .pressMove()
       .wheelMove()
       .attr(HitsTagForDoubleDamageAttr, BattlerTagType.MINIMIZED)
       .attr(FlinchAttr),
@@ -15184,8 +15219,10 @@ export function initMoves() {
     new AttackMove(MoveId.FUSION_BOLT, PokemonType.ELECTRIC, MoveCategory.PHYSICAL, 100, 100, 5, -1, 0, 5)
       .attr(LastMoveDoublePowerAttr, MoveId.FUSION_FLARE)
       .makesContact(false),
-    new AttackMove(MoveId.FLYING_PRESS, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 100, 95, 10, -1, 0, 6)
+    new AttackMove(MoveId.FLYING_PRESS, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 100, 100, 10, -1, 0, 6)
       .attr(AlwaysHitMinimizeAttr)
+      .pressMove()
+      .risingMove()
       .attr(FlyingTypeMultiplierAttr)
       .attr(HitsTagForDoubleDamageAttr, BattlerTagType.MINIMIZED)
       .condition(failOnGravityCondition),
@@ -15220,6 +15257,7 @@ export function initMoves() {
       true,
     ),
     new ChargingAttackMove(MoveId.PHANTOM_FORCE, PokemonType.GHOST, MoveCategory.PHYSICAL, 90, 100, 10, -1, 0, 6)
+      .pressMove()
       .chargeText(i18next.t("moveTriggers:vanishedInstantly", { pokemonName: "{USER}" }))
       .chargeAttr(SemiInvulnerableAttr, BattlerTagType.HIDDEN)
       .chargeAttr(StatStageChangeAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, true)
@@ -15689,6 +15727,7 @@ export function initMoves() {
     new AttackMove(MoveId.POLLEN_PUFF, PokemonType.BUG, MoveCategory.SPECIAL, 90, 100, 15, -1, 0, 7)
       .attr(StatusCategoryOnAllyAttr)
       .attr(HealOnAllyAttr, 0.5, true, false)
+      .powderMove()
       .ballBombMove(),
     new AttackMove(MoveId.ANCHOR_SHOT, PokemonType.STEEL, MoveCategory.PHYSICAL, 80, 100, 20, 100, 0, 7).attr(
       AddBattlerTagAttr,
@@ -15926,6 +15965,7 @@ export function initMoves() {
       .setZMoveDamageRate(0.5),
     new AttackMove(MoveId.MIND_BLOWN, PokemonType.FIRE, MoveCategory.SPECIAL, 160, 100, 5, -1, 0, 7)
       .condition(failIfDampCondition)
+      .explosionMove()
       .attr(HalfSacrificialAttr)
       .target(MoveTarget.ALL_NEAR_OTHERS),
     new AttackMove(MoveId.PLASMA_FISTS, PokemonType.ELECTRIC, MoveCategory.PHYSICAL, 100, 100, 15, -1, 0, 7)
@@ -16247,9 +16287,9 @@ export function initMoves() {
       .attr(CutHpStatStageBoostAttr, [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD], 1, 3)
       .soundBased()
       .danceMove(),
-    new AttackMove(MoveId.BODY_PRESS, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 80, 100, 10, -1, 0, 8).attr(
-      DefAtkAttr,
-    ),
+    new AttackMove(MoveId.BODY_PRESS, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 80, 100, 10, -1, 0, 8)
+      .attr(DefAtkAttr)
+      .pressMove(),
     new StatusMove(MoveId.DECORATE, PokemonType.FAIRY, -1, 15, -1, 0, 8)
       .attr(StatStageChangeAttr, [Stat.ATK, Stat.SPATK], 2)
       .ignoresProtect(),
@@ -16397,6 +16437,7 @@ export function initMoves() {
         globalScene.arena.getTerrainType() === TerrainType.MISTY && user.isGrounded() ? 1.5 : 1,
       )
       .condition(failIfDampCondition)
+      .explosionMove()
       .makesContact(false),
     new AttackMove(MoveId.GRASSY_GLIDE, PokemonType.GRASS, MoveCategory.PHYSICAL, 80, 100, 20, -1, 0, 8).attr(
       IncrementMovePriorityAttr,
@@ -17185,10 +17226,9 @@ export function initMoves() {
     new AttackMove(MoveId.TACHYON_CUTTER, PokemonType.STEEL, MoveCategory.SPECIAL, 60, -1, 10, -1, 0, 9)
       .attr(MultiHitAttr, MultiHitType._2)
       .slicingMove(),
-    new AttackMove(MoveId.HARD_PRESS, PokemonType.STEEL, MoveCategory.PHYSICAL, -1, 100, 10, -1, 0, 9).attr(
-      OpponentHighHpPowerAttr,
-      100,
-    ),
+    new AttackMove(MoveId.HARD_PRESS, PokemonType.STEEL, MoveCategory.PHYSICAL, -1, 100, 10, -1, 0, 9)
+      .attr(OpponentHighHpPowerAttr, 150)
+      .pressMove(),
     new StatusMove(MoveId.DRAGON_CHEER, PokemonType.DRAGON, -1, 15, -1, 0, 9)
       .attr(AddBattlerTagAttr, BattlerTagType.DRAGON_CHEER, false, true)
       .target(MoveTarget.NEAR_ALLY),
@@ -17204,6 +17244,7 @@ export function initMoves() {
     ),
     new AttackMove(MoveId.SUPERCELL_SLAM, PokemonType.ELECTRIC, MoveCategory.PHYSICAL, 130, 95, 15, -1, 0, 9)
       .attr(AlwaysHitMinimizeAttr)
+      .pressMove()
       .attr(HitsTagForDoubleDamageAttr, BattlerTagType.MINIMIZED)
       .attr(MissEffectAttr, crashDamageFunc)
       .attr(NoEffectAttr, crashDamageFunc)
@@ -19337,9 +19378,9 @@ export function initMoves() {
       )
       .attr(AddArenaTagAttr, ArenaTagType.SAND_BARRIER, 5, true)
       .target(MoveTarget.USER_SIDE),
-    new AttackMove(MoveId.STONE_PRESS, PokemonType.ROCK, MoveCategory.PHYSICAL, 100, 100, 10, -1, 0, 224).attr(
-      DefAtkAttr,
-    ),
+    new AttackMove(MoveId.STONE_PRESS, PokemonType.ROCK, MoveCategory.PHYSICAL, 100, 100, 10, -1, 0, 224)
+      .attr(DefAtkAttr)
+      .pressMove(),
     new AttackMove(MoveId.COLD_CURSE, PokemonType.ICE, MoveCategory.SPECIAL, 60, 100, 15, 100, 0, 224).attr(
       AddBattlerTagAttr,
       BattlerTagType.COLD_CURSE,
@@ -19363,6 +19404,7 @@ export function initMoves() {
     ),
     new AttackMove(MoveId.GYRO_PRESS, PokemonType.STEEL, MoveCategory.PHYSICAL, 100, 100, 10, -1, 0, 224)
       .attr(DefOrSpdefCategoryAttr)
+      .pressMove()
       .attr(DefOrSpdefAtkAttr),
     new StatusMove(MoveId.METAL_SPIKE, PokemonType.STEEL, -1, 20, -1, 0, 224)
       .attr(AddArenaTrapTagAttr, ArenaTagType.METAL_SPIKE)
@@ -19777,9 +19819,9 @@ export function initMoves() {
     new AttackMove(MoveId.HARD_BREAK, PokemonType.BUG, MoveCategory.PHYSICAL, 85, 100, 15, -1, 0, 224)
       .attr(RemoveScreensAttr)
       .ignoresProtect(),
-    new AttackMove(MoveId.BULK_PRESS, PokemonType.BUG, MoveCategory.PHYSICAL, 100, 100, 10, -1, 0, 224).attr(
-      DefAtkAttr,
-    ),
+    new AttackMove(MoveId.BULK_PRESS, PokemonType.BUG, MoveCategory.PHYSICAL, 100, 100, 10, -1, 0, 224)
+      .attr(DefAtkAttr)
+      .pressMove(),
     new AttackMove(MoveId.BEAST_POWER, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 80, 100, 20, 50, 0, 224)
       .attr(StatStageChangeAttr, [Stat.ATK, Stat.DEF], 2, true)
       .target(MoveTarget.ALL_NEAR_ENEMIES),
@@ -19878,15 +19920,18 @@ export function initMoves() {
       .makesContact(false),
     new AttackMove(MoveId.INFERNO_PARADE, PokemonType.FIRE, MoveCategory.PHYSICAL, 160, 100, 5, -1, 0, 224)
       .condition(failIfDampCondition)
+      .explosionMove()
       .attr(HalfSacrificialAttr)
       .target(MoveTarget.ALL_NEAR_OTHERS),
     new AttackMove(MoveId.JESTER_SHOUTING, PokemonType.GHOST, MoveCategory.SPECIAL, 160, 100, 5, -1, 0, 224)
       .condition(failIfDampCondition)
+      .explosionMove()
       .attr(HalfSacrificialAttr)
       .target(MoveTarget.ALL_NEAR_OTHERS)
       .soundBased(),
     new AttackMove(MoveId.BEAST_PARADE, PokemonType.GHOST, MoveCategory.PHYSICAL, 160, 100, 5, -1, 0, 224)
       .condition(failIfDampCondition)
+      .explosionMove()
       .attr(HalfSacrificialAttr)
       .target(MoveTarget.ALL_NEAR_OTHERS),
     new AttackMove(MoveId.BREAK_SMASH, PokemonType.FIGHTING, MoveCategory.PHYSICAL, 80, 100, 5, -1, 0, 224)
@@ -20816,6 +20861,7 @@ export function initMoves() {
     new AttackMove(MoveId.GRAVITY_PRESS, PokemonType.PSYCHIC, MoveCategory.PHYSICAL, 100, 100, 15, 100, 0, 224)
       .attr(DefOrSpdefCategoryAttr)
       .attr(DefOrSpdefAtkAttr)
+      .pressMove()
       .target(MoveTarget.ALL_NEAR_ENEMIES),
     new AttackMove(MoveId.GALAXY_STRIKE, PokemonType.PSYCHIC, MoveCategory.SPECIAL, 130, 100, 15, -1, 0, 224)
       .ignoresAbilities()
@@ -21259,9 +21305,9 @@ export function initMoves() {
     new AttackMove(MoveId.DUSK_CHARGE, PokemonType.DARK, MoveCategory.SPECIAL, 80, 100, 15, 100, 0, 224)
       .attr(StatStageChangeAttr, [Stat.SPD], 2, true)
       .attr(CritOnlyAttr),
-    new AttackMove(MoveId.DRAGON_PRESS, PokemonType.DRAGON, MoveCategory.SPECIAL, 100, 100, 10, -1, 0, 224).attr(
-      SpdefSpatkAttr,
-    ),
+    new AttackMove(MoveId.DRAGON_PRESS, PokemonType.DRAGON, MoveCategory.SPECIAL, 100, 100, 10, -1, 0, 224)
+      .attr(SpdefSpatkAttr)
+      .pressMove(),
     new AttackMove(MoveId.DRAGON_COUNTER, PokemonType.DRAGON, MoveCategory.SPECIAL, -1, 100, 10, -1, -5, 224)
       .attr(CounterDamageAttr, 2)
       .attr(CounterRedirectAttr)
@@ -21526,6 +21572,7 @@ export function initMoves() {
       .attr(DefAtkAttr),
     new AttackMove(MoveId.MIRAGE_PRESS, PokemonType.GHOST, MoveCategory.PHYSICAL, 100, 100, 5, -1, 0, 224)
       .attr(IgnoreOpponentStatStagesAttr)
+      .pressMove()
       .target(MoveTarget.ALL_NEAR_ENEMIES)
       .attr(DefAtkAttr),
     new AttackMove(MoveId.DAUNTLESS_RUSH, PokemonType.GROUND, MoveCategory.PHYSICAL, 100, 100, 5, -1, 0, 224)
@@ -21805,7 +21852,7 @@ export function initMoves() {
       .attr(FormChangeItemTypeAttr),
     new AttackMove(MoveId.GENESIS_LIGHT, PokemonType.NORMAL, MoveCategory.SPECIAL, 120, 100, 5, -1, 0, 224)
       .attr(StatusCategoryOnAllyAttr)
-      .attr(HealOnAllyAttr, 0.75, true, false)
+      .attr(HitHealAttr, 0.75)
       .attr(PhotonGeyserCategoryAttr)
       .attr(FormChangeItemTypeAttr)
       .lightMove(),

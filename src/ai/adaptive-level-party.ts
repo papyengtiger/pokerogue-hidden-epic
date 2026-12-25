@@ -8,6 +8,7 @@ interface AdaptiveLevelBattle {
   enemyLevels: number[] | undefined;
   waveIndex: number;
   getWaveLevelFloor?: () => number;
+  getAdaptiveLevelCap?: () => number;
 }
 
 // Weak references provide a one-time guard for new opponents without adding a
@@ -36,22 +37,23 @@ export function finalizeAdaptiveLevelParty(
     return false;
   }
 
-  const target = getAdaptiveEnemyLevelTarget(playerLevels, difficulty, kecleonTheft);
+  const target = getAdaptiveEnemyLevelTarget(playerLevels, difficulty, kecleonTheft, battle.getAdaptiveLevelCap?.());
   if (!target) return false;
   const hasPlan = plannedLevels?.length === party.length
     && plannedLevels.every(level => Number.isSafeInteger(level) && level >= 1);
   const actual = party.map(p => p.level);
   const waveFloor = battle.getWaveLevelFloor?.() ?? 1;
   const original = battle.enemyLevels?.length === party.length ? battle.enemyLevels : undefined;
-  // Never lower a scripted enemy or strip MysteryMonster's constructor-level
-  // 1.5x/2x boss bonus. Kecleon theft retains its exact dedicated multiplier.
+  // Scripted and boss bonuses may raise levels within the ordinary ceiling,
+  // but cannot bypass it. Kecleon theft keeps its dedicated multiplier.
+  const maximum = target.maximumLevel ?? Number.MAX_SAFE_INTEGER;
   const levels = kecleonTheft
     ? (hasPlan ? [...plannedLevels!] : distributeAdaptiveEnemyLevels(actual, target.average))
     : hasPlan
-      ? actual.map((level, i) => Math.max(level, plannedLevels![i]))
+      ? actual.map((level, i) => Math.min(maximum, Math.max(level, plannedLevels![i])))
       : distributeAdaptiveEnemyLevelsWithFloor(actual, target.average, actual.map(
           (level, i) => Math.max(level, original?.[i] ?? 1, waveFloor),
-        ));
+        ), target.maximumLevel);
   if (!levels) return false;
 
   for (let i = 0; i < party.length; i++) {
@@ -79,7 +81,7 @@ export function finalizeAdaptiveLevelParty(
   markAdaptiveLevelParty(party);
   console.info("[ADAPTIVE_LEVEL_PARTY_FINALIZED]", {
     wave: battle.waveIndex, difficulty, highestPlayerLevel: target.highestPlayerLevel,
-    multiplier: target.multiplier, levels,
+    multiplier: target.multiplier, maximumLevel: target.maximumLevel, levels,
     average: levels.reduce((sum, level) => sum + level, 0) / levels.length,
   });
   return true;

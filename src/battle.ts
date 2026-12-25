@@ -1,3 +1,4 @@
+import { getAdaptiveEnemyLevelTarget, isFiniteEnemyLevelCap } from "#app/ai/adaptive-level";
 import { finalizeAdaptiveLevelParty } from "#app/ai/adaptive-level-party";
 import type { GameMode } from "#app/game-mode";
 import { globalScene } from "#app/global-scene";
@@ -8,6 +9,7 @@ import { BattleType } from "#enums/battle-type";
 import { BattlerIndex } from "#enums/battler-index";
 import { BiomeId } from "#enums/biome-id";
 import type { Command } from "#enums/command";
+import { GameDifficulty } from "#enums/game-difficulty";
 import { GameModes } from "#enums/game-modes";
 import type { MoveId } from "#enums/move-id";
 import { MysteryEncounterMode } from "#enums/mystery-encounter-mode";
@@ -143,7 +145,9 @@ export class Battle {
         : trainer
             ?.getPartyLevels(this.waveIndex)
             .map(level =>
-              trainer.extremeGymLevelScaled ? level : Math.max(1, Math.floor(level * difficultyMultiplier)),
+              this.capWaveEnemyLevel(
+                trainer.extremeGymLevelScaled ? level : Math.max(1, Math.floor(level * difficultyMultiplier)),
+              ),
             );
   }
 
@@ -153,6 +157,29 @@ export class Battle {
       spec = BattleSpec.FINAL_BOSS;
     }
     this.battleSpec = spec;
+  }
+
+  /** Use this battle's wave, not the previous currentBattle during construction. */
+  public getAdaptiveLevelCap(): number {
+    return globalScene.getMaxExpLevel(false, this.waveIndex);
+  }
+
+  /** Legacy wave growth is retained below the cap, not above it. */
+  private capWaveEnemyLevel(level: number): number {
+    const cap = this.getAdaptiveLevelCap();
+    if (this.gameMode.difficulty === GameDifficulty.EASY || !isFiniteEnemyLevelCap(cap)) return level;
+    const maximum = Math.max(1, Math.floor(cap * this.gameMode.getEnemyLevelMultiplier()));
+    return Math.min(level, maximum);
+  }
+
+  /** Shared final ceiling, also used by generated MysteryMonster bosses. */
+  public getAdaptiveEnemyLevelCeiling(): number | undefined {
+    return getAdaptiveEnemyLevelTarget(
+      globalScene.getPlayerParty().map(p => p.level),
+      this.gameMode.difficulty,
+      this.adaptiveKecleonTheft,
+      this.getAdaptiveLevelCap(),
+    )?.maximumLevel;
   }
 
   public getLevelForWave(): number {
@@ -170,7 +197,7 @@ export class Battle {
     const difficultyMultiplier = this.gameMode.getEnemyLevelMultiplier();
 
     const applyDifficulty = (level: number): number => {
-      return Math.max(1, Math.floor(level * difficultyMultiplier));
+      return this.capWaveEnemyLevel(Math.max(1, Math.floor(level * difficultyMultiplier)));
     };
 
     const bossMultiplier = 1.2;
@@ -209,7 +236,7 @@ export class Battle {
         level = Math.ceil(level / 25) * 25;
       }
     }
-    return Math.max(1, Math.floor(level * this.gameMode.getEnemyLevelMultiplier()));
+    return this.capWaveEnemyLevel(Math.max(1, Math.floor(level * this.gameMode.getEnemyLevelMultiplier())));
   }
 
   randSeedGaussForLevel(value: number): number {

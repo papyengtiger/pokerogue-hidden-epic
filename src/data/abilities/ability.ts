@@ -514,6 +514,29 @@ export class ShinyChanceAbAttr extends AbAttr {
   }
 }
 
+export interface MarkChanceAbAttrParams extends AbAttrBaseParams {
+  /** Multiplier passed to the wild mark roll. */
+  rateMultiplier: NumberHolder;
+}
+
+/**
+ * Increases the chance of naturally occurring wild encounter marks.
+ * Stacks multiplicatively with the Mark Charm and other applicable abilities.
+ */
+export class MarkChanceAbAttr extends AbAttr {
+  declare private readonly _: never;
+
+  constructor(private readonly multiplier: number = 2) {
+    super(false);
+  }
+
+  override apply({ rateMultiplier }: MarkChanceAbAttrParams): void {
+    if (Number.isFinite(this.multiplier) && this.multiplier >= 1) {
+      rateMultiplier.value *= this.multiplier;
+    }
+  }
+}
+
 export class PostBattleInitAbAttr extends AbAttr {
   declare private readonly _: never;
 }
@@ -1946,6 +1969,8 @@ export class MoveEffectChanceMultiplierAbAttr extends AbAttr {
       MoveId.G_MAX_RAPID_FLOW,
       MoveId.SOLAR_BEAM,
       MoveId.SOLAR_BLADE,
+      MoveId.SALT_CURE,
+      MoveId.SAPPY_SEED
     ];
     return !(chance.value <= 0 || exceptMoves.includes(move.id));
   }
@@ -6091,20 +6116,10 @@ export class SpeedBoostAbAttr extends PostTurnAbAttr {
       return;
     }
 
-    // A field slot can be stale while a battler is switching or being restored.
-    // Never allow Speed Boost to affect a different Pokemon in that slot.
+    // Prefer the unique Pokémon ID over a mutable battler slot. IDs 0..3 are
+    // interpreted as slots by PokemonPhase, so use a slot key for those rare IDs.
     const battlerIndex = pokemon.getBattlerIndex();
-    const field = globalScene.getField();
-    const indexedPokemon = field[battlerIndex] ?? field.find(p => p?.getBattlerIndex() === battlerIndex);
-    const useBattlerIndex =
-      indexedPokemon === pokemon && battlerIndex >= BattlerIndex.PLAYER && battlerIndex <= BattlerIndex.ENEMY_2;
-    const targetKey = useBattlerIndex ? battlerIndex : pokemon.id;
-
-    // PokemonPhase interprets keys 0..3 as battler slots, not unique Pokemon IDs.
-    if (!useBattlerIndex && pokemon.id <= BattlerIndex.ENEMY_2) {
-      console.warn("[SPEED_BOOST_TARGET_NOT_RESOLVED]", { pokemonId: pokemon.id, battlerIndex });
-      return;
-    }
+    const targetKey = pokemon.id > BattlerIndex.ENEMY_2 ? pokemon.id : battlerIndex;
 
     const phase = globalScene.phaseManager.create(
       "StatStageChangePhase",
@@ -6121,16 +6136,14 @@ export class SpeedBoostAbAttr extends PostTurnAbAttr {
       pokemon.id,
     );
 
-    // An ID-keyed PokemonPhase cannot infer its side from the numeric key.
+    // Bind this specific queued phase to the ability holder, not a field array
+    // position. The stat phase's active/on-field check still skips a holder that
+    // has fainted or switched out before execution.
+    phase.getPokemon = () => pokemon;
     phase.player = pokemon.isPlayer();
     const fieldIndex = pokemon.getFieldIndex();
     if (fieldIndex >= 0) {
       phase.fieldIndex = fieldIndex;
-    }
-
-    if (phase.getPokemon() !== pokemon) {
-      console.warn("[SPEED_BOOST_TARGET_NOT_RESOLVED]", { pokemonId: pokemon.id, battlerIndex, targetKey });
-      return;
     }
 
     globalScene.phaseManager.unshiftPhase(phase);
@@ -7008,12 +7021,17 @@ export class PostFaintContactDamageAbAttr extends PostFaintAbAttr {
       applyAbAttrs("FieldPreventExplosiveMovesAbAttr", { pokemon: p, cancelled, simulated });
     });
 
-    // ✅ 아이템 모디파이어 적용 (PreventExplosionItemModifier)
-    globalScene.applyModifiers(PreventExplosionItemModifier, true, undefined, (mod: PreventExplosionItemModifier) => {
-      mod.applyAbAttrs(FieldPreventExplosiveMovesAbAttr, undefined, cancelled);
-    });
-
     if (cancelled.value) {
+      return false;
+    }
+
+    // 습기향로를 지닌 공격자는 유폭의 접촉 피해를 받지 않는다.
+    // 활성 지닌도구와 공통 발동 조건을 확인하여 적/아군 및 도구 봉쇄를 처리한다.
+    const hasDampIncense = attacker.getActiveHeldItems().some(
+      item => item instanceof PreventExplosionItemModifier && item.shouldApply(attacker),
+    );
+
+    if (hasDampIncense) {
       return false;
     }
 
@@ -8306,6 +8324,7 @@ const AbilityAttrs = Object.freeze({
   BlockRecoilDamageAttr,
   DoubleBattleChanceAbAttr,
   ShinyChanceAbAttr,
+  MarkChanceAbAttr,
   PostBattleInitAbAttr,
   PostBattleInitFormChangeAbAttr,
   PostTeraFormChangeStatChangeAbAttr,
@@ -8767,6 +8786,7 @@ export function initAbilities() {
       .attr(DoubleBattleChanceAbAttr)
       .ignorable(),
     new Ability(AbilityId.INTIMIDATE, 3)
+      .attr(MarkChanceAbAttr)
       .attr(PostSummonStatStageChangeAbAttr, [ Stat.ATK ], -1, false, true),
     new Ability(AbilityId.SHADOW_TAG, 3)
       .attr(ArenaTrapAbAttr, (_user, target) => !target.hasAbility(AbilityId.SHADOW_TAG)),
@@ -8806,6 +8826,7 @@ export function initAbilities() {
       .condition(getWeatherCondition(WeatherType.SUNNY, WeatherType.HARSH_SUN)),
     new Ability(AbilityId.ILLUMINATE, 3)
       .attr(TrapDetectionAbAttr)
+      .attr(MarkChanceAbAttr)
       .attr(ProtectStatAbAttr, Stat.ACC)
       .attr(DoubleBattleChanceAbAttr)
       .attr(IgnoreOpponentStatStagesAbAttr, [ Stat.EVA ])
@@ -8872,6 +8893,7 @@ export function initAbilities() {
       .ignorable(),
     new Ability(AbilityId.PICKUP, 3)
       .attr(PostBattleLootAbAttr)
+      .attr(MarkChanceAbAttr)
       .unsuppressable(),
     new Ability(AbilityId.TRUANT, 3)
       .attr(PostSummonAddBattlerTagAbAttr, BattlerTagType.TRUANT, 1, false),
@@ -8882,6 +8904,7 @@ export function initAbilities() {
       .attr(StatMultiplierAbAttr, Stat.ACC, 0.8, (_user, _target, move) => move.category === MoveCategory.SPECIAL),
     new Ability(AbilityId.CUTE_CHARM, 3)
       .attr(ShinyChanceAbAttr)
+      .attr(MarkChanceAbAttr)
       .attr(PostDefendContactApplyTagChanceAbAttr, 30, BattlerTagType.INFATUATED),
     new Ability(AbilityId.PLUS, 3)
       .attr(MoveTypePowerBoostAbAttr, PokemonType.ELECTRIC, 1.3)
@@ -9075,6 +9098,7 @@ export function initAbilities() {
       .attr(PostBiomeChangeWeatherChangeAbAttr, WeatherType.SNOW),
     new Ability(AbilityId.HONEY_GATHER, 4)
       .attr(MoneyAbAttr)
+      .attr(MarkChanceAbAttr)
       .unsuppressable(),
     new Ability(AbilityId.FRISK, 4)
       .attr(TrapDetectionAbAttr)
@@ -9178,6 +9202,7 @@ export function initAbilities() {
       .condition(getWeatherCondition(WeatherType.SANDSTORM)),
     new Ability(AbilityId.WONDER_SKIN, 5)
       .attr(WonderSkinAbAttr)
+      .attr(MarkChanceAbAttr)
       .attr(MoveTypePowerBoostAbAttr, PokemonType.PSYCHIC, 2)
       .ignorable(),
     new Ability(AbilityId.ANALYTIC, 5)
@@ -9378,6 +9403,7 @@ export function initAbilities() {
     new Ability(AbilityId.WATER_COMPACTION, 7)
       .attr(PostDefendStatStageChangeAbAttr, (_target, user, move) => user.getMoveType(move) === PokemonType.WATER && move.category !== MoveCategory.STATUS, Stat.DEF, 2),
     new Ability(AbilityId.MERCILESS, 7)
+      .attr(MarkChanceAbAttr)
       .attr(ConditionalCritAbAttr, (_user, target, _move) => target?.status?.effect === StatusEffect.TOXIC || target?.status?.effect === StatusEffect.POISON),
     new Ability(AbilityId.SHIELDS_DOWN, 7, -1)
       // Change into Meteor Form on switch-in or turn end if HP >= 50%,
@@ -9654,10 +9680,12 @@ export function initAbilities() {
       .bypassFaint(),
     new Ability(AbilityId.WANDERING_SPIRIT, 8)
       .attr(PostDefendAbilitySwapAbAttr)
+      .attr(MarkChanceAbAttr)
       .attr(MoveTypePowerBoostAbAttr, PokemonType.GHOST, 1.3)
       .bypassFaint()
       .edgeCase(), // interacts incorrectly with rock head. It's meant to switch abilities before recoil would apply so that a pokemon with rock head would lose rock head first and still take the recoil
     new Ability(AbilityId.GORILLA_TACTICS, 8)
+      .attr(MarkChanceAbAttr)
       .attr(PostSummonAddBattlerTagAbAttr, BattlerTagType.GORILLA_TACTICS, 0)
   .attr(MovePowerBoostAbAttr, (_user, _target, move) => {
     return move.category !== MoveCategory.STATUS;
@@ -9686,6 +9714,7 @@ export function initAbilities() {
       .attr(IgnoreProtectOnContactAbAttr),
     new Ability(AbilityId.CURIOUS_MEDICINE, 8)
       .attr(ShinyChanceAbAttr)
+      .attr(MarkChanceAbAttr)
       .attr(PostSummonClearAllyStatStagesAbAttr),
     new Ability(AbilityId.TRANSISTOR, 8)
       .attr(MoveTypePowerBoostAbAttr, PokemonType.ELECTRIC)

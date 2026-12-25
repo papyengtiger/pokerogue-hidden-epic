@@ -1,9 +1,26 @@
 import { GameDifficulty } from "#enums/game-difficulty";
 
+/** Single source of truth for ordinary enemy-level difficulty multipliers. */
+export function getEnemyDifficultyLevelMultiplier(difficulty: GameDifficulty): number {
+  switch (difficulty) {
+    case GameDifficulty.EASY: return 0.5;
+    case GameDifficulty.HARD: return 1.25;
+    case GameDifficulty.EXTREME: return 1.5;
+    default: return 1;
+  }
+}
+
+/** The uncapped sentinel used by getMaxExpLevel must not become a real level. */
+export function isFiniteEnemyLevelCap(cap: number | undefined): cap is number {
+  return typeof cap === "number" && Number.isSafeInteger(cap) && cap >= 1 && cap < Number.MAX_SAFE_INTEGER;
+}
+
 export interface AdaptiveEnemyLevelTarget {
   highestPlayerLevel: number;
   multiplier: number;
   average: number;
+  /** Hard upper bound for ordinary slots, including fixed/scripted enemies. */
+  maximumLevel?: number;
 }
 
 /** Player-relative target; ordinary encounters also retain their wave-based floor. */
@@ -11,18 +28,27 @@ export function getAdaptiveEnemyLevelTarget(
   playerLevels: readonly number[],
   difficulty: GameDifficulty,
   kecleonTheft = false,
+  levelCap?: number,
 ): AdaptiveEnemyLevelTarget | null {
-  const multiplier = difficulty === GameDifficulty.NORMAL ? (kecleonTheft ? 10 : 1)
-    : difficulty === GameDifficulty.HARD ? (kecleonTheft ? 100 : 1.5)
-    : difficulty === GameDifficulty.EXTREME ? (kecleonTheft ? 1000 : 2)
-    : 0;
+  const ordinary = difficulty === GameDifficulty.NORMAL
+    || difficulty === GameDifficulty.HARD || difficulty === GameDifficulty.EXTREME;
+  const multiplier = !ordinary ? 0
+    : kecleonTheft
+      ? difficulty === GameDifficulty.NORMAL ? 10 : difficulty === GameDifficulty.HARD ? 100 : 1000
+      : getEnemyDifficultyLevelMultiplier(difficulty);
   if (!multiplier) return null; // EASY/unknown: preserve legacy rules.
   const valid = playerLevels.filter(level => Number.isFinite(level) && level >= 1);
   if (!valid.length) return null;
   const highestPlayerLevel = Math.max(...valid);
-  const average = highestPlayerLevel * multiplier;
-  if (!Number.isFinite(average) || average > Number.MAX_SAFE_INTEGER) return null;
-  return { highestPlayerLevel, multiplier, average };
+  const average = Math.max(1, Math.floor(highestPlayerLevel * multiplier));
+  if (!Number.isSafeInteger(average)) return null;
+  const maximumLevel = !kecleonTheft && isFiniteEnemyLevelCap(levelCap)
+    ? Math.max(1, Math.floor(Math.max(highestPlayerLevel, levelCap) * multiplier))
+    : undefined;
+  if (maximumLevel !== undefined && !Number.isSafeInteger(maximumLevel)) return null;
+  return maximumLevel === undefined
+    ? { highestPlayerLevel, multiplier, average }
+    : { highestPlayerLevel, multiplier, average, maximumLevel };
 }
 
 /**
@@ -54,8 +80,8 @@ export function distributeAdaptiveEnemyLevels(
 }
 
 /**
- * Preserve each legacy wave-level slot as a minimum, while raising the party
- * average to the original player-relative target when it is higher.
+ * Preserve each legacy wave-level slot as a minimum within the encounter
+ * ceiling, while raising the party average to the player-relative target.
  * Allocate only the extra levels using the original party-strength weights.
  * No extra difficulty multiplier is applied to either input.
  */
@@ -63,15 +89,38 @@ export function distributeAdaptiveEnemyLevelsWithFloor(
   weights: readonly number[],
   average: number,
   waveLevels: readonly number[],
+  maximumLevel?: number,
 ): number[] | null {
   if (!weights.length || waveLevels.length !== weights.length || !Number.isFinite(average) || average < 1) return null;
-  const floors = waveLevels.map(level => Math.max(1, Math.floor(level)));
+  const ceiling = maximumLevel ?? Number.MAX_SAFE_INTEGER;
+  if (!Number.isSafeInteger(ceiling) || ceiling < 1) return null;
+  if (!waveLevels.every(Number.isFinite)) return null;
+  const floors = waveLevels.map(level => Math.min(ceiling, Math.max(1, Math.floor(level))));
   if (!floors.every(Number.isSafeInteger)) return null;
   const floorTotal = floors.reduce((sum, level) => sum + level, 0);
-  const targetTotal = Math.round(average * floors.length);
+  const targetTotal = Math.round(Math.min(average, ceiling) * floors.length);
   if (!Number.isSafeInteger(floorTotal) || !Number.isSafeInteger(targetTotal)) return null;
   if (floorTotal >= targetTotal) return floors;
-  const extra = targetTotal - floorTotal;
-  const distribution = distributeAdaptiveEnemyLevels(weights, (extra + floors.length) / floors.length);
-  return distribution?.map((level, i) => floors[i] + level - 1) ?? null;
+
+  // Spread only the missing levels. Reallocate points that hit a capped slot.
+  // Each pass either finishes the distribution or saturates at least one slot.
+  let extra = targetTotal - floorTotal;
+  const levels = [...floors];
+  while (extra > 0) {
+    const active = levels.map((level, i) => level < ceiling ? i : -1).filter(i => i >= 0);
+    if (!active.length) break;
+    const distribution = distributeAdaptiveEnemyLevels(
+      active.map(i => weights[i]), (extra + active.length) / active.length,
+    );
+    if (!distribution) return null;
+    let allocated = 0;
+    active.forEach((i, j) => {
+      const added = Math.min(ceiling - levels[i], distribution[j] - 1, extra - allocated);
+      levels[i] += added;
+      allocated += added;
+    });
+    if (!allocated) return null;
+    extra -= allocated;
+  }
+  return extra === 0 ? levels : null;
 }

@@ -12,7 +12,8 @@ import { UiMode } from "#enums/ui-mode";
 import { HealShopCostModifier, LockModifierTiersModifier, PokemonHeldItemModifier } from "#modifiers/modifier";
 import type { ModifierType, ModifierTypeOption } from "#modifiers/modifier-type";
 import { getPlayerShopModifierTypeOptionsForWave, TmModifierType } from "#modifiers/modifier-type";
-import type { ModifierSelectCallback } from "#phases/select-modifier-phase";
+import type { ModifierSelectCallback, SelectModifierPhase } from "#phases/select-modifier-phase";
+import { registerEndlessAutoAction } from "#system/endless-auto-play";
 import { AwaitableUiHandler } from "#ui/awaitable-ui-handler";
 import { MoveInfoOverlay } from "#ui/move-info-overlay";
 import { addTextObject, getModifierTierTextTint, getTextColor, getTextStyleOptions } from "#ui/text";
@@ -295,6 +296,7 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
           // Restore the cursor description as well as input after an overlay
           // such as "skip item?" replaced the message text.
           this.setCursor(this.cursor);
+          this.registerAutoRewardSelection();
         }
         this.moveInfoOverlay.active = this.moveInfoOverlayActive;
         return true;
@@ -545,6 +547,7 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
           this.awaitingActionInput = true;
           this.onActionInput = this.presentationCallback;
           this.syncSelectedItemHeader();
+          this.registerAutoRewardSelection();
         });
       });
     });
@@ -552,6 +555,26 @@ export class ModifierSelectUiHandler extends AwaitableUiHandler {
     // #endregion: animation
 
     return true;
+  }
+
+  private registerAutoRewardSelection(): void {
+    if (!this.player || !globalScene.gameMode.isEndless) return;
+    const phase = globalScene.phaseManager.getCurrentPhase();
+    if (phase.phaseName !== "SelectModifierPhase") return;
+    const presentation = this.presentationId;
+    registerEndlessAutoAction(phase, UiMode.MODIFIER_SELECT, () => {
+      if (!this.active || this.presentationId !== presentation || !this.presentationReady
+        || !this.awaitingActionInput || this.getUi().getMode() !== UiMode.MODIFIER_SELECT) return false;
+      const callback = this.onActionInput;
+      this.awaitingActionInput = false;
+      this.onActionInput = null;
+      const success = (phase as SelectModifierPhase).tryAutoSelectReward();
+      if (!success && this.active && this.presentationId === presentation) {
+        this.awaitingActionInput = true;
+        this.onActionInput = callback;
+      }
+      return success;
+    });
   }
 
   processInput(button: Button): boolean {

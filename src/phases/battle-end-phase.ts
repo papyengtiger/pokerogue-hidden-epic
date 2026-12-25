@@ -99,11 +99,8 @@ export class BattleEndPhase extends BattlePhase {
       }
     }
 
-    // Endless graceful end
-    if (globalScene.gameMode.isEndless && globalScene.currentBattle.waveIndex >= 5850) {
-      globalScene.phaseManager.clearPhaseQueue();
-      globalScene.phaseManager.unshiftNew("GameOverPhase", true);
-    }
+    // Endless has no terminal wave. The ordinary reward / next-battle queue
+    // remains intact at and beyond wave 5850, including regular boss waves.
 
     // 🔹 새로 추가: 승리 시 소환된 포켓몬들의 waveTurnCount 초기화
     if (this.isVictory) {

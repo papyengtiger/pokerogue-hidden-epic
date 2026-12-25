@@ -1,7 +1,6 @@
 import { globalScene } from "#app/global-scene";
 import { getArenaTag } from "#data/arena-tag";
 import { biomePokemonPools } from "#data/balance/biomes";
-import { biomeDepths } from "#data/data-lists";
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
 import { mysteryTimeManager } from "#data/mystery-time/mystery-time-manager";
@@ -427,17 +426,25 @@ export class ExplosionTrap extends Trap {
   }
 }
 
-/** 일반 탐험 바이옴만 후보로 삼습니다. 미완성/특수 지역 제외. */
+/** 진행/보스/연습 전용 바이옴은 워프의 출발지와 목적지에서 제외합니다. */
+const TRAP_WARP_EXCLUDED_BIOMES: ReadonlySet<BiomeId> = new Set([
+  BiomeId.END,
+  BiomeId.OTHER,
+  BiomeId.TUTORIAL_ROOM,
+]);
+
+function isWarpBiome(id: BiomeId): boolean {
+  return (
+    !TRAP_WARP_EXCLUDED_BIOMES.has(id)
+    && (biomePokemonPools as Partial<Record<BiomeId, unknown>>)[id] != null
+  );
+}
+
+/** 인접 경로, 깊이, ID 범위와 관계없이 등록된 전체 일반 바이옴을 균등 추첨합니다. */
 function getWarpCandidates(): BiomeId[] {
   const current = globalScene.arena.biomeType;
   return Object.values(BiomeId).filter(
-    (id): id is BiomeId =>
-      typeof id === "number"
-      && id > BiomeId.TOWN
-      && id < BiomeId.ISLAND
-      && id !== current
-      && biomeDepths[id] !== undefined
-      && (biomePokemonPools as Partial<Record<BiomeId, unknown>>)[id] !== undefined,
+    (id): id is BiomeId => typeof id === "number" && id !== current && isWarpBiome(id),
   );
 }
 
@@ -470,8 +477,8 @@ export class WarpTrap extends Trap {
       || (mode.isClassic && mode.isWaveFinal(next + 9))
       || (mode.hasShortBiomes && next % 50 === 0)
       || (mode.modeId === GameModes.THEOTHER && wave >= 289)
-      || (mode.modeId === GameModes.ANOTHER && wave >= 390)
-      || globalScene.arena.biomeType >= BiomeId.ISLAND
+      || ((mode.modeId === GameModes.ANOTHER || mode.modeId === GameModes.GENESIS) && wave >= 390)
+      || !isWarpBiome(globalScene.arena.biomeType)
     ) {
       return false;
     }
@@ -487,9 +494,12 @@ export class WarpTrap extends Trap {
       return;
     }
     const candidates = getWarpCandidates();
+    if (candidates.length === 0) {
+      return;
+    }
     const nextBiome = candidates[randSeedInt(candidates.length)];
     setTrapWarpDestination(globalScene.currentBattle, nextBiome);
-    globalScene.phaseManager.queueMessage("워프함정이 작동했다! 전투가 끝나면 다른 바이옴으로 이동한다!");
+    globalScene.phaseManager.queueMessage("워프함정이 작동했다! 전투가 끝나면 무작위 바이옴으로 이동한다!");
   }
 }
 

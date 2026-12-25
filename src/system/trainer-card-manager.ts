@@ -1,4 +1,4 @@
-import { TrainerCardCategory, type TrainerCardId } from "#enums/trainer-card-id";
+import { TrainerCardCategory, TrainerCardId } from "#enums/trainer-card-id";
 import { trainerStrategyManager } from "#system/trainer-strategy-manager";
 import { CardMultiplierAttr, type CardNumericKind, HarmonyCardAttr } from "#trainers/trainer-card/card-attrs";
 import { trainerCardById } from "#trainers/trainer-card/trainer-card";
@@ -127,6 +127,26 @@ export class TrainerCardManager {
   isEquipped(id: TrainerCardId): boolean {
     return this.equipped.includes(id);
   }
+  /**
+   * One More One adds one reward pick, not a multiplier or a new reward screen.
+   * Mere ownership, pending saves and outdated/invalid slots grant no extra pick.
+   */
+  getExtraItemRewardChoices(): number {
+    const id = TrainerCardId.ONE_MORE_ONE;
+    if (this.pendingEquipped !== null || !this.owned.has(id)) {
+      return 0;
+    }
+    const types = this.getStrategySlotTypes(trainerStrategyManager.currentStrategy);
+    if (
+      this.slotTypes.length !== types.length
+      || this.equipped.length !== types.length
+      || types.some((type, i) => this.slotTypes[i] !== type)
+    ) {
+      return 0;
+    }
+    return this.validateEquipped(this.equipped).includes(id) ? 1 : 0;
+  }
+
   getSlotTypes(): readonly TrainerCardCategory[] {
     return [...this.slotTypes];
   }

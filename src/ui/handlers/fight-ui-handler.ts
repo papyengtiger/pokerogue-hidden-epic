@@ -12,6 +12,8 @@ import { UiMode } from "#enums/ui-mode";
 import type { EnemyPokemon, Pokemon } from "#field/pokemon";
 import type { PokemonMove } from "#moves/pokemon-move";
 import type { CommandPhase } from "#phases/command-phase";
+import { getMoveInfoTags } from "#ui/move-info-tags";
+import { MoveTagStrip } from "#ui/move-tag-strip";
 import { MoveInfoOverlay } from "#ui/move-info-overlay";
 import { addTextObject, getTextColor } from "#ui/text";
 import { UiHandler } from "#ui/ui-handler";
@@ -32,6 +34,7 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
   private accuracyText: Phaser.GameObjects.Text;
   private cursorObj: Phaser.GameObjects.Image | null;
   private moveCategoryIcon: Phaser.GameObjects.Sprite;
+  private moveTagStrip: MoveTagStrip;
   private moveInfoOverlay: MoveInfoOverlay;
 
   protected fieldIndex = 0;
@@ -47,6 +50,9 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
    */
   private setInfoVis(visibility: boolean): void {
     this.moveInfoContainer.iterate((o: Phaser.GameObjects.Components.Visible) => o.setVisible(visibility));
+    if (!visibility) {
+      this.moveTagStrip?.clear();
+    }
   }
 
   setup() {
@@ -59,37 +65,37 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
     ui.add(this.moveInfoContainer);
 
     this.typeIcon = globalScene.add
-      .sprite(globalScene.scaledCanvas.width - 57, -36, getLocalizedSpriteKey("types"), "unknown")
+      .sprite(globalScene.scaledCanvas.width - 57, -40, getLocalizedSpriteKey("types"), "unknown")
       .setVisible(false);
 
     this.moveCategoryIcon = globalScene.add
-      .sprite(globalScene.scaledCanvas.width - 25, -36, "categories", "physical")
+      .sprite(globalScene.scaledCanvas.width - 25, -40, "categories", "physical")
       .setVisible(false);
 
-    this.ppLabel = addTextObject(globalScene.scaledCanvas.width - 70, -26, "PP", TextStyle.MOVE_INFO_CONTENT)
+    this.ppLabel = addTextObject(globalScene.scaledCanvas.width - 70, -31, "PP", TextStyle.MOVE_INFO_CONTENT)
       .setOrigin(0.0, 0.5)
       .setVisible(false)
       .setText(i18next.t("fightUiHandler:pp"));
 
-    this.ppText = addTextObject(globalScene.scaledCanvas.width - 12, -26, "--/--", TextStyle.MOVE_INFO_CONTENT)
+    this.ppText = addTextObject(globalScene.scaledCanvas.width - 12, -31, "--/--", TextStyle.MOVE_INFO_CONTENT)
       .setOrigin(1, 0.5)
       .setVisible(false);
 
-    this.powerLabel = addTextObject(globalScene.scaledCanvas.width - 70, -18, "POWER", TextStyle.MOVE_INFO_CONTENT)
+    this.powerLabel = addTextObject(globalScene.scaledCanvas.width - 70, -24, "POWER", TextStyle.MOVE_INFO_CONTENT)
       .setOrigin(0.0, 0.5)
       .setVisible(false)
       .setText(i18next.t("fightUiHandler:power"));
 
-    this.powerText = addTextObject(globalScene.scaledCanvas.width - 12, -18, "---", TextStyle.MOVE_INFO_CONTENT)
+    this.powerText = addTextObject(globalScene.scaledCanvas.width - 12, -24, "---", TextStyle.MOVE_INFO_CONTENT)
       .setOrigin(1, 0.5)
       .setVisible(false);
 
-    this.accuracyLabel = addTextObject(globalScene.scaledCanvas.width - 70, -10, "ACC", TextStyle.MOVE_INFO_CONTENT)
+    this.accuracyLabel = addTextObject(globalScene.scaledCanvas.width - 70, -17, "ACC", TextStyle.MOVE_INFO_CONTENT)
       .setOrigin(0.0, 0.5)
       .setVisible(false)
       .setText(i18next.t("fightUiHandler:accuracy"));
 
-    this.accuracyText = addTextObject(globalScene.scaledCanvas.width - 12, -10, "---", TextStyle.MOVE_INFO_CONTENT)
+    this.accuracyText = addTextObject(globalScene.scaledCanvas.width - 12, -17, "---", TextStyle.MOVE_INFO_CONTENT)
       .setOrigin(1, 0.5)
       .setVisible(false);
 
@@ -103,6 +109,16 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
       this.accuracyLabel,
       this.accuracyText,
     ]);
+
+    this.moveTagStrip = new MoveTagStrip(this.moveInfoContainer, {
+      x: globalScene.scaledCanvas.width - 70,
+      y: -10,
+      screenX: globalScene.scaledCanvas.width - 69,
+      screenY: globalScene.scaledCanvas.height - 10,
+      width: 60,
+      height: 8,
+      fontSize: "32px",
+    });
 
     // prepare move overlay
     this.moveInfoOverlay = new MoveInfoOverlay({
@@ -314,6 +330,7 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
     }
 
     const pokemonMove = moveset[cursor];
+    this.moveTagStrip.setTags(getMoveInfoTags(pokemonMove.getMove()));
     const moveType = pokemon.getMoveType(pokemonMove.getMove());
     const textureKey = getLocalizedSpriteKey("types");
     this.typeIcon.setTexture(textureKey, PokemonType[moveType].toLowerCase()).setScale(0.8);

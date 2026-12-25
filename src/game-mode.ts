@@ -1,3 +1,4 @@
+import { getEnemyDifficultyLevelMultiplier } from "#app/ai/adaptive-level";
 import { buildAdaptiveThreatProfile, getStartingThreatTier, normalizeStartingBst, type AdaptiveThreatProfile } from "#app/ai/adaptive-threat";
 import { FixedBattleConfig } from "#app/battle";
 import { CHALLENGE_MODE_MYSTERY_ENCOUNTER_WAVES, CLASSIC_MODE_MYSTERY_ENCOUNTER_WAVES } from "#app/constants";
@@ -207,18 +208,7 @@ export class GameMode implements GameModeConfig {
   }
 
   getEnemyLevelMultiplier(): number {
-    switch (this.difficulty) {
-      case GameDifficulty.EASY:
-        return 0.5;
-      case GameDifficulty.NORMAL:
-        return 1;
-      case GameDifficulty.EXTREME:
-        return 1.5;
-      case GameDifficulty.HARD:
-        return 1.5;
-      default:
-        return 1;
-    }
+    return getEnemyDifficultyLevelMultiplier(this.difficulty);
   }
 
   getPlayerExpMultiplier(): number {

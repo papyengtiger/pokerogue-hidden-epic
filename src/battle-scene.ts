@@ -3140,7 +3140,7 @@ export class BattleScene extends SceneBase {
     this.currentBattle.battleScore += Math.ceil(scoreIncrease);
   }
 
-  getMaxExpLevel(ignoreLevelCap = false): number {
+  getMaxExpLevel(ignoreLevelCap = false, forWaveIndex?: number): number {
     const capOverride = Overrides.LEVEL_CAP_OVERRIDE ?? 0;
 
     if (capOverride > 0) {
@@ -3151,7 +3151,7 @@ export class BattleScene extends SceneBase {
       return Number.MAX_SAFE_INTEGER;
     }
 
-    const waveIndex = Math.ceil((this.currentBattle?.waveIndex || 1) / 10) * 10;
+    const waveIndex = Math.ceil((forWaveIndex ?? (this.currentBattle?.waveIndex || 1)) / 10) * 10;
 
     const difficultyWaveIndex = this.gameMode.getWaveForDifficulty(waveIndex);
 

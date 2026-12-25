@@ -29,7 +29,7 @@ import { Egg, getEggTierForSpecies } from "#data/egg";
 import { canAddEggs, formatEggCapacityError } from "#data/egg-capacity";
 import { GrowthRate, getGrowthRateColor } from "#data/exp";
 import { Gender, getGenderColor, getGenderSymbol } from "#data/gender";
-import { getMarkTier, getMarkTitle } from "#data/mark";
+import { getMarkData, getMarkLuckPoints, getMarkTier, getMarkTitle } from "#data/mark";
 import { getNatureName } from "#data/nature";
 import { pokemonFormChanges } from "#data/pokemon-forms";
 import type { PokemonSpecies } from "#data/pokemon-species";
@@ -93,6 +93,41 @@ import { argbFromRgba } from "@material/material-color-utilities";
 import i18next from "i18next";
 import type { GameObjects } from "phaser";
 import type BBCodeText from "phaser3-rex-plugins/plugins/bbcodetext";
+
+/** Presentation only: the actual rarity and value come from markData. */
+const MARK_TIER_DISPLAY: Record<MarkTier, { label: string; iconTexture: string; textColor: string }> = {
+  [MarkTier.COMMON]: { label: "커먼", iconTexture: "icon_mark_common", textColor: "#FFFFFF" },
+  [MarkTier.RARE]: { label: "레어", iconTexture: "icon_mark_super", textColor: "#63B7FF" },
+  [MarkTier.ROGUE]: { label: "로그", iconTexture: "icon_mark_rogue", textColor: "#B58AFF" },
+  [MarkTier.EPIC]: { label: "에픽", iconTexture: "icon_mark_ultra", textColor: "#FFD65A" },
+  [MarkTier.LEGENDARY]: { label: "레전더리", iconTexture: "icon_mark_master", textColor: "#FF7272" },
+  [MarkTier.MYSTERY]: { label: "미스터리", iconTexture: "icon_mark_master", textColor: "#5FE5D3" },
+  [MarkTier.SPECIAL]: { label: "스페셜", iconTexture: "icon_mark_master", textColor: "#FF9AD6" },
+};
+
+function getOwnedMarks(marks: readonly MarkId[] | null | undefined): MarkId[] {
+  return [...new Set(marks ?? [])].filter(mark => mark !== MarkId.NONE && !!getMarkData(mark));
+}
+
+/** Keep NONE first; sort all unlocked marks by their actual mark luck value. */
+function getSelectableMarks(marks: readonly MarkId[] | null | undefined): MarkId[] {
+  return [MarkId.NONE, ...getOwnedMarks(marks).sort((a, b) => getMarkLuckPoints(a) - getMarkLuckPoints(b))];
+}
+
+function getMarkOptionLabel(mark: MarkId): string {
+  if (mark === MarkId.NONE) {
+    return "증표 없음";
+  }
+  const data = getMarkData(mark);
+  const display = data && MARK_TIER_DISPLAY[data.tier];
+  return display ? `[${display.label}] ${data.title || data.name} (증표값 ${getMarkLuckPoints(mark)})` : "알 수 없는 증표";
+}
+
+function getSelectedMarkLabel(mark: MarkId | undefined): string {
+  const data = mark != null && mark !== MarkId.NONE ? getMarkData(mark) : undefined;
+  const display = data && MARK_TIER_DISPLAY[data.tier];
+  return display ? `증표:${display.label}` : "증표:없음";
+}
 
 export type StarterSelectCallback = (starters: Starter[]) => void;
 
@@ -443,6 +478,12 @@ export class StarterSelectUiHandler extends MessageUiHandler {
       passive?: AbilityId;
     }
   > = {};
+
+  private sameSpeciesEggDialog?: HTMLDialogElement;
+  private sameSpeciesEggDialogPending = false;
+  private sameSpeciesEggDialogOpenedAt = 0;
+  private sameSpeciesEggInputGuardUntil = 0;
+  private sameSpeciesEggPurchaseSaving = false;
 
   protected blockInput = false;
   private allowTera: boolean;
@@ -1719,7 +1760,263 @@ export class StarterSelectUiHandler extends MessageUiHandler {
     });
   }
 
+  /** Limit the batch by current candy and actual egg storage capacity. */
+  private getMaxSameSpeciesEggCount(ownedCandy: number, unitCost: number): number {
+    // Bound even debug/unlimited purchases to 999 eggs per operation.
+    const free = Overrides.FREE_CANDY_UPGRADE_OVERRIDE;
+    if (!Number.isSafeInteger(unitCost) || unitCost < 0) {
+      return 0;
+    }
+    let high = free || unitCost === 0 ? 999 : Math.min(999, Math.max(0, Math.floor(ownedCandy / unitCost)));
+    if (!Number.isSafeInteger(high)) {
+      return 0;
+    }
+    if (Overrides.UNLIMITED_EGG_COUNT_OVERRIDE) {
+      return high;
+    }
+    let low = 0;
+    const current = globalScene.gameData.eggs.length;
+    while (low < high) {
+      const mid = low + Math.ceil((high - low) / 2);
+      if (canAddEggs(current, mid)) {
+        low = mid;
+      } else {
+        high = mid - 1;
+      }
+    }
+    return low;
+  }
+
+  private sameSpeciesEggText(ko: string, en: string): string {
+    return (i18next.resolvedLanguage ?? i18next.language ?? "en").toLowerCase().startsWith("ko") ? ko : en;
+  }
+
+  private closeSameSpeciesEggDialog(): void {
+    const dialog = this.sameSpeciesEggDialog;
+    this.sameSpeciesEggDialog = undefined;
+    if (dialog) {
+      this.sameSpeciesEggInputGuardUntil = Date.now() + 300;
+      if (dialog.open) {
+        dialog.close();
+      }
+      dialog.remove();
+    }
+  }
+
+  /** Same numeric-input style as the voucher quantity selector in Egg Gacha. */
+  private openSameSpeciesEggDialog(
+    speciesName: string,
+    unitCost: number,
+    getOwnedCandy: () => number,
+    purchase: (quantity: number) => void,
+  ): void {
+    const max = this.getMaxSameSpeciesEggCount(getOwnedCandy(), unitCost);
+    if (this.sameSpeciesEggDialog || max < 1) {
+      return;
+    }
+    const tr = (ko: string, en: string) => this.sameSpeciesEggText(ko, en);
+    const dialog = document.createElement("dialog");
+    dialog.setAttribute("aria-label", tr("알 구매 수량", "Egg purchase quantity"));
+    dialog.style.cssText =
+      "width:min(340px,90vw);box-sizing:border-box;padding:20px;border:2px solid #b5c5dc;"
+      + "border-radius:10px;background:#243246;color:#fff;box-shadow:0 8px 40px #000a;"
+      + "font-family:system-ui,sans-serif;font-size:16px;max-height:90vh;overflow:auto;";
+
+    const content = document.createElement("div");
+    content.style.cssText = "display:grid;gap:12px;";
+    const heading = document.createElement("strong");
+    heading.textContent = tr(`${speciesName} 알 구매`, `Buy ${speciesName} eggs`);
+    heading.style.fontSize = "18px";
+    const details = document.createElement("div");
+    details.style.cssText = "font-size:13px;color:#d4e0f0;white-space:pre-line;";
+
+    const input = document.createElement("input");
+    input.type = "number";
+    input.inputMode = "numeric";
+    input.min = "1";
+    input.max = String(max);
+    input.step = "1";
+    input.required = true;
+    input.value = "1";
+    input.setAttribute("aria-label", tr("구매 수량", "Quantity"));
+    input.style.cssText =
+      "width:100%;min-width:0;box-sizing:border-box;padding:10px;text-align:center;"
+      + "border:1px solid #a4b7ce;border-radius:6px;background:#111a29;color:#fff;font:inherit;font-size:20px;";
+
+    const makeButton = (label: string, primary = false): HTMLButtonElement => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.style.cssText =
+        "padding:10px 12px;border:1px solid #91a9c8;border-radius:6px;font:inherit;"
+        + `cursor:pointer;color:#fff;background:${primary ? "#385d93" : "#354760"};`;
+      return button;
+    };
+    const quantityRow = document.createElement("div");
+    quantityRow.style.cssText = "display:grid;grid-template-columns:44px minmax(0,1fr) 44px auto;gap:5px;";
+    const minus = makeButton("−");
+    const plus = makeButton("+");
+    const maximum = makeButton(tr("최대", "Max"));
+    quantityRow.append(minus, input, plus, maximum);
+    const preview = document.createElement("div");
+    preview.setAttribute("aria-live", "polite");
+    preview.style.cssText = "min-height:20px;overflow-wrap:anywhere;font-size:14px;";
+    const buttonRow = document.createElement("div");
+    buttonRow.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:8px;";
+    const cancel = makeButton(tr("취소", "Cancel"));
+    const confirm = makeButton(tr("구매", "Buy"), true);
+    buttonRow.append(cancel, confirm);
+    content.append(heading, details, quantityRow, preview, buttonRow);
+    dialog.append(content);
+
+    const getMax = () => this.getMaxSameSpeciesEggCount(getOwnedCandy(), unitCost);
+    const refresh = () => {
+      const currentMax = getMax();
+      const owned = getOwnedCandy();
+      const price = Overrides.FREE_CANDY_UPGRADE_OVERRIDE ? 0 : unitCost;
+      const quantity = Number(input.value);
+      const valid = Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= currentMax;
+      input.max = String(currentMax);
+      details.textContent = tr(
+        `알 1개당 사탕 ${price.toLocaleString()}개 · 최대 ${currentMax.toLocaleString()}개 구매\n보유 사탕: ${owned.toLocaleString()}개`,
+        `${price.toLocaleString()} candy per egg · Max ${currentMax.toLocaleString()} eggs\nCandy owned: ${owned.toLocaleString()}`,
+      );
+      confirm.disabled = !valid;
+      confirm.style.opacity = valid ? "1" : "0.5";
+      minus.disabled = currentMax < 1 || (valid && quantity === 1);
+      plus.disabled = currentMax < 1 || (valid && quantity === currentMax);
+      maximum.disabled = currentMax < 1;
+      if (valid) {
+        const total = quantity * price;
+        preview.textContent = tr(
+          `총 필요 사탕: ${total.toLocaleString()}개 · 구매 후 ${(owned - total).toLocaleString()}개 남음`,
+          `Total candy: ${total.toLocaleString()} · Remaining: ${(owned - total).toLocaleString()}`,
+        );
+        preview.style.color = "#fff";
+      } else {
+        preview.textContent = currentMax < 1
+          ? tr("사탕 또는 알 보관 공간이 부족합니다.", "Not enough candy or egg storage.")
+          : tr(`1~${currentMax} 사이의 정수를 입력하세요.`, `Enter a whole number from 1 to ${currentMax}.`);
+        preview.style.color = "#ffb4b4";
+      }
+    };
+    const adjust = (delta: number) => {
+      const current = Number(input.value);
+      input.value = String(Math.max(1, Math.min(getMax(), (Number.isSafeInteger(current) ? current : 1) + delta)));
+      refresh();
+    };
+    input.addEventListener("input", refresh);
+    minus.addEventListener("click", () => adjust(-1));
+    plus.addEventListener("click", () => adjust(1));
+    maximum.addEventListener("click", () => {
+      input.value = String(getMax());
+      refresh();
+    });
+
+    const cancelDialog = () => {
+      if (this.sameSpeciesEggDialog === dialog) {
+        this.closeSameSpeciesEggDialog();
+        this.getUi().playSelect();
+      }
+    };
+    cancel.addEventListener("click", cancelDialog);
+    dialog.addEventListener("cancel", event => {
+      event.preventDefault();
+      cancelDialog();
+    });
+    dialog.addEventListener("close", () => {
+      if (this.sameSpeciesEggDialog === dialog) {
+        this.closeSameSpeciesEggDialog();
+      }
+    });
+    const openedAt = Date.now();
+    dialog.addEventListener("keydown", event => {
+      // Don't let game shortcuts fire while typing; keep keyup available
+      // to Phaser so the key that opened the dialog can be released.
+      event.stopPropagation();
+      if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) {
+        return;
+      }
+      if (
+        event.key === "Escape" || event.code === "KeyX"
+        || (event.key === "Backspace" && event.target !== input)
+      ) {
+        event.preventDefault();
+        cancelDialog();
+        return;
+      }
+      const activation = event.key === "Enter" || event.key === " " || event.code === "NumpadEnter";
+      if (activation && (event.target === input || event.repeat || Date.now() - openedAt < 200)) {
+        event.preventDefault();
+      }
+    });
+    dialog.addEventListener("click", event => event.stopPropagation());
+
+    let confirmPointerStarted = false;
+    confirm.addEventListener("pointerdown", () => {
+      confirmPointerStarted = true;
+    });
+    confirm.addEventListener("pointercancel", () => {
+      confirmPointerStarted = false;
+    });
+    confirm.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const hasPointerStart = confirmPointerStarted;
+      confirmPointerStarted = false;
+      if (
+        this.sameSpeciesEggDialog !== dialog || Date.now() - openedAt < 200
+        || (event.detail > 0 && !hasPointerStart)
+        || this.getUi().getMode() !== UiMode.STARTER_SELECT
+      ) {
+        return;
+      }
+      const quantity = Number(input.value);
+      // Check the live balance and capacity again before committing.
+      if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > getMax()) {
+        refresh();
+        this.getUi().playError();
+        return;
+      }
+      // Invalidate before spending to prevent duplicate click/touch events.
+      confirm.disabled = true;
+      this.closeSameSpeciesEggDialog();
+      purchase(quantity);
+    });
+
+    this.sameSpeciesEggDialog = dialog;
+    this.sameSpeciesEggDialogOpenedAt = openedAt;
+    document.body.append(dialog);
+    try {
+      dialog.showModal();
+      refresh();
+      input.focus();
+      input.select();
+    } catch (error) {
+      this.closeSameSpeciesEggDialog();
+      console.error("Failed to show same-species egg quantity dialog", error);
+      this.getUi().playError();
+    }
+  }
+
   processInput(button: Button): boolean {
+    if (this.sameSpeciesEggDialogPending || this.sameSpeciesEggPurchaseSaving) {
+      return true;
+    }
+    if (this.sameSpeciesEggDialog) {
+      if (button === Button.CANCEL && Date.now() - this.sameSpeciesEggDialogOpenedAt >= 200) {
+        this.closeSameSpeciesEggDialog();
+        this.getUi().playSelect();
+      }
+      return true;
+    }
+    if (
+      (button === Button.ACTION || button === Button.CANCEL || button === Button.SUBMIT)
+      && Date.now() < this.sameSpeciesEggInputGuardUntil
+    ) {
+      this.sameSpeciesEggInputGuardUntil = Date.now() + 300;
+      return true;
+    }
     console.log("[STARTER_SELECT] processInput", button);
     if (this.blockInput) {
       return false;
@@ -2304,42 +2601,24 @@ export class StarterSelectUiHandler extends MessageUiHandler {
                   `증표를 선택해주세요. (최대 증표값: ${globalScene.gameData.getStarterMarkLuck(this.lastSpecies.speciesId)})`,
                   null,
                   () => {
-                    const marks = starterData.marks ?? [];
-                    const availableMarks = [MarkId.NONE, ...marks];
+                    const availableMarks = getSelectableMarks(starterData.marks);
 
                     ui.setModeWithoutClear(UiMode.OPTION_SELECT, {
                       options: availableMarks
                         .map((m: MarkId) => {
                           const option: OptionSelectItem = {
-                            label: m === MarkId.NONE ? "증표 없음" : getMarkTitle(m),
+                            label: getMarkOptionLabel(m),
                             ...(m === MarkId.NONE
                               ? {}
-                              : (() => {
-                                  const tier = getMarkTier(m);
-                                  const icons: Partial<Record<MarkTier, string>> = {
-                                    [MarkTier.COMMON]: "icon_mark_common",
-                                    [MarkTier.RARE]: "icon_mark_super",
-                                    [MarkTier.ROGUE]: "icon_mark_rogue",
-                                    [MarkTier.EPIC]: "icon_mark_ultra",
-                                    [MarkTier.LEGENDARY]: "icon_mark_master",
-                                    [MarkTier.MYSTERY]: "icon_mark_master",
-                                    [MarkTier.SPECIAL]: "icon_mark_master",
-                                  };
-                                  const colors: Partial<Record<MarkTier, string>> = {
-                                    [MarkTier.COMMON]: "#FFFFFF",
-                                    [MarkTier.RARE]: "#63B7FF",
-                                    [MarkTier.ROGUE]: "#B58AFF",
-                                    [MarkTier.EPIC]: "#FFD65A",
-                                    [MarkTier.LEGENDARY]: "#FF7272",
-                                    [MarkTier.MYSTERY]: "#5FE5D3",
-                                    [MarkTier.SPECIAL]: "#FF9AD6",
-                                  };
-                                  return { iconTexture: icons[tier], textColor: colors[tier] };
-                                })()),
+                              : {
+                                  iconTexture: MARK_TIER_DISPLAY[getMarkTier(m)].iconTexture,
+                                  textColor: MARK_TIER_DISPLAY[getMarkTier(m)].textColor,
+                                }),
                             handler: () => {
                               starterAttributes.mark = m;
                               originalStarterAttributes.mark = m;
 
+                              ui.hideTooltip();
                               this.clearText();
                               ui.setMode(UiMode.STARTER_SELECT);
 
@@ -2364,6 +2643,17 @@ export class StarterSelectUiHandler extends MessageUiHandler {
                               this.blockInput = false;
                               return true;
                             },
+                            onHover: () => {
+                              if (m === MarkId.NONE) {
+                                ui.hideTooltip();
+                                return;
+                              }
+                              const data = getMarkData(m);
+                              ui.showTooltip(
+                                `${data.name} [${MARK_TIER_DISPLAY[data.tier].label}]`,
+                                `${data.description}\n증표값: ${getMarkLuckPoints(m)} (탐사에는 보유 최고 증표값 적용)`,
+                              );
+                            },
                           };
 
                           return option;
@@ -2371,13 +2661,16 @@ export class StarterSelectUiHandler extends MessageUiHandler {
                         .concat({
                           label: i18next.t("menu:cancel"),
                           handler: () => {
+                            ui.hideTooltip();
                             this.clearText();
                             ui.setMode(UiMode.STARTER_SELECT);
                             this.blockInput = false;
                             return true;
                           },
+                          onHover: () => ui.hideTooltip(),
                         }),
 
+                      supportHover: true,
                       maxOptions: 8,
                       yOffset: 19,
                     });
@@ -3011,18 +3304,28 @@ export class StarterSelectUiHandler extends MessageUiHandler {
 
             // Same species egg menu option.
             const lastSpeciesId = this.lastSpecies.speciesId;
+            const speciesName = this.lastSpecies.name;
             const hatchedCount = globalScene.gameData.dexData[lastSpeciesId].hatchedCount;
             const sameSpeciesEggCost = getSameSpeciesEggCandyCounts(speciesStarterCosts[lastSpeciesId], hatchedCount);
+            // Preserve the challenge-filtered candy allowance as well as the
+            // actual persistent balance used for the transaction.
+            const getOwnedCandy = () => Math.min(
+              persistentStarterData.candyCount,
+              this.getSpeciesData(lastSpeciesId).starterDataEntry.candyCount,
+            );
             options.push({
               label: `×${sameSpeciesEggCost} ${i18next.t("starterSelectUiHandler:sameSpeciesEgg")}`,
               detail: {
                 title: i18next.t("starterSelectUiHandler:sameSpeciesEgg"),
-                description: `같은 종의 알을 구입합니다.\n\n필요 사탕: ${sameSpeciesEggCost}개`,
+                description: `같은 종의 알을 원하는 수량만큼 구입합니다.\n\n알 1개당 필요 사탕: ${sameSpeciesEggCost}개`,
               },
               handler: () => {
-                if (Overrides.FREE_CANDY_UPGRADE_OVERRIDE || candyCount >= sameSpeciesEggCost) {
-                  if (!Overrides.UNLIMITED_EGG_COUNT_OVERRIDE && !canAddEggs(globalScene.gameData.eggs.length)) {
-                    // Egg list full, show error message at the top of the screen and abort
+                if (this.sameSpeciesEggDialogPending || this.sameSpeciesEggDialog || this.sameSpeciesEggPurchaseSaving) {
+                  return true;
+                }
+                const max = this.getMaxSameSpeciesEggCount(getOwnedCandy(), sameSpeciesEggCost);
+                if (max < 1) {
+                  if (!Overrides.UNLIMITED_EGG_COUNT_OVERRIDE && !canAddEggs(globalScene.gameData.eggs.length, 1)) {
                     this.showText(
                       formatEggCapacityError(i18next.t("egg:tooManyEggs")),
                       undefined,
@@ -3032,36 +3335,82 @@ export class StarterSelectUiHandler extends MessageUiHandler {
                       undefined,
                       true,
                     );
-                    return false;
                   }
-                  if (!Overrides.FREE_CANDY_UPGRADE_OVERRIDE) {
-                    persistentStarterData.candyCount -= sameSpeciesEggCost;
-                    starterData.candyCount = persistentStarterData.candyCount;
-                  }
-                  this.pokemonCandyCountText.setText(`×${starterData.candyCount}`);
-
-                  const egg = new Egg({
-                    species: this.lastSpecies.speciesId,
-                    sourceType: EggSourceType.SAME_SPECIES_EGG,
-                  });
-                  egg.addEggToGameData();
-
-                  globalScene.gameData.saveSystem().then(success => {
-                    if (!success) {
-                      return globalScene.reset(true);
-                    }
-                  });
-                  ui.setMode(UiMode.STARTER_SELECT);
-                  globalScene.playSound("se/buy");
-
-                  // update the icon/animation for available upgrade
-                  if (starterContainer) {
-                    this.updateCandyUpgradeDisplay(starterContainer);
-                  }
-
-                  return true;
+                  return false;
                 }
-                return false;
+
+                // Return to the starter handler so it also owns gamepad/touch
+                // input while the native quantity modal is open.
+                this.sameSpeciesEggDialogPending = true;
+                void ui.setMode(UiMode.STARTER_SELECT).then(() => {
+                  if (!this.sameSpeciesEggDialogPending || ui.getMode() !== UiMode.STARTER_SELECT) {
+                    this.sameSpeciesEggDialogPending = false;
+                    return;
+                  }
+                  this.sameSpeciesEggDialogPending = false;
+                  this.openSameSpeciesEggDialog(
+                    speciesName,
+                    sameSpeciesEggCost,
+                    getOwnedCandy,
+                    quantity => {
+                      if (
+                        ui.getMode() !== UiMode.STARTER_SELECT
+                        || globalScene.gameData.starterData[keySpeciesId] !== persistentStarterData
+                      ) {
+                        return;
+                      }
+
+                      // Keep the original per-egg RNG and same-species source.
+                      // Construct the entire batch before deducting any candy.
+                      let eggs: Egg[];
+                      try {
+                        eggs = Array.from(
+                          { length: quantity },
+                          () => new Egg({
+                            species: lastSpeciesId,
+                            sourceType: EggSourceType.SAME_SPECIES_EGG,
+                          }),
+                        );
+                      } catch (error) {
+                        console.error("Failed to create same-species eggs", error);
+                        ui.playError();
+                        return;
+                      }
+
+                      if (!Overrides.FREE_CANDY_UPGRADE_OVERRIDE) {
+                        persistentStarterData.candyCount -= sameSpeciesEggCost * quantity;
+                        starterData.candyCount = persistentStarterData.candyCount;
+                      }
+                      for (const egg of eggs) {
+                        egg.addEggToGameData();
+                      }
+
+                      this.pokemonCandyCountText.setText(`×${starterData.candyCount}`);
+                      this.sameSpeciesEggPurchaseSaving = true;
+                      void globalScene.gameData.saveSystem().then(success => {
+                        if (!success) {
+                          return globalScene.reset(true);
+                        }
+                      }).catch(error => {
+                        console.error("Failed to save same-species egg purchase", error);
+                        return globalScene.reset(true);
+                      }).finally(() => {
+                        this.sameSpeciesEggPurchaseSaving = false;
+                        this.sameSpeciesEggInputGuardUntil = Date.now() + 300;
+                      });
+                      globalScene.playSound("se/buy");
+
+                      if (starterContainer) {
+                        this.updateCandyUpgradeDisplay(starterContainer);
+                      }
+                    },
+                  );
+                }).catch(error => {
+                  this.sameSpeciesEggDialogPending = false;
+                  console.error("Failed to open same-species egg purchase", error);
+                  ui.playError();
+                });
+                return true;
               },
               item: "candy",
               itemArgs: getStarterColors[this.lastSpecies.speciesId],
@@ -3301,8 +3650,7 @@ export class StarterSelectUiHandler extends MessageUiHandler {
             break;
           case Button.CYCLE_MARK:
             if (this.canCycleMark) {
-              const marks = starterData.marks ?? [];
-              const availableMarks = [MarkId.NONE, ...marks];
+              const availableMarks = getSelectableMarks(starterData.marks);
 
               const currentMark = starterAttributes.mark ?? MarkId.NONE;
               const currentIndex = availableMarks.indexOf(currentMark);
@@ -4470,15 +4818,6 @@ export class StarterSelectUiHandler extends MessageUiHandler {
 
       // Display the highest-tier mark owned by this starter species.
       // SPECIAL and MYSTERY currently share the master badge until custom art exists.
-      const markIconByTier: Partial<Record<MarkTier, string>> = {
-        [MarkTier.COMMON]: "icon_mark_common",
-        [MarkTier.RARE]: "icon_mark_super",
-        [MarkTier.ROGUE]: "icon_mark_rogue",
-        [MarkTier.EPIC]: "icon_mark_ultra",
-        [MarkTier.LEGENDARY]: "icon_mark_master",
-        [MarkTier.MYSTERY]: "icon_mark_master",
-        [MarkTier.SPECIAL]: "icon_mark_master",
-      };
       const markPriority: Partial<Record<MarkTier, number>> = {
         [MarkTier.COMMON]: 1,
         [MarkTier.RARE]: 2,
@@ -4488,14 +4827,14 @@ export class StarterSelectUiHandler extends MessageUiHandler {
         [MarkTier.MYSTERY]: 6,
         [MarkTier.SPECIAL]: 6,
       };
-      const ownedMarks = (starterDataEntry.marks ?? []).filter(mark => mark !== MarkId.NONE);
+      const ownedMarks = getOwnedMarks(starterDataEntry.marks);
       const topMark = ownedMarks.reduce<MarkId | undefined>((best, mark) => {
         if (!best) {
           return mark;
         }
         return (markPriority[getMarkTier(mark)] ?? 0) > (markPriority[getMarkTier(best)] ?? 0) ? mark : best;
       }, undefined);
-      const markTexture = topMark === undefined ? undefined : markIconByTier[getMarkTier(topMark)];
+      const markTexture = topMark === undefined ? undefined : MARK_TIER_DISPLAY[getMarkTier(topMark)].iconTexture;
       container.markIcon.setVisible(!!markTexture);
       if (markTexture) {
         container.markIcon.setTexture(markTexture);
@@ -4943,6 +5282,7 @@ export class StarterSelectUiHandler extends MessageUiHandler {
     if (species && mark === undefined) {
       mark = this.starterPreferences[species.speciesId]?.mark ?? MarkId.NONE;
     }
+    this.markLabel.setText(getSelectedMarkLabel(species ? mark : undefined));
     const forSeen: boolean = options.forSeen ?? false;
     const oldProps = species ? globalScene.gameData.getSpeciesDexAttrProps(species, this.dexAttrCursor) : null;
     const oldAbilityIndex =
@@ -5141,7 +5481,7 @@ export class StarterSelectUiHandler extends MessageUiHandler {
             .filter(f => f.isStarterSelectable || !pokemonFormChanges[species.speciesId]?.find(fc => fc.formKey))
             .map((_, f) => dexEntry.caughtAttr & globalScene.gameData.getFormAttr(f))
             .filter(f => f).length > 1;
-        this.canCycleMark = (starterDataEntry.marks?.length ?? 0) > 0;
+        this.canCycleMark = getOwnedMarks(starterDataEntry.marks).length > 0;
         this.canCycleNature = globalScene.gameData.getNaturesForAttr(dexEntry.natureAttr).length > 1;
         const unlockedTeraTypes = this.getUnlockedTeraTypesForSpecies(species);
 
@@ -5810,6 +6150,8 @@ export class StarterSelectUiHandler extends MessageUiHandler {
   }
 
   clear(): void {
+    this.sameSpeciesEggDialogPending = false;
+    this.closeSameSpeciesEggDialog();
     super.clear();
 
     saveStarterPreferences(this.originalStarterPreferences);

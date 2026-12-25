@@ -653,6 +653,12 @@ export class PartyUiHandler extends MessageUiHandler {
 
     const targetCursor = this.cursor === 8 ? -2 : this.cursor;
 
+    if (targetCursor === -2 && !globalScene.gameData.canStoreRunHeldItems()) {
+      ui.playError();
+      this.showText("무한모드에서는 지닌 도구를 창고로 보낼 수 없습니다.", 1000);
+      return false;
+    }
+
     if (this.transferCursor !== this.cursor || this.cursor === 8) {
       if (this.transferAll) {
         this.getTransferrableItemsFromPokemon(globalScene.getPlayerParty()[this.transferCursor]).forEach(
@@ -983,7 +989,14 @@ export class PartyUiHandler extends MessageUiHandler {
       || this.partyUiMode === PartyUiMode.KECLEON_PUT_ITEM_SELECT;
 
     if (this.partyUiMode === PartyUiMode.SEND_TO_STORAGE_SELECT) {
-      const itemModifiers = this.getItemModifiers(pokemon);
+      if (!globalScene.gameData.canStoreRunHeldItems()) {
+        ui.playError();
+        this.clearOptions();
+        this.partyUiMode = PartyUiMode.CHECK;
+        this.showText("무한모드에서는 지닌 도구를 창고로 보낼 수 없습니다.", 1000, () => this.showPartyText());
+        return true;
+      }
+      const itemModifiers = this.getTransferrableItemsFromPokemon(pokemon as PlayerPokemon);
       const idx = option as number;
 
       if (idx < 0 || idx >= itemModifiers.length) {
@@ -1008,7 +1021,14 @@ export class PartyUiHandler extends MessageUiHandler {
           () => {
             ui.setMode(UiMode.PARTY);
 
-            const stored = globalScene.gameData.addToStorage(item.type.id, item.stackCount);
+            if (!globalScene.gameData.canStoreRunHeldItems()) {
+              ui.playError();
+              this.partyUiMode = PartyUiMode.CHECK;
+              this.showText("무한모드에서는 지닌 도구를 창고로 보낼 수 없습니다.", 1000, () => this.showPartyText());
+              return;
+            }
+
+            const stored = globalScene.gameData.storeRunHeldItem(item.type.id, item.stackCount);
 
             if (stored) {
               globalScene.removeModifier(item);
@@ -1084,6 +1104,11 @@ export class PartyUiHandler extends MessageUiHandler {
       return this.processRenameOption(pokemon);
     }
     if (option === PartyOption.SEND_TO_STORAGE) {
+      if (!globalScene.gameData.canStoreRunHeldItems()) {
+        ui.playError();
+        this.showText("무한모드에서는 지닌 도구를 창고로 보낼 수 없습니다.", 1000);
+        return true;
+      }
       const items = this.getTransferrableItemsFromPokemon(pokemon);
 
       if (items.length === 0) {
@@ -1921,8 +1946,9 @@ export class PartyUiHandler extends MessageUiHandler {
       this.options.push(PartyOption.UNPAUSE_EVOLUTION);
     }
 
-    // ✅ 추가
-    this.options.push(PartyOption.SEND_TO_STORAGE);
+    if (globalScene.gameData.canStoreRunHeldItems()) {
+      this.options.push(PartyOption.SEND_TO_STORAGE);
+    }
   }
 
   private addCancelAndScrollOptions(): void {

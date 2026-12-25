@@ -65,6 +65,14 @@ function evTrainingWeight(weight: number): WeightedModifierTypeWeightFunc {
       : 0;
 }
 
+/** Exclude both bottle caps whenever every player party member already has max IVs. */
+function bottleCapWeight(weight: number): WeightedModifierTypeWeightFunc {
+  return (party: Pokemon[]) =>
+    party.some(pokemon => pokemon.isPlayer() && PERMANENT_STATS.some(stat => pokemon.ivs[stat] < 31))
+      ? weight
+      : 0;
+}
+
 /**
  * Initialize the wild modifier pool
  */
@@ -2882,7 +2890,7 @@ function initRogueModifierPool() {
     ),
     new WeightedModifierType(modifierTypes.RELIC_GOLD, skipInLastClassicWaveOrDefault(2)),
     new WeightedModifierType(modifierTypes.LEFTOVERS, 3),
-    new WeightedModifierType(modifierTypes.BOTTLE_CAP, 4),
+    new WeightedModifierType(modifierTypes.BOTTLE_CAP, bottleCapWeight(4), 4),
     new WeightedModifierType(modifierTypes.BRIGHT_POWDER, 4),
     new WeightedModifierType(modifierTypes.ADAPTABILITY_BAND, 4),
     new WeightedModifierType(modifierTypes.POWER_UP_WEIGHT, 4),
@@ -2955,7 +2963,7 @@ function initMasterModifierPool() {
     new WeightedModifierType(modifierTypes.LUXURY_BALL, () => (hasMaximumBalls(PokeballType.LUXURY_BALL) ? 0 : 20), 20),
     new WeightedModifierType(modifierTypes.PARK_BALL, () => (hasMaximumBalls(PokeballType.PARK_BALL) ? 0 : 20), 20),
     new WeightedModifierType(modifierTypes.MASTER_BALL, () => (hasMaximumBalls(PokeballType.MASTER_BALL) ? 0 : 24), 24),
-    new WeightedModifierType(modifierTypes.GOLD_BOTTLE_CAP, 10),
+    new WeightedModifierType(modifierTypes.GOLD_BOTTLE_CAP, bottleCapWeight(10), 10),
     // 순백떡: 노력치가 있는 포켓몬의 EV 전체 초기화 + 해당 계열의 사탕 1,000개.
     // 플레이어 일반 보상 전용; 적/런 시작 보상 풀에는 넣지 않는다.
     new WeightedModifierType(

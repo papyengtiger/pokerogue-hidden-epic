@@ -402,16 +402,16 @@ export const pokemonEvolutions: PokemonEvolutions = {
     new SpeciesEvolution(SpeciesId.BLASTOISE, 30, null, null)
   ],
   [SpeciesId.CATERPIE]: [
-    new SpeciesEvolution(SpeciesId.METAPOD, 7, null, null)
+    new SpeciesEvolution(SpeciesId.METAPOD, 14, null, null)
   ],
   [SpeciesId.METAPOD]: [
-    new SpeciesEvolution(SpeciesId.BUTTERFREE, 10, null, null)
+    new SpeciesEvolution(SpeciesId.BUTTERFREE, 20, null, null)
   ],
   [SpeciesId.WEEDLE]: [
-    new SpeciesEvolution(SpeciesId.KAKUNA, 7, null, null)
+    new SpeciesEvolution(SpeciesId.KAKUNA, 14, null, null)
   ],
   [SpeciesId.KAKUNA]: [
-    new SpeciesEvolution(SpeciesId.BEEDRILL, 10, null, null)
+    new SpeciesEvolution(SpeciesId.BEEDRILL, 20, null, null)
   ],
   [SpeciesId.PIDGEY]: [
     new SpeciesEvolution(SpeciesId.PIDGEOTTO, 18, null, null)
@@ -675,14 +675,14 @@ export const pokemonEvolutions: PokemonEvolutions = {
     new SpeciesEvolution(SpeciesId.LINOONE, 20, null, null)
   ],
   [SpeciesId.WURMPLE]: [
-    new SpeciesEvolution(SpeciesId.SILCOON, 7, null, {key: EvoCondKey.TIME, time: [TimeOfDay.DAWN, TimeOfDay.DAY]}),
-    new SpeciesEvolution(SpeciesId.CASCOON, 7, null, {key: EvoCondKey.TIME, time: [TimeOfDay.DUSK, TimeOfDay.NIGHT]})
+    new SpeciesEvolution(SpeciesId.SILCOON, 14, null, {key: EvoCondKey.TIME, time: [TimeOfDay.DAWN, TimeOfDay.DAY]}),
+    new SpeciesEvolution(SpeciesId.CASCOON, 14, null, {key: EvoCondKey.TIME, time: [TimeOfDay.DUSK, TimeOfDay.NIGHT]})
   ],
   [SpeciesId.SILCOON]: [
-    new SpeciesEvolution(SpeciesId.BEAUTIFLY, 10, null, null)
+    new SpeciesEvolution(SpeciesId.BEAUTIFLY, 20, null, null)
   ],
   [SpeciesId.CASCOON]: [
-    new SpeciesEvolution(SpeciesId.DUSTOX, 10, null, null)
+    new SpeciesEvolution(SpeciesId.DUSTOX, 20, null, null)
   ],
   [SpeciesId.LOTAD]: [
     new SpeciesEvolution(SpeciesId.LOMBRE, 14, null, null)
@@ -838,7 +838,7 @@ export const pokemonEvolutions: PokemonEvolutions = {
     new SpeciesEvolution(SpeciesId.BIBAREL, 15, null, null)
   ],
   [SpeciesId.KRICKETOT]: [
-    new SpeciesEvolution(SpeciesId.KRICKETUNE, 10, null, null)
+    new SpeciesEvolution(SpeciesId.KRICKETUNE, 20, null, null)
   ],
   [SpeciesId.SHINX]: [
     new SpeciesEvolution(SpeciesId.LUXIO, 15, null, null)
@@ -960,13 +960,13 @@ export const pokemonEvolutions: PokemonEvolutions = {
     new SpeciesEvolution(SpeciesId.SEISMITOAD, 36, null, null)
   ],
   [SpeciesId.SEWADDLE]: [
-    new SpeciesEvolution(SpeciesId.SWADLOON, 20, null, null)
+    new SpeciesEvolution(SpeciesId.SWADLOON, 14, null, null)
   ],
   [SpeciesId.VENIPEDE]: [
-    new SpeciesEvolution(SpeciesId.WHIRLIPEDE, 22, null, null)
+    new SpeciesEvolution(SpeciesId.WHIRLIPEDE, 14, null, null)
   ],
   [SpeciesId.WHIRLIPEDE]: [
-    new SpeciesEvolution(SpeciesId.SCOLIPEDE, 30, null, null)
+    new SpeciesEvolution(SpeciesId.SCOLIPEDE, 20, null, null)
   ],
   [SpeciesId.SANDILE]: [
     new SpeciesEvolution(SpeciesId.KROKOROK, 20, null, null)
@@ -978,7 +978,7 @@ export const pokemonEvolutions: PokemonEvolutions = {
     new SpeciesEvolution(SpeciesId.DARMANITAN, 25, null, null)
   ],
   [SpeciesId.DWEBBLE]: [
-    new SpeciesEvolution(SpeciesId.CRUSTLE, 24, null, null)
+    new SpeciesEvolution(SpeciesId.CRUSTLE, 20, null, null)
   ],
   [SpeciesId.SCRAGGY]: [
     new SpeciesEvolution(SpeciesId.SCRAFTY, 30, null, null)
@@ -1114,10 +1114,10 @@ export const pokemonEvolutions: PokemonEvolutions = {
     new SpeciesEvolution(SpeciesId.TALONFLAME, 35, null, null)
   ],
   [SpeciesId.SCATTERBUG]: [
-    new SpeciesEvolution(SpeciesId.SPEWPA, 9, null, null)
+    new SpeciesEvolution(SpeciesId.SPEWPA, 14, null, null)
   ],
   [SpeciesId.SPEWPA]: [
-    new SpeciesEvolution(SpeciesId.VIVILLON, 12, null, null)
+    new SpeciesEvolution(SpeciesId.VIVILLON, 20, null, null)
   ],
   [SpeciesId.LITLEO]: [
     new SpeciesEvolution(SpeciesId.PYROAR, 35, null, null)
@@ -1290,10 +1290,10 @@ export const pokemonEvolutions: PokemonEvolutions = {
     new SpeciesEvolution(SpeciesId.CORVIKNIGHT, 38, null, null)
   ],
   [SpeciesId.BLIPBUG]: [
-    new SpeciesEvolution(SpeciesId.DOTTLER, 10, null, null)
+    new SpeciesEvolution(SpeciesId.DOTTLER, 14, null, null)
   ],
   [SpeciesId.DOTTLER]: [
-    new SpeciesEvolution(SpeciesId.ORBEETLE, 30, null, null)
+    new SpeciesEvolution(SpeciesId.ORBEETLE, 20, null, null)
   ],
   [SpeciesId.NICKIT]: [
     new SpeciesEvolution(SpeciesId.THIEVUL, 18, null, null)
@@ -1410,16 +1410,16 @@ export const pokemonEvolutions: PokemonEvolutions = {
     new SpeciesFormEvolution(SpeciesId.OINKOLOGNE, "", "", 18, null, {key: EvoCondKey.GENDER, gender: Gender.MALE})
   ],
   [SpeciesId.TAROUNTULA]: [
-    new SpeciesEvolution(SpeciesId.SPIDOPS, 15, null, null)
+    new SpeciesEvolution(SpeciesId.SPIDOPS, 20, null, null)
   ],
   [SpeciesId.NYMBLE]: [
-    new SpeciesEvolution(SpeciesId.LOKIX, 24, null, null)
+    new SpeciesEvolution(SpeciesId.LOKIX, 20, null, null)
   ],
   [SpeciesId.PAWMI]: [
-    new SpeciesEvolution(SpeciesId.PAWMO, 18, null, null)
+    new SpeciesEvolution(SpeciesId.PAWMO, 14, null, null)
   ],
   [SpeciesId.PAWMO]: [
-    new SpeciesEvolution(SpeciesId.PAWMOT, 32, null, null)
+    new SpeciesEvolution(SpeciesId.PAWMOT, 30, null, null)
   ],
   [SpeciesId.TANDEMAUS]: [
     new SpeciesFormEvolution(SpeciesId.MAUSHOLD, "", "three", 25, null, {key: EvoCondKey.RANDOM_FORM, value: 4}),
@@ -1456,7 +1456,7 @@ export const pokemonEvolutions: PokemonEvolutions = {
     new SpeciesEvolution(SpeciesId.TOEDSCRUEL, 30, null, null)
   ],
   [SpeciesId.RELLOR]: [
-    new SpeciesEvolution(SpeciesId.RABSCA, 29, null, null)
+    new SpeciesEvolution(SpeciesId.RABSCA, 20, null, null)
   ],
   [SpeciesId.FLITTLE]: [
     new SpeciesEvolution(SpeciesId.ESPATHRA, 35, null, null)

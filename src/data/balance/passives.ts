@@ -783,7 +783,7 @@ export const starterPassiveAbilities: StarterPassiveAbilities = {
   [SpeciesId.PINECO]: { 0: [
     AbilityId.IRON_BARBS,
     AbilityId.TOXIC_DEBRIS,
-    AbilityId.FLASH_FIRE,
+    AbilityId.WELL_BAKED_BODY,
     AbilityId.PRANKSTER,
   ],
 },

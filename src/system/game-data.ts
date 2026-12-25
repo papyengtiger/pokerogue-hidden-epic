@@ -12,7 +12,7 @@ import { bypassLogin, isApp, isBeta, isDev } from "#constants/app-constants";
 import { EntryHazardTag } from "#data/arena-tag";
 import { allMoves, allSpecies } from "#data/data-lists";
 import type { Egg } from "#data/egg";
-import { getGenesisBattleParty, matchesGenesisSavedParty } from "#data/genesis/genesis-battles";
+import { GENESIS_FINAL_WAVE, getGenesisBattleParty, matchesGenesisSavedParty } from "#data/genesis/genesis-battles";
 import { isNewShopOrHouseBlocked } from "#data/side-event-wave-protection";
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
 import { getMaxMarkLuck, markData } from "#data/mark";
@@ -296,6 +296,9 @@ export class GameData {
     this.runHistory = {};
 
     this.unlocks = {
+      [Unlockables.LOG_CENTER]: false,
+      [Unlockables.LOG_CENTER_BRIEFING_SEEN]: false,
+      [Unlockables.GENESIS_CLEARED]: false,
       [Unlockables.ENDLESS_MODE]: false,
       [Unlockables.MINI_BLACK_HOLE]: false,
       [Unlockables.SPLICED_ENDLESS_MODE]: false,
@@ -669,8 +672,29 @@ export class GameData {
     return preview;
   }
 
+  /** Both Endless variants are isolated while a run is active, not in the title center. */
+  public isEndlessRunActive(): boolean {
+    return !!globalScene.currentBattle && !!globalScene.gameMode?.isEndless;
+  }
+
+  public canDepositBankCurrency(): boolean {
+    return !this.isEndlessRunActive();
+  }
+
+  public canStoreRunHeldItems(): boolean {
+    return !this.isEndlessRunActive();
+  }
+
+  /** A held item from an active run must go through this guarded storage path. */
+  public storeRunHeldItem(itemId: string, amount: number): boolean {
+    if (!this.canStoreRunHeldItems() || !Number.isSafeInteger(amount) || amount <= 0) {
+      return false;
+    }
+    return this.addToStorage(itemId, amount);
+  }
+
   public depositCurrency(type: BankCurrencyType, amount: number): boolean {
-    if (amount <= 0) {
+    if (!this.canDepositBankCurrency() || amount <= 0) {
       return false;
     }
 
@@ -840,24 +864,42 @@ export class GameData {
   }
 
   public sendRunItemToStorage(itemId: string, amount: number): boolean {
-    if (!this.removeRunStorageItem(itemId, amount)) {
+    // The run ledger contains held items without source/owner metadata.
+    // Check before removing anything, so a rejected transfer cannot lose items.
+    if (!this.canStoreRunHeldItems() || !Number.isSafeInteger(amount) || amount <= 0
+      || !this.removeRunStorageItem(itemId, amount)) {
       return false;
     }
 
-    this.addToStorage(itemId, amount);
+    if (!this.storeRunHeldItem(itemId, amount)) {
+      this.addRunStorageItem(itemId, amount);
+      return false;
+    }
     return true;
   }
 
   public depositRemainingRunItemsToStorage(hardClearBonus = false): void {
     const recoveredKeys = new Set<string>();
     const recoveredItemIds = new Set<string>();
+    const canRecoverHeldItems = this.canStoreRunHeldItems();
 
     // 클리어 보상은 로그센터에서 실제로 판매하는 개별 도구만 보관할 수 있다.
     // BASE_STAT_BOOSTER / FORM_CHANGE_ITEM처럼 생성 인자가 빠진 공용 ID는
     // 개별 품목을 특정할 수 없으므로 절대로 창고에 등록하지 않는다.
     // 판매 목록을 한 번만 생성하여 아래의 모든 이관 경로에 같은 기준을 적용한다.
     const sellableItemIds = new Set<string>();
+    const heldItemStorageIds = new Set<string>();
     for (const listing of buildRogueShopListings()) {
+      // SELECT_POKEMON is the shop category for persistent held items.
+      // Check the ledger's canonical and generated IDs as well as active modifiers.
+      if (listing.purchaseMode === "SELECT_POKEMON") {
+        if (listing.id) {
+          heldItemStorageIds.add(listing.id);
+        }
+        if (listing.option?.type?.id) {
+          heldItemStorageIds.add(listing.option.type.id);
+        }
+      }
       if (listing.id) {
         sellableItemIds.add(listing.id);
         const ballType = PokeballType[listing.id as keyof typeof PokeballType];
@@ -873,6 +915,9 @@ export class GameData {
     const isClearStorageEligible = (itemId: string): boolean => sellableItemIds.has(itemId);
 
     const depositIfEligible = (itemId: string, quantity: number, source: string): boolean => {
+      if (!canRecoverHeldItems && heldItemStorageIds.has(itemId)) {
+        return false;
+      }
       if (!isClearStorageEligible(itemId)) {
         console.info("[CLEAR_STORAGE_SKIP_NOT_FOR_SALE]", { itemId, quantity, source });
         return false;
@@ -969,6 +1014,9 @@ export class GameData {
     }
 
     for (const modifier of globalScene.findModifiers(() => true)) {
+      if (!canRecoverHeldItems && modifier instanceof Modifier.PokemonHeldItemModifier) {
+        continue;
+      }
       const type = modifier.type;
       const itemId = getRecoverItemId(modifier);
 
@@ -1117,6 +1165,51 @@ export class GameData {
       console.error("[ANOTHER_GATE_UNLOCK_SAVE_FAILED]");
     }
     return saved;
+  }
+
+  /** Only the normal Genesis final victory calls this method. */
+  public async unlockGenesisFacilitiesOnClear(): Promise<boolean> {
+    if (this.unlocks[Unlockables.GENESIS_CLEARED] === true) {
+      return true;
+    }
+    if (globalScene.gameMode.modeId !== GameModes.GENESIS
+      || globalScene.currentBattle?.waveIndex !== GENESIS_FINAL_WAVE) {
+      return false;
+    }
+    this.unlocks[Unlockables.GENESIS_CLEARED] = true;
+    try {
+      if (await this.saveSystem()) {
+        return true;
+      }
+    } catch (error) {
+      console.error("[GENESIS_FACILITIES_UNLOCK_SAVE_FAILED]", error);
+    }
+    this.unlocks[Unlockables.GENESIS_CLEARED] = false;
+    return false;
+  }
+
+  /** Older accounts: recover a verified final victory from retained local run history.
+   * The next normal system save persists the account-wide flag. Never infer a
+   * Genesis clear merely from unlocking the mode or from reaching its final wave.
+   */
+  private async restoreGenesisClearFromHistory(): Promise<void> {
+    if (this.systemLoadBlocked || this.unlocks[Unlockables.GENESIS_CLEARED] === true) {
+      return;
+    }
+    try {
+      const history = await this.getRunHistoryData();
+      const cleared = Object.values(history).some(run =>
+        run?.isVictory === true
+        && run.entry?.gameMode === GameModes.GENESIS
+        && run.entry.waveIndex === GENESIS_FINAL_WAVE,
+      );
+      if (cleared) {
+        this.unlocks[Unlockables.GENESIS_CLEARED] = true;
+        console.info("[GENESIS_FACILITIES_MIGRATED_FROM_HISTORY]");
+      }
+    } catch (error) {
+      console.warn("[GENESIS_FACILITIES_HISTORY_UNAVAILABLE]", error);
+    }
   }
 
   /** 어나더 400층 최종 형태 격파 후에만 호출. 저장 실패 시 다음 재시도까지 런 보존. */
@@ -2145,7 +2238,13 @@ export class GameData {
       }
 
       this.initParsedSystem(systemData);
-      resolve(true);
+      void this.restoreGenesisClearFromHistory().then(
+        () => resolve(true),
+        error => {
+          console.warn("[GENESIS_FACILITIES_HISTORY_UNAVAILABLE]", error);
+          resolve(true);
+        },
+      );
     } catch (err) {
       this.systemLoadBlocked = true;
       console.error(err);

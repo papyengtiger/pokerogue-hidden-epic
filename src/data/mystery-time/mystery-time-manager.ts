@@ -123,6 +123,9 @@ export class MysteryTimeManager {
   private rolledBattles = new WeakSet<object>();
   private gateOffers = new WeakSet<object>();
 
+  /** Set by the auto-run module; blocks new entries only, never an active run. */
+  public isEntryBlocked: () => boolean = () => false;
+
   public resetRunState(): void {
     this.reset();
     this.cooldownUntilWave = 0;
@@ -301,6 +304,7 @@ export class MysteryTimeManager {
     gateWaves?: number,
   ): void {
     if (this.active || isProtectedSideEventWave(waveIndex) || isMysteryEncounterOnWave(waveIndex)) return;
+    if (this.isEntryBlocked()) return;
     const minimumSpawnWave = this.getMinimumSpawnWave();
 
     if (globalScene.gameMode.isClassic && waveIndex >= 180) {

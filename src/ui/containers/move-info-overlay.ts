@@ -4,6 +4,8 @@ import { MoveCategory } from "#enums/move-category";
 import { PokemonType } from "#enums/pokemon-type";
 import { TextStyle } from "#enums/text-style";
 import type { Move } from "#moves/move";
+import { getMoveInfoTags } from "#ui/move-info-tags";
+import { MOVE_TAG_ROW_HEIGHT, MoveTagStrip } from "#ui/move-tag-strip";
 import { addTextObject } from "#ui/text";
 import { addWindow } from "#ui/ui-theme";
 import { fixedInt, getLocalizedSpriteKey } from "#utils/common";
@@ -42,6 +44,10 @@ export class MoveInfoOverlay extends Phaser.GameObjects.Container implements Inf
   public active = false;
 
   private desc: Phaser.GameObjects.Text;
+  private descStartY: number;
+  private descViewport: { x: number; y: number; width: number; height: number };
+  private descMaskRect: Phaser.GameObjects.Graphics;
+  private tagStrip: MoveTagStrip;
   private descScroll: Phaser.Tweens.Tween | null = null;
 
   private val: Phaser.GameObjects.Container;
@@ -74,14 +80,17 @@ export class MoveInfoOverlay extends Phaser.GameObjects.Container implements Inf
     this.add(this.descBg);
 
     // set up the description; wordWrap uses true pixels, unaffected by any scaling, while other values are affected
+    const descX = (options?.onSide && !options?.right ? EFF_WIDTH : 0) + BORDER;
+    this.descStartY = (options?.top ? EFF_HEIGHT : 0) + BORDER - 2;
+    const descWidth = Math.max(1, width - (options?.onSide ? EFF_WIDTH : 0) - BORDER * 2);
     this.desc = addTextObject(
-      (options?.onSide && !options?.right ? EFF_WIDTH : 0) + BORDER,
-      (options?.top ? EFF_HEIGHT : 0) + BORDER - 2,
+      descX,
+      this.descStartY,
       "",
       TextStyle.BATTLE_INFO,
       {
         wordWrap: {
-          width: (width - (BORDER - 2) * 2 - (options?.onSide ? EFF_WIDTH : 0)) * GLOBAL_SCALE,
+          width: descWidth * GLOBAL_SCALE,
         },
       },
     );
@@ -98,19 +107,36 @@ export class MoveInfoOverlay extends Phaser.GameObjects.Container implements Inf
       maskPointOrigin.y += globalScene.scaledCanvas.height;
     }
 
-    const moveDescriptionTextMaskRect = globalScene.make.graphics();
-    moveDescriptionTextMaskRect.fillStyle(0xff0000);
-    moveDescriptionTextMaskRect.fillRect(
-      maskPointOrigin.x + ((options?.onSide && !options?.right ? EFF_WIDTH : 0) + BORDER),
-      maskPointOrigin.y + ((options?.top ? EFF_HEIGHT : 0) + BORDER - 2),
-      width - ((options?.onSide ? EFF_WIDTH : 0) - BORDER * 2),
-      DESC_HEIGHT - (BORDER - 2) * 2,
-    );
-    moveDescriptionTextMaskRect.setScale(6);
-    const moveDescriptionTextMask = this.createGeometryMask(moveDescriptionTextMaskRect);
+    this.descViewport = {
+      x: maskPointOrigin.x + descX,
+      y: maskPointOrigin.y + this.descStartY,
+      width: descWidth,
+      height: DESC_HEIGHT - (BORDER - 2) * 2,
+    };
+    const viewport = this.descViewport;
+    const maskRect = globalScene.make.graphics({});
+    this.descMaskRect = maskRect;
+    maskRect.setScale(GLOBAL_SCALE);
+    maskRect.fillStyle(0xffffff);
+    maskRect.fillRect(viewport.x, viewport.y, viewport.width, viewport.height);
+    const mask = maskRect.createGeometryMask();
 
     this.add(this.desc);
-    this.desc.setMask(moveDescriptionTextMask);
+    this.desc.setMask(mask);
+    this.desc.once("destroy", () => {
+      this.descScroll?.remove();
+      this.descScroll = null;
+      this.desc.clearMask(false);
+      mask.destroy();
+      maskRect.destroy();
+    });
+    this.tagStrip = new MoveTagStrip(this, {
+      x: descX,
+      y: this.descStartY + viewport.height - MOVE_TAG_ROW_HEIGHT,
+      screenX: viewport.x,
+      screenY: viewport.y + viewport.height - MOVE_TAG_ROW_HEIGHT,
+      width: viewport.width,
+    });
 
     // prepare the effect box
     this.val = new Phaser.GameObjects.Container(
@@ -173,6 +199,7 @@ export class MoveInfoOverlay extends Phaser.GameObjects.Container implements Inf
   // show this component with infos for the specific move
   show(move: Move): boolean {
     if (!globalScene.enableMoveInfo) {
+      this.clear();
       return false; // move infos have been disabled // TODO:: is `false` correct? i used to be `undeefined`
     }
     this.pow.setText(move.power >= 0 ? move.power.toString() : "---");
@@ -181,26 +208,27 @@ export class MoveInfoOverlay extends Phaser.GameObjects.Container implements Inf
     this.typ.setTexture(getLocalizedSpriteKey("types"), PokemonType[move.type].toLowerCase());
     this.cat.setFrame(MoveCategory[move.category].toLowerCase());
 
-    this.desc.setText(move?.effect || "");
+    this.descScroll?.remove();
+    this.descScroll = null;
+    this.desc.setY(this.descStartY).setText(move?.effect || "");
 
-    // stop previous scrolling effects and reset y position
-    if (this.descScroll) {
-      this.descScroll.remove();
-      this.descScroll = null;
-      this.desc.y = (this.options?.top ? EFF_HEIGHT : 0) + BORDER - 2;
-    }
+    const tags = getMoveInfoTags(move);
+    this.tagStrip.setTags(tags);
+    const viewport = this.descViewport;
+    const height = viewport.height - (tags.length ? MOVE_TAG_ROW_HEIGHT + 1 : 0);
+    this.descMaskRect.clear();
+    this.descMaskRect.fillStyle(0xffffff);
+    this.descMaskRect.fillRect(viewport.x, viewport.y, viewport.width, height);
 
-    // determine if we need to add new scrolling effects
-    const moveDescriptionLineCount = Math.floor((this.desc.displayHeight * (96 / 72)) / 14.83);
-    if (moveDescriptionLineCount > 3) {
-      // generate scrolling effects
+    const overflow = Math.max(0, this.desc.displayHeight - height);
+    if (overflow > 0) {
       this.descScroll = globalScene.tweens.add({
         targets: this.desc,
         delay: fixedInt(2000),
         loop: -1,
         hold: fixedInt(2000),
-        duration: fixedInt((moveDescriptionLineCount - 3) * 2000),
-        y: `-=${14.83 * (72 / 96) * (moveDescriptionLineCount - 3)}`,
+        duration: fixedInt(Math.max(1000, overflow * 170)),
+        y: this.descStartY - overflow,
       });
     }
 
@@ -212,12 +240,17 @@ export class MoveInfoOverlay extends Phaser.GameObjects.Container implements Inf
   }
 
   clear() {
+    this.descScroll?.remove();
+    this.descScroll = null;
+    this.desc.setY(this.descStartY);
+    this.tagStrip.clear();
     this.setVisible(false);
     this.active = false;
   }
 
   toggleInfo(visible: boolean): void {
     if (visible) {
+      this.tagStrip.restartScroll();
       this.setVisible(true);
     }
     globalScene.tweens.add({

@@ -29,12 +29,12 @@ export function getVoucherShopTier(v: VoucherType): ModifierTier {
 }
 
 export const ROGUE_SHOP_TIER_PRICES: Record<ModifierTier, number> = {
-  [ModifierTier.COMMON]: 50,
-  [ModifierTier.GREAT]: 150,
-  [ModifierTier.ULTRA]: 300,
-  [ModifierTier.ROGUE]: 600,
-  [ModifierTier.MASTER]: 2500,
-  [ModifierTier.LUXURY]: 5000,
+  [ModifierTier.COMMON]: 500,
+  [ModifierTier.GREAT]: 1500,
+  [ModifierTier.ULTRA]: 3000,
+  [ModifierTier.ROGUE]: 6000,
+  [ModifierTier.MASTER]: 25000,
+  [ModifierTier.LUXURY]: 50000,
 };
 
 function createListing(

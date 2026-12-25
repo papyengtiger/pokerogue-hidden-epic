@@ -4,6 +4,7 @@ import { getPokemonNameWithAffix } from "#app/messages";
 import { speciesStarterCosts } from "#balance/starters";
 import { discardOrphanedFrenzy, interruptFrenzy, selectFrenzyTargets, TrappedTag } from "#data/battler-tags";
 import { allMoves } from "#data/data-lists";
+import { getPokeballCatchMultiplier } from "#data/pokeball";
 import { kecleonShopManager } from "#data/kecleon-shop/kecleon-shop-manager";
 import { monsterHouseManager } from "#data/monster-house/monster-house-manager";
 import { openRogueScannerMenu } from "#data/monster-house/rogue-scanner";
@@ -19,16 +20,30 @@ import { BiomeId } from "#enums/biome-id";
 import { Command } from "#enums/command";
 import { FieldPosition } from "#enums/field-position";
 import { MoveId } from "#enums/move-id";
+import { MoveCategory } from "#enums/move-category";
+import { MoveTarget } from "#enums/move-target";
+import { Stat } from "#enums/stat";
 import { isIgnorePP, isVirtual, MoveUseMode } from "#enums/move-use-mode";
 import { MysteryEncounterMode } from "#enums/mystery-encounter-mode";
 import { PokeballType } from "#enums/pokeball";
 import { UiMode } from "#enums/ui-mode";
-import type { PlayerPokemon } from "#field/pokemon";
+import type { EnemyPokemon, PlayerPokemon, Pokemon } from "#field/pokemon";
 import type { PokemonHeldItemModifier } from "#modifiers/modifier";
 import type { MoveTargetSet } from "#moves/move";
-import { getMoveTargets, isDualRinkConverted } from "#moves/move-utils";
+import { getMoveTargets, isDualRinkConverted, isSpreadMove } from "#moves/move-utils";
 import { FieldPhase } from "#phases/field-phase";
 import { questManager } from "#system/quest-manager";
+import {
+  allowAutoMasterBall,
+  clearAutoCapture,
+  countAutoCaptureAttempts,
+  getAutoCaptureBonus,
+  getAutoCaptureRank,
+  matchesAutoCapture,
+  noteAutoCapture,
+  pauseEndlessAuto,
+  registerEndlessAutoAction,
+} from "#system/endless-auto-play";
 import { trainerCardManager } from "#system/trainer-card-manager";
 import type { TurnMove } from "#types/turn-move";
 import i18next from "i18next";
@@ -42,6 +57,15 @@ export class CommandPhase extends FieldPhase {
    */
   private isSwitch = false;
   private ending = false;
+  private autoSelecting = false;
+  private static autoSwitchHistory = new WeakMap<object, Set<number>>();
+  private static readonly autoHazardHistory = new WeakMap<object, Set<number>>();
+  private static readonly autoKeepChoice = new WeakMap<object, number>();
+  private static readonly autoWaitMoves: readonly MoveId[] = [MoveId.MAT_BLOCK, MoveId.WIDE_GUARD, MoveId.PROTECT,
+    MoveId.DETECT, MoveId.ENDURE, MoveId.RECOVER, MoveId.ROOST, MoveId.SWORDS_DANCE, MoveId.CALM_MIND, MoveId.NASTY_PLOT];
+  private static readonly autoTrapHistory = new WeakMap<object, Set<number>>();
+  private static autoEscapeSwitchHistory = new WeakSet<object>();
+  private static autoForceOutHistory = new WeakMap<object, Set<string>>();
 
   constructor(fieldIndex: number) {
     super();
@@ -335,7 +359,11 @@ export class CommandPhase extends FieldPhase {
       globalScene.ui.clearText();
       globalScene.ui.setMode(UiMode.FIGHT, this.fieldIndex);
     } else {
-      globalScene.ui.setMode(UiMode.COMMAND, this.fieldIndex);
+      void globalScene.ui.setMode(UiMode.COMMAND, this.fieldIndex).then(() => {
+        if (this.isWaitingForCommand()) {
+          registerEndlessAutoAction(this, UiMode.COMMAND, () => this.handleEndlessAutoCommand());
+        }
+      });
     }
   }
 
@@ -356,6 +384,530 @@ export class CommandPhase extends FieldPhase {
       null,
       true,
     );
+  }
+
+  /**
+   * A usable forced-switch move is a legitimate alternative to RUN in an
+   * ordinary wild encounter. Never apply it to the house roster: that move's
+   * vanilla effect bypasses the house's capture/defeat ledger.
+   */
+  private findAutoForceOut(player: PlayerPokemon, targets: readonly EnemyPokemon[]) {
+    const battle = globalScene.currentBattle;
+    if (battle.battleType !== BattleType.WILD || battle.waveIndex % 50 === 0
+      || globalScene.arena.biomeType === BiomeId.END || monsterHouseManager.isActive()
+      || isImportantMysteryMonsterBattle() || battle.isBattleMysteryEncounter()
+      || kecleonShopManager.isTheftBattleActive()) return undefined;
+    const used = CommandPhase.autoForceOutHistory.get(battle) ?? new Set<string>();
+    if (!CommandPhase.autoForceOutHistory.has(battle)) CommandPhase.autoForceOutHistory.set(battle, used);
+    // Prioritize non-damaging forced exit over low-accuracy attacks.
+    for (const moveId of [MoveId.WHIRLWIND, MoveId.ROAR, MoveId.DRAGON_TAIL, MoveId.CIRCLE_THROW]) {
+      const cursor = player.getMoveset().findIndex(m => m.moveId === moveId);
+      if (cursor < 0 || !player.trySelectMove(cursor, false, true)) continue;
+      const move = allMoves[moveId];
+      if (!move || isDualRinkConverted(player, move) || isSpreadMove(move)) continue;
+      const set = getMoveTargets(player, moveId);
+      if (set.multiple) continue;
+      for (const target of targets) {
+        const index = target.getBattlerIndex();
+        const key = player.id + ":" + target.id + ":" + moveId;
+        if (used.has(key) || !set.targets.includes(index) || !move.applyConditions(player,target,move)) continue;
+        // A status move may be bounced or blocked even if its switch condition passes.
+        if (move.category === MoveCategory.STATUS && (target.hasAbility(AbilityId.MAGIC_BOUNCE)
+          || (moveId === MoveId.ROAR && target.hasAbility(AbilityId.SOUNDPROOF)))) continue;
+        if (!move.getAttrs("ForceSwitchOutAttr").some(attr => attr.getSwitchOutCondition()(player,target,move))) continue;
+        if (move.category !== MoveCategory.STATUS
+          && target.getMoveEffectiveness(player, move, !target.waveData.abilityRevealed, true, undefined, true) <= 0) continue;
+        return { cursor, moveId, index, key, used };
+      }
+    }
+    return undefined;
+  }
+
+  private tryAutoForceOut(player: PlayerPokemon, targets: readonly EnemyPokemon[]): boolean | undefined {
+    const found = this.findAutoForceOut(player, targets);
+    if (!found) return undefined;
+    this.autoSelecting = true;
+    try {
+      const ok = this.handleCommand(Command.FIGHT, found.cursor, MoveUseMode.NORMAL,
+        { move: found.moveId, targets: [found.index], useMode: MoveUseMode.NORMAL });
+      if (ok) found.used.add(found.key);
+      return ok;
+    } finally { this.autoSelecting = false; }
+  }
+
+  /** Execute only an existing, legal hazard/binding removal move.
+   * Never spend a capture-only house turn or touch a protected/quest target.
+   * One accepted attempt per Pokemon per battle prevents a failed removal loop.
+   */
+  private tryAutoRemovalMove(
+    player: PlayerPokemon,
+    enemies: readonly EnemyPokemon[],
+    protectedIds: ReadonlySet<number>,
+    house: boolean,
+    moveIds: readonly MoveId[],
+    history: WeakMap<object, Set<number>>,
+  ): boolean | undefined {
+    if (house) return undefined;
+    const battle = globalScene.currentBattle;
+    const used = history.get(battle) ?? new Set<number>();
+    if (used.has(player.id)) return undefined;
+    for (const moveId of moveIds) {
+      const cursor = player.getMoveset().findIndex(m => m.moveId === moveId);
+      const move = allMoves[moveId];
+      if (cursor < 0 || !move || !player.trySelectMove(cursor, false, true)
+        || isDualRinkConverted(player, move)) continue;
+      const set = getMoveTargets(player, moveId);
+      const groups = set.multiple ? [set.targets] : set.targets.map(index => [index]);
+      for (const group of groups) {
+        if (!group.length) continue;
+        const selfMove = move.category === MoveCategory.STATUS && moveId === MoveId.TIDY_UP;
+        if (selfMove) {
+          if (!group.every(index => index === player.getBattlerIndex()) || !move.applyConditions(player, player, move)) continue;
+        } else {
+          // Defog has a target and can be reflected; damaging spins must never
+          // hit a wanted Pokemon, an ally, or an unresolved/immune target.
+          if (group.some(index => {
+            const target = enemies.find(p => p.getBattlerIndex() === index);
+            if (!target || protectedIds.has(target.id)
+              || questManager.isActiveCatchQuestTarget(target.species.speciesId, battle.waveIndex)
+              || questManager.isActiveHeldItemQuestPokemon(target.id, battle.waveIndex)
+              || !move.applyConditions(player, target, move)) return true;
+            return move.category === MoveCategory.STATUS
+              ? target.hasAbility(AbilityId.MAGIC_BOUNCE)
+              : target.getMoveEffectiveness(player, move, !target.waveData.abilityRevealed, true, undefined, true) <= 0;
+          })) continue;
+        }
+        this.autoSelecting = true;
+        try {
+          const ok = this.handleCommand(Command.FIGHT, cursor, MoveUseMode.NORMAL,
+            { move: moveId, targets: group, useMode: MoveUseMode.NORMAL });
+          if (ok) {
+            used.add(player.id);
+            history.set(battle, used);
+          }
+          return ok;
+        } finally { this.autoSelecting = false; }
+      }
+    }
+    return undefined;
+  }
+
+  /** Only consider the allied hazards that the existing RemoveArenaTrapAttr clears. */
+  private tryAutoClearHazards(
+    player: PlayerPokemon, enemies: readonly EnemyPokemon[], protectedIds: ReadonlySet<number>, house: boolean,
+  ): boolean | undefined {
+    const hazards = [ArenaTagType.SPIKES, ArenaTagType.TOXIC_SPIKES, ArenaTagType.STEALTH_ROCK,
+      ArenaTagType.ICE_SPIKE, ArenaTagType.STICKY_WEB];
+    if (!hazards.some(tag => !!globalScene.arena.getTagOnSide(tag, ArenaTagSide.PLAYER))) return undefined;
+    // Prefer a self-targeting, non-damaging move, then Defog, then the spins.
+    return this.tryAutoRemovalMove(player, enemies, protectedIds, house,
+      [MoveId.TIDY_UP, MoveId.DEFOG, MoveId.RAPID_SPIN, MoveId.MORTAL_SPIN], CommandPhase.autoHazardHistory);
+  }
+
+  /** Binding/Leech Seed removal uses the game's actual Rapid/Mortal Spin effects.
+   * Natural one-turn run traps are already handled by tryAutoEscape, not forcibly removed.
+   */
+  private tryAutoClearTrapEffects(
+    player: PlayerPokemon, enemies: readonly EnemyPokemon[], protectedIds: ReadonlySet<number>, house: boolean,
+  ): boolean | undefined {
+    if (player.getTag(TrappedTag)?.isNaturalTrap) return undefined;
+    const bindingTags = [BattlerTagType.BIND, BattlerTagType.WRAP, BattlerTagType.FIRE_SPIN,
+      BattlerTagType.WHIRLPOOL, BattlerTagType.CLAMP, BattlerTagType.SAND_TOMB, BattlerTagType.MAGMA_STORM,
+      BattlerTagType.SNAP_TRAP, BattlerTagType.THUNDER_CAGE, BattlerTagType.SEEDED, BattlerTagType.INFESTATION];
+    if (!bindingTags.some(tag => !!player.getTag(tag))) return undefined;
+    return this.tryAutoRemovalMove(player, enemies, protectedIds, house,
+      [MoveId.RAPID_SPIN, MoveId.MORTAL_SPIN], CommandPhase.autoTrapHistory);
+  }
+
+  /** Conservative single-target KO check (low damage roll, 90%+ accuracy). */
+  private canAutoKnockOut(attacker: PlayerPokemon, targets: readonly EnemyPokemon[]): boolean {
+    return attacker.getMoveset().some((m, cursor) => {
+      const move = allMoves[m.moveId];
+      if (!move || move.category === MoveCategory.STATUS || move.power <= 0 || (move.accuracy >= 0 && move.accuracy < 90)
+        || move.isChargingMove() || move.hasAttr("DelayedAttackAttr") || move.hasAttr("ForceSwitchOutAttr")
+        || [MoveId.SUCKER_PUNCH, MoveId.UPPER_HAND, MoveId.THUNDERCLAP, MoveId.FALSE_SWIPE, MoveId.HOLD_BACK].includes(move.id)
+        || !attacker.trySelectMove(cursor, false, true)) return false;
+      const set = getMoveTargets(attacker, move.id);
+      if (set.multiple) return false;
+      return targets.some(target => {
+        const effectiveness = target.getMoveEffectiveness(attacker, move, !target.waveData.abilityRevealed, true, undefined, true);
+        if (!set.targets.includes(target.getBattlerIndex()) || effectiveness <= 0
+          || !move.applyConditions(attacker, target, move)) return false;
+        const physical = move.category === MoveCategory.PHYSICAL;
+        const attack = attacker.getEffectiveStat(physical ? Stat.ATK : Stat.SPATK, target);
+        const defense = target.getEffectiveStat(physical ? Stat.DEF : Stat.SPDEF, attacker);
+        const damage = ((2 * attacker.level / 5 + 2) * move.power * attack / Math.max(1, defense) / 50 + 2)
+          * effectiveness * (attacker.isOfType(move.type) ? 1.5 : 1);
+        return damage * 0.85 >= target.hp;
+      });
+    });
+  }
+
+  /** Use a move that cannot touch any enemy (Mat Block first). Undefined if none is usable. */
+  private tryAutoWaitMove(player: PlayerPokemon, enemies: readonly EnemyPokemon[]): boolean | undefined {
+    for (const moveId of CommandPhase.autoWaitMoves) {
+      const cursor = player.getMoveset().findIndex(m => m.moveId === moveId);
+      if (cursor < 0 || !player.trySelectMove(cursor, false, true)
+        || !allMoves[moveId].applyConditions(player, player, allMoves[moveId])) continue;
+      const set = getMoveTargets(player, moveId);
+      if (enemies.some(e => set.targets.includes(e.getBattlerIndex()))) continue;
+      const targets = set.multiple ? set.targets : [player.getBattlerIndex()];
+      this.autoSelecting = true;
+      try {
+        return this.handleCommand(Command.FIGHT, cursor, MoveUseMode.NORMAL,
+          { move: moveId, targets, useMode: MoveUseMode.NORMAL });
+      } finally { this.autoSelecting = false; }
+    }
+    return undefined;
+  }
+
+  /** Only predict existing run rules; the original AttemptRunPhase owns the rolls. */
+  private estimateAutoEscapeChance(): number {
+    if (monsterHouseManager.isActive()) return monsterHouseManager.getEscapeChance();
+    const battle = globalScene.currentBattle;
+    const enemyField = globalScene.getEnemyField();
+    const playerField = globalScene.getPlayerField();
+    const enemySpeed = Math.max(1, enemyField.reduce((sum,p) => sum + p.getStat(Stat.SPD),0));
+    const playerSpeed = playerField.reduce((sum,p) => sum + p.getStat(Stat.SPD),0);
+    const boss = enemyField.some(p => p.isBoss());
+    const maximum = boss ? 45 : 95;
+    const cap = boss ? 6 : 4;
+    const bonus = boss ? 2 : 10;
+    return Math.max(5, Math.min(maximum, Math.round((maximum - 5) / cap * playerSpeed / enemySpeed
+      + 5 + bonus * (battle.escapeAttempts ?? 0))));
+  }
+
+  private hasAutoEscapeItem(p: PlayerPokemon): boolean {
+    return p.getActiveHeldItems().some(item => item.type.id === "SMOKE_BALL");
+  }
+
+  /**
+   * Default route for a wild encounter with no wanted/quest target:
+   * guaranteed flee, escape-capable reserve, forced switch, ordinary run.
+   * Undefined permits the existing combat fallback only when fleeing is blocked.
+   */
+  private tryAutoEscape(player: PlayerPokemon, enemies: readonly EnemyPokemon[]): boolean | undefined {
+    const battle = globalScene.currentBattle;
+    if (battle.battleType !== BattleType.WILD || globalScene.arena.biomeType === BiomeId.END
+      || battle.mysteryEncounter?.fleeAllowed === false || isImportantMysteryMonsterBattle()
+      || kecleonShopManager.isTheftBattleActive()) return undefined;
+    const field = globalScene.getPlayerField().filter(p => p?.isActive(true));
+    const specialEscape = isGuaranteedMysteryTimeEscape();
+    const trapped = !specialEscape && player.isTrapped([], true, false);
+    const guaranteed = specialEscape || field.some(p => this.hasAutoEscapeItem(p))
+      || !!field[0]?.hasAbilityWithAttr("RunSuccessAbAttr");
+    const run = () => {
+      this.autoSelecting = true;
+      try { return this.handleCommand(Command.RUN,0) || pauseEndlessAuto("도주 제한"); }
+      finally { this.autoSelecting = false; }
+    };
+    // 10th-floor battles: removing the opponent with a forced switch comes first.
+    if (battle.waveIndex % 10 === 0) {
+      const forced = this.tryAutoForceOut(player, enemies);
+      if (forced !== undefined) return forced;
+    }
+    const begunAttempts = battle.escapeAttempts ?? 0;
+    // Even an anticipated guaranteed escape must not create an infinite loop
+    // if a newly applied effect changes the actual execution result.
+    if (!trapped && guaranteed && begunAttempts < 3) return run();
+
+    const chance = this.estimateAutoEscapeChance();
+    if (!trapped && begunAttempts < 2 && chance >= 85) return run();
+
+    // In a genuine single battle the reserve can safely become the next runner.
+    // Double-battle RUN can cancel a prior ally switch, so don't schedule this combo.
+    if (!trapped && field.length === 1 && enemies.length === 1
+      && !CommandPhase.autoEscapeSwitchHistory.has(battle) && !player.isTrapped([],true,true)) {
+      const party = globalScene.getPlayerParty();
+      const reserve = party.map((p,index) => ({p,index}))
+        .filter(({p}) => p.id !== player.id && p.isAllowedInBattle() && !p.isOnField()
+          && !isTrapPokemonSealed(p) && p.getHpRatio() >= 0.6
+          && (this.hasAutoEscapeItem(p) || p.hasAbilityWithAttr("RunSuccessAbAttr", false)))
+        .sort((a,b) => Number(this.hasAutoEscapeItem(b.p)) - Number(this.hasAutoEscapeItem(a.p))
+          || b.p.getHpRatio() - a.p.getHpRatio())[0];
+      if (reserve) {
+        CommandPhase.autoEscapeSwitchHistory.add(battle);
+        this.autoSelecting = true;
+        try { return this.handleCommand(Command.POKEMON,reserve.index,false); }
+        finally { this.autoSelecting = false; }
+      }
+    }
+
+    // The natural bind trap lasts a single turn: wait it out, then flee.
+    const bind = player.getTag(TrappedTag);
+    if (trapped && bind?.isNaturalTrap) {
+      const waitMoves = [MoveId.PROTECT, MoveId.DETECT, MoveId.ENDURE, MoveId.RECOVER, MoveId.ROOST,
+        MoveId.SWORDS_DANCE, MoveId.CALM_MIND, MoveId.NASTY_PLOT];
+      const cursor = player.getMoveset().findIndex((m,i) => waitMoves.includes(m.moveId)
+        && player.trySelectMove(i,false,true) && allMoves[m.moveId].applyConditions(player,player,allMoves[m.moveId]));
+      if (cursor >= 0) {
+        this.autoSelecting = true;
+        try {
+          return this.handleCommand(Command.FIGHT,cursor,MoveUseMode.NORMAL,
+            { move: player.getMoveset()[cursor].moveId, targets: [player.getBattlerIndex()], useMode: MoveUseMode.NORMAL });
+        } finally { this.autoSelecting = false; }
+      }
+    }
+
+    // Low-priority phazing is useful when the ordinary escape chance is poor.
+    // In a normal double a RUN command escapes both at once; if run fails,
+    // phaze one at a time rather than deliberately damaging both.
+    if (enemies.length === 1 || trapped || begunAttempts > 0) {
+      const forced = this.tryAutoForceOut(player,enemies);
+      if (forced !== undefined) return forced;
+    }
+    if (!trapped && begunAttempts < 2) return run();
+    if (!trapped) return pauseEndlessAuto("도주 2회 실패");
+    // Trapping effects can force a real battle if there is no legal phazing move.
+    return undefined;
+  }
+
+  /** Keep the original catch/switch/attack command validation and execution pipeline. */
+  private handleEndlessAutoCommand(): boolean {
+    if (!this.isWaitingForCommand() || !globalScene.gameMode.isEndless || globalScene.ui.getMode() !== UiMode.COMMAND) {
+      return false;
+    }
+    const battle = globalScene.currentBattle;
+    if (battle.isBattleMysteryEncounter() || kecleonShopManager.isTheftBattleActive() || isImportantMysteryMonsterBattle()) {
+      return pauseEndlessAuto("특수 전투");
+    }
+    clearAutoCapture();
+    const player = this.getPokemon();
+    const enemies = globalScene.getEnemyField().filter(p => p?.isActive(true));
+    if (!player?.isActive(true) || !enemies.length) return pauseEndlessAuto("전투 대상 없음");
+    const house = monsterHouseManager.isActive();
+    const catchAllowed = battle.battleType === BattleType.WILD && globalScene.arena.biomeType !== BiomeId.END
+      && !enemies.some(p => isUncatchableStoryFinalBoss(p));
+    const roster = house ? monsterHouseManager.getAliveMembers() as EnemyPokemon[] : enemies;
+    const targets = roster
+      .filter(p => p && !p.isFainted() && !p.hasTrainer() && !p.isMysteryMonster()
+        && p.species.catchRate > 0 && !isUncatchableStoryFinalBoss(p));
+    const waveIndex = battle.waveIndex;
+    const isQuestTarget = (p: Pokemon) => questManager.isActiveCatchQuestTarget(p.species.speciesId, waveIndex)
+      || questManager.isActiveHeldItemQuestPokemon(p.id, waveIndex);
+    const desired = catchAllowed ? targets.filter(p => matchesAutoCapture(p) || isQuestTarget(p)) : [];
+    const protectedIds = new Set(desired.map(p => p.id));
+    const captureCandidates = desired
+      .filter(p => !house || !monsterHouseManager.isLockedBoss(p))
+      // Catch wanted ordinary members before a boss catch can disperse them.
+      .sort((a,b) => Number(house && monsterHouseManager.isBossPokemon(a)) - Number(house && monsterHouseManager.isBossPokemon(b))
+        || Number(isQuestTarget(b)) - Number(isQuestTarget(a))
+        || getAutoCaptureRank(b) - getAutoCaptureRank(a)
+        || getAutoCaptureBonus(b) - getAutoCaptureBonus(a) || a.getHpRatio() - b.getHpRatio());
+
+    // Two wanted opponents: keep one (quest, rank, bonus, then random) and remove the other.
+    if (!house && enemies.length > 1) {
+      const wanted = captureCandidates.filter(p => enemies.some(e => e.id === p.id));
+      if (wanted.length > 1) {
+        let keep = wanted.find(p => p.id === CommandPhase.autoKeepChoice.get(battle));
+        if (!keep) {
+          const score = (p: Pokemon) => Number(isQuestTarget(p)) * 1000 + getAutoCaptureRank(p) * 100 + getAutoCaptureBonus(p);
+          const top = Math.max(...wanted.map(score));
+          const tied = wanted.filter(p => score(p) === top);
+          keep = tied[Math.floor(Math.random() * tied.length)];
+          CommandPhase.autoKeepChoice.set(battle, keep.id);
+        }
+        for (const p of wanted) {
+          if (p.id !== keep.id) protectedIds.delete(p.id);
+        }
+      }
+    }
+
+    // Houses are capture-only. When the wanted member is a still-locked boss,
+    // capture (never KO or phaze) the ordinary members that are blocking it.
+    if (house && desired.length && !captureCandidates.length) {
+      captureCandidates.push(...targets
+        .filter(p => !monsterHouseManager.isLockedBoss(p) && !monsterHouseManager.isBossPokemon(p))
+        .sort((a,b) => a.getHpRatio() - b.getHpRatio()));
+    }
+
+    let barrierTargetId: number | undefined;
+    const catchTarget = captureCandidates.find(p => !house || !monsterHouseManager.isBossPokemon(p)
+      || !desired.some(q => q.id !== p.id && !monsterHouseManager.isBossPokemon(q)));
+    if (catchTarget && enemies.length === 1) {
+      if (isTrapItemBanned(true)) return pauseEndlessAuto("볼 봉인");
+      if (countAutoCaptureAttempts(catchTarget.id) >= 12) return pauseEndlessAuto("포획 12회 실패");
+      const cardBypass = trainerCardManager.canBypassBossCaptureBarrier();
+      const barrier = (!house || monsterHouseManager.isBossPokemon(catchTarget))
+        && catchTarget.isBoss() && catchTarget.bossSegmentIndex >= 1
+        && !catchTarget.hasAbility(AbilityId.WONDER_GUARD, false, true) && !cardBypass;
+      const quickFirst = house ? catchTarget.tempSummonData.monsterHouseFirstTurn
+        : catchTarget.tempSummonData.waveTurnCount === 1;
+      const balls = Object.entries(globalScene.pokeballCounts)
+        .map(([id, count]) => ({ id: Number(id) as PokeballType, count }))
+        .filter(b => b.count > 0 && (allowAutoMasterBall() || b.id !== PokeballType.MASTER_BALL))
+        .filter(b => !barrier || b.id === PokeballType.MASTER_BALL || (b.id === PokeballType.QUICK_BALL && quickFirst))
+        .map(b => ({ ...b, mult: getPokeballCatchMultiplier(b.id, catchTarget) }))
+        .filter(b => Number.isFinite(b.mult) && b.mult !== 0)
+        // A negative multiplier is the engine's guaranteed capture sentinel.
+        // Preserve master balls unless a guaranteed non-master alternative is absent.
+        .sort((a,b) => (b.mult < 0 ? 1e6 : b.mult) - (a.mult < 0 ? 1e6 : a.mult)
+          || Number(a.id === PokeballType.MASTER_BALL) - Number(b.id === PokeballType.MASTER_BALL)
+          || b.count - a.count);
+      if (balls.length) {
+        this.autoSelecting = true;
+        // The existing house selection/target phase consumes this exact member id.
+        const td = player.turnData as any;
+        if (house && (!monsterHouseManager.isBossPokemon(catchTarget) || enemies[0].id !== catchTarget.id)) {
+          td._monsterHouseCaptureSelectedId = catchTarget.id;
+        }
+        try {
+          // Set before ending so even an immediately scheduled capture phase sees the marker.
+          noteAutoCapture(catchTarget.id);
+          const ok = this.handleCommand(Command.BALL, balls[0].id);
+          if (!ok) {
+            clearAutoCapture();
+            delete td._monsterHouseCaptureSelectedId;
+            return pauseEndlessAuto("포획 제한");
+          }
+          return true;
+        } finally { this.autoSelecting = false; }
+      }
+      if (!barrier) return pauseEndlessAuto("사용할 볼 없음");
+      // A segmented boss cannot be caught with the available balls yet. Only
+      // break an on-field boss barrier; never attack a wanted final segment.
+      if (catchTarget.id === enemies[0].id) {
+        barrierTargetId = catchTarget.id;
+        protectedIds.delete(catchTarget.id);
+      }
+    }
+
+    // Clear hazards on our side first (skipped when a ball was thrown above).
+    if (barrierTargetId === undefined && !(enemies.length > 1 && protectedIds.size)) {
+      const cleared = this.tryAutoClearHazards(player, enemies, protectedIds, house)
+        ?? this.tryAutoClearTrapEffects(player, enemies, protectedIds, house);
+      if (cleared !== undefined) return cleared;
+    }
+
+    // Ordinary wild encounters without a selected target are escape-run
+    // encounters, including empty/finished hunting rosters inside houses.
+    if (!desired.length && !roster.some(p => p && !p.isFainted() && isQuestTarget(p))) {
+      const escaped = this.tryAutoEscape(player,enemies);
+      if (escaped !== undefined) return escaped;
+    }
+
+    if (house && desired.length && barrierTargetId === undefined) return pauseEndlessAuto("소굴 포획 전용");
+
+    // In ordinary doubles, remove the unwanted opponent first. Two
+    // wanted opponents cannot both be captured under the existing ball rules.
+    const attackable = enemies.filter(p => !protectedIds.has(p.id) && !isQuestTarget(p)
+      && (!house || !monsterHouseManager.isLockedBoss(p)));
+    if (!attackable.length) return pauseEndlessAuto("포획 대상 보호");
+
+    // The first ally can KO the only unwanted opponent before the second ally acts.
+    // A second damaging command may then auto-retarget to the wanted Pokemon.
+    // Use a move that cannot reach an enemy, or switch.
+    if (enemies.length > 1 && protectedIds.size && this.fieldIndex > 0
+      && Object.values(battle.turnCommands).some(cmd => cmd?.command === Command.FIGHT && !cmd.skip
+        && !CommandPhase.autoWaitMoves.includes(cmd.move?.move as MoveId))) {
+      const waited = this.tryAutoWaitMove(player, enemies);
+      if (waited !== undefined) return waited;
+      // A switch resolves without touching the wanted Pokemon.
+      const onField = new Set(globalScene.getPlayerField().filter(Boolean).map(p => p.id));
+      const reserved = new Set(Object.values(battle.turnCommands)
+        .filter(cmd => cmd?.command === Command.POKEMON).map(cmd => cmd!.cursor));
+      const index = globalScene.getPlayerParty().findIndex((p,i) => !onField.has(p.id) && !reserved.has(i)
+        && p.isAllowedInBattle() && !isTrapPokemonSealed(p) && p.getHpRatio() >= 0.45);
+      if (index < 0 || player.isTrapped([], true, true)) return pauseEndlessAuto("더블 포획 보호");
+      this.autoSelecting = true;
+      try { return this.handleCommand(Command.POKEMON, index, false) || pauseEndlessAuto("더블 포획 보호"); }
+      finally { this.autoSelecting = false; }
+    }
+
+    // A desired Pokemon must stay. Force out only its unwanted double partner,
+    // never use a whole-battle RUN or force-switch a monster-house member.
+    if (!house && enemies.length > 1 && protectedIds.size) {
+      const forced = this.tryAutoForceOut(player,attackable);
+      if (forced !== undefined) return forced;
+      // Leave the removal to the partner when only it can finish this turn.
+      const partner = this.fieldIndex === 0 ? globalScene.getPlayerField()[1] : undefined;
+      if (partner?.isActive(true) && !this.canAutoKnockOut(player, attackable)
+        && (this.findAutoForceOut(partner, attackable) || this.canAutoKnockOut(partner, attackable))) {
+        const waited = this.tryAutoWaitMove(player, enemies);
+        if (waited !== undefined) return waited;
+      }
+    }
+
+    const excludedMoves = new Set([
+      MoveId.FLING, MoveId.BESTOW, MoveId.TRICK, MoveId.NATURAL_GIFT,
+      MoveId.SUCKER_PUNCH, MoveId.UPPER_HAND, MoveId.THUNDERCLAP, MoveId.ME_FIRST, MoveId.PAYBACK, MoveId.BIDE,
+    ]);
+    const moves = player.getMoveset();
+    const field = globalScene.getField(true);
+    let best: { cursor: number; move: TurnMove; score: number } | undefined;
+    for (let cursor = 0; cursor < moves.length; cursor++) {
+      const move = allMoves[moves[cursor].moveId];
+      if (!move || excludedMoves.has(move.id) || move.category === MoveCategory.STATUS || move.power <= 0
+        || !player.trySelectMove(cursor, false, true)) continue;
+      // A forced-switch attr in a house can bypass the house ledger. On
+      // mandatory 10th wild floors the original attr disallows forced exit,
+      // so Dragon Tail/Circle Throw remain usable as ordinary attacks.
+      const phazingAttack = move.id === MoveId.DRAGON_TAIL || move.id === MoveId.CIRCLE_THROW;
+      if (move.hasAttr("ForceSwitchOutAttr") || phazingAttack) {
+        if (house || !phazingAttack || (battle.battleType === BattleType.WILD && battle.waveIndex % 50 !== 0)) continue;
+      }
+      if (protectedIds.size && (move.moveTarget === MoveTarget.RANDOM_NEAR_ENEMY
+        || move.isChargingMove() || move.hasAttr("FrenzyAttr") || move.hasAttr("DelayedAttackAttr"))) continue;
+      // Only a deliberately nonlethal blow may be used on a desired segmented boss.
+      if (barrierTargetId !== undefined && (move.id !== MoveId.FALSE_SWIPE && move.id !== MoveId.HOLD_BACK)) continue;
+      const targetSet = getMoveTargets(player, move.id);
+      if (house && desired.some(p => protectedIds.has(p.id)) && (targetSet.multiple || isDualRinkConverted(player, move) || isSpreadMove(move))) continue;
+      const targetGroups = targetSet.multiple ? [targetSet.targets] : targetSet.targets.map(index => [index]);
+      for (const group of targetGroups) {
+        if (!group.length) continue;
+        const actual = group.map(index => field.find(p => p.getBattlerIndex() === index));
+        // No friendly fire, no hidden/locked/desired targets, no unresolved random attacker.
+        if (actual.some(p => !p || !attackable.some(a => a.id === p.id))) continue;
+        let score = 0;
+        for (const target of actual as Pokemon[]) {
+          const effectiveness = target.getMoveEffectiveness(player, move, !target.waveData.abilityRevealed, true, undefined, true);
+          if (effectiveness <= 0 || !move.applyConditions(player, target, move)) continue;
+          const physical = move.category === MoveCategory.PHYSICAL;
+          const attack = player.getEffectiveStat(physical ? Stat.ATK : Stat.SPATK, target);
+          const defense = target.getEffectiveStat(physical ? Stat.DEF : Stat.SPDEF, player);
+          const stab = player.isOfType(move.type) ? 1.5 : 1;
+          const damage = ((2 * player.level / 5 + 2) * move.power * attack / Math.max(1, defense) / 50 + 2)
+            * effectiveness * stab;
+          const accuracy = move.accuracy < 0 ? 1 : Math.min(1, Math.max(0, move.accuracy / 100));
+          score += (Math.min(1.5, damage * 0.85 / Math.max(1,target.hp)) * 40
+            + (damage * 0.85 >= target.hp ? 30 + Math.max(0, move.priority) * 5 : 0)) * accuracy;
+        }
+        if (move.isChargingMove() || move.hasAttr("RechargeAttr") || move.hasAttr("DelayedAttackAttr") || phazingAttack) score *= 0.55;
+        if (score > 0 && (!best || score > best.score)) {
+          best = { cursor, move: { move: move.id, targets: group, useMode: MoveUseMode.NORMAL }, score };
+        }
+      }
+    }
+
+    const endangered = player.getHpRatio() <= 0.25;
+    if (endangered || !best) {
+      const swapped = CommandPhase.autoSwitchHistory.get(battle) ?? new Set<number>();
+      if (!CommandPhase.autoSwitchHistory.has(battle)) CommandPhase.autoSwitchHistory.set(battle, swapped);
+      if (!swapped.has(player.id) && !player.isTrapped([], true, true)) {
+        const party = globalScene.getPlayerParty();
+        const currentIds = new Set(globalScene.getPlayerField().filter(Boolean).map(p => p.id));
+        const reserved = new Set(Object.values(battle.turnCommands).filter(cmd => cmd?.command === Command.POKEMON).map(cmd => cmd!.cursor));
+        const candidates = party.map((p,index) => ({ p, index }))
+          .filter(({p,index}) => !currentIds.has(p.id) && !reserved.has(index) && !swapped.has(p.id)
+            && p.isAllowedInBattle() && !isTrapPokemonSealed(p) && p.getHpRatio() >= 0.45
+            && p.getMoveset().some(m => {
+              const move = allMoves[m.moveId];
+              return move && move.category !== MoveCategory.STATUS && move.power > 0 && m.getPpRatio() > 0
+                && attackable.some(t => t.getAttackTypeEffectiveness(move.type,p,false,true) > 0);
+            }))
+          .map(candidate => ({ ...candidate, score: Math.min(...attackable.map(e => candidate.p.getMatchupScore(e))) }))
+          .sort((a,b) => b.score - a.score);
+        if (candidates.length) {
+          const ok = this.handleCommand(Command.POKEMON, candidates[0].index, false);
+          if (ok) { swapped.add(player.id); return true; }
+        }
+      }
+      if (!best || (endangered && best.score < 65)) return pauseEndlessAuto(endangered ? "위험 HP" : barrierTargetId !== undefined ? "포획 방벽" : "공격 PP/상성");
+    }
+    if (!best) return pauseEndlessAuto("포획 방벽");
+    this.autoSelecting = true;
+    try { return this.handleCommand(Command.FIGHT, best.cursor, MoveUseMode.NORMAL, best.move); }
+    finally { this.autoSelecting = false; }
   }
 
   /** Whether the active player has any selectable learned attack or status move. */
@@ -399,13 +951,13 @@ export class CommandPhase extends FieldPhase {
     const ignorePP = isIgnorePP(useMode);
     // -1 is also the explicit no-action/queued NONE sentinel. Do not turn
     // recharge/other forced skips into a free Struggle.
-    const manualSelection = cursor >= 0 && move === undefined;
+    const manualSelection = cursor >= 0 && (move === undefined || this.autoSelecting);
     const canUse = cursor === -1 || playerPokemon.trySelectMove(cursor, ignorePP, manualSelection);
     const reason = "이 기술은 현재 사용할 수 없습니다.";
 
     // isUsable returns a tuple; checking the array itself is always truthy.
     // Fall back only for a genuine player selection with no selectable move.
-    const useStruggle = manualSelection && !canUse && !this.hasSelectableFightMove(ignorePP);
+    const useStruggle = !this.autoSelecting && manualSelection && !canUse && !this.hasSelectableFightMove(ignorePP);
 
     if (!canUse && !useStruggle) {
       console.error("Cannot use move:", reason);
@@ -553,6 +1105,11 @@ export class CommandPhase extends FieldPhase {
               multiple: move.targets.length > 1,
             };
 
+    if (this.autoSelecting && move && (moveTargets.targets.length !== move.targets.length
+      || moveTargets.targets.some(index => !move.targets.includes(index)))) {
+      return false;
+    }
+
     const waveIndex = globalScene.currentBattle.waveIndex;
 
     const protectedQuestTargets = moveTargets.targets
@@ -583,7 +1140,7 @@ export class CommandPhase extends FieldPhase {
       turnCommand.targets = [this.fieldIndex];
     }
 
-    if (moveTargets.targets.length > 1 && moveTargets.multiple) {
+    if (!this.autoSelecting && moveTargets.targets.length > 1 && moveTargets.multiple) {
       globalScene.phaseManager.unshiftNew("SelectTargetPhase", this.fieldIndex);
     }
 
@@ -744,7 +1301,9 @@ export class CommandPhase extends FieldPhase {
      * 몬스터소굴 일반 개체 포획
      * ============================
      */
-    if (monsterHouseManager.isActive() && targetPokemon && !monsterHouseManager.isBossPokemon(targetPokemon)) {
+    if (monsterHouseManager.isActive() && targetPokemon
+      && (!monsterHouseManager.isBossPokemon(targetPokemon)
+        || (this.autoSelecting && td._monsterHouseCaptureSelectedId != null))) {
       const selectedPokemonId = td._monsterHouseCaptureSelectedId;
 
       // 아직 선택하지 않음
@@ -1202,6 +1761,7 @@ export class CommandPhase extends FieldPhase {
     if (!this.isWaitingForCommand()) {
       return false;
     }
+    if (!this.autoSelecting && command === Command.BALL) clearAutoCapture();
     let success = false;
 
     switch (command) {

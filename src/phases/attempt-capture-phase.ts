@@ -1,6 +1,7 @@
 import { PLAYER_PARTY_MAX_SIZE } from "#app/constants";
 import { timedEventManager } from "#app/global-event-manager";
 import { globalScene } from "#app/global-scene";
+import { shouldAutoKeepFullParty } from "#system/endless-auto-play";
 import { getPokemonNameWithAffix } from "#app/messages";
 import { isBeta, isDev } from "#constants/app-constants";
 import { SubstituteTag } from "#data/battler-tags";
@@ -730,6 +731,14 @@ export class AttemptCapturePhase extends PokemonPhase {
         }
 
         if (!addStatus.value) {
+          removePokemon();
+          end();
+          return;
+        }
+        if (globalScene.getPlayerParty().length >= PLAYER_PARTY_MAX_SIZE && shouldAutoKeepFullParty(pokemon.id)) {
+          // Catch data, dex IVs, RP and quest progress have already been registered.
+          // Keep the existing party; use the same removal/completion path as
+          // declining a replacement in the standard full-party prompt.
           removePokemon();
           end();
           return;

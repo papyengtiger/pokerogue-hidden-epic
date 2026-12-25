@@ -39,6 +39,10 @@ export function getUnlockableName(unlockable: Unlockables): string {
     case Unlockables.GENESIS_MODE:
       return GameMode.getModeName(GameModes.GENESIS);
 
+    // First successful Genesis clear unlocks both facilities.
+    case Unlockables.GENESIS_CLEARED:
+      return i18next.language?.toLowerCase().startsWith("ko") ? "공방·로그광산" : "Workshop & Rogue Mine";
+
     default:
       return "";
   }

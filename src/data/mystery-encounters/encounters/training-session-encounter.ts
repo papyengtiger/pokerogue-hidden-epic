@@ -1,15 +1,19 @@
 import type { Ability } from "#abilities/ability";
 import { CLASSIC_MODE_MYSTERY_ENCOUNTER_WAVES } from "#app/constants";
 import { globalScene } from "#app/global-scene";
+import { pokemonPrevolutions } from "#balance/pokemon-evolutions";
 import { speciesStarterCosts } from "#balance/starters";
 import { allAbilities } from "#data/data-lists";
 import { getNatureName } from "#data/nature";
 import { AbilityAttr } from "#enums/ability-attr";
+import { AbilityId } from "#enums/ability-id";
 import { BattlerTagType } from "#enums/battler-tag-type";
 import { MysteryEncounterOptionMode } from "#enums/mystery-encounter-option-mode";
 import { MysteryEncounterTier } from "#enums/mystery-encounter-tier";
 import { MysteryEncounterType } from "#enums/mystery-encounter-type";
 import { Nature } from "#enums/nature";
+import { Passive as PassiveAttr } from "#enums/passive";
+import type { SpeciesId } from "#enums/species-id";
 import { getStatKey } from "#enums/stat";
 import type { PlayerPokemon, Pokemon } from "#field/pokemon";
 import type { PokemonHeldItemModifier } from "#modifiers/modifier";
@@ -25,6 +29,7 @@ import { isPokemonValidForEncounterOptionSelection } from "#mystery-encounters/e
 import type { MysteryEncounter } from "#mystery-encounters/mystery-encounter";
 import { MysteryEncounterBuilder } from "#mystery-encounters/mystery-encounter";
 import { MysteryEncounterOptionBuilder } from "#mystery-encounters/mystery-encounter-option";
+import { EncounterSceneRequirement } from "#mystery-encounters/mystery-encounter-requirements";
 import { PokemonData } from "#system/pokemon-data";
 import type { HeldModifierConfig } from "#types/held-modifier-config";
 import type { OptionSelectItem } from "#ui/abstract-option-select-ui-handler";
@@ -34,6 +39,108 @@ import i18next from "i18next";
 
 /** The i18n namespace for the encounter */
 const namespace = "mysteryEncounters/trainingSession";
+
+/** Match the root-species unlock storage used by the starter UI. */
+function getPassiveTrainingRootId(pokemon: Pokemon): SpeciesId {
+  let speciesId = pokemon.species.speciesId;
+  while (Object.prototype.hasOwnProperty.call(pokemonPrevolutions, speciesId)) {
+    speciesId = pokemonPrevolutions[speciesId] as SpeciesId;
+  }
+  return speciesId;
+}
+
+function getPassiveTrainingStarterData(pokemon: Pokemon) {
+  const rootId = getPassiveTrainingRootId(pokemon);
+  const { gameData } = globalScene;
+  // Rental/uncaught species must not grant permanent starter unlocks.
+  if (
+    !Object.prototype.hasOwnProperty.call(speciesStarterCosts, rootId)
+    || !gameData.dexData[rootId]?.caughtAttr
+  ) {
+    return undefined;
+  }
+  return gameData.starterData[rootId];
+}
+
+function getPassiveTrainingText(ko: string, en: string): string {
+  return (i18next.resolvedLanguage ?? i18next.language ?? "en").toLowerCase().startsWith("ko") ? ko : en;
+}
+
+function getPassiveTrainingChoices(pokemon: Pokemon): { index: number; ability: Ability }[] {
+  const entry = getPassiveTrainingStarterData(pokemon);
+  if (!entry) {
+    return [];
+  }
+  const unlocks = entry.passiveUnlocks ?? (entry.passiveAttr & PassiveAttr.UNLOCKED ? 1 : 0);
+  const choices: { index: number; ability: Ability }[] = [];
+  const seen = new Set<AbilityId>();
+  // getPassiveAbility can fall back to slot 0 for nonexistent slots.
+  // Deduplicate by ability ID, preserving the real slot indices in the save.
+  for (let index = 0; index < 4; index++) {
+    const abilityId = pokemon.species.getPassiveAbility(pokemon.formIndex, index);
+    const ability = allAbilities[abilityId];
+    if (abilityId === AbilityId.NONE || !ability || seen.has(abilityId)) {
+      continue;
+    }
+    seen.add(abilityId);
+    if (!(unlocks & (1 << index))) {
+      choices.push({ index, ability });
+    }
+  }
+  return choices;
+}
+
+function getPassiveTrainingSelectionError(pokemon: Pokemon): string | null {
+  const invalid = isPokemonValidForEncounterOptionSelection(pokemon, `${namespace}:invalidSelection`);
+  if (invalid) {
+    return invalid;
+  }
+  if (!getPassiveTrainingStarterData(pokemon)) {
+    return getPassiveTrainingText(
+      "스타팅에 등록된 포켓몬만 패시브를 해금할 수 있습니다.",
+      "Only registered starters can unlock passives.",
+    );
+  }
+  if (getPassiveTrainingChoices(pokemon).length === 0) {
+    return getPassiveTrainingText(
+      "해금할 수 있는 패시브가 없습니다.",
+      "There are no remaining passives to unlock.",
+    );
+  }
+  return null;
+}
+
+/** Disable the training choice when no legal member has a locked passive. */
+class PassiveTrainingRequirement extends EncounterSceneRequirement {
+  override meetsRequirement(): boolean {
+    return globalScene.getPlayerParty().some(pokemon => getPassiveTrainingSelectionError(pokemon) === null);
+  }
+
+  override getDialogueToken(): [string, string] {
+    return ["passiveTrainingAvailable", String(this.meetsRequirement())];
+  }
+}
+
+/** Only called after victory, never during selection or setup. */
+function unlockTrainedPassive(pokemon: PlayerPokemon, passiveIndex: number): boolean {
+  const entry = getPassiveTrainingStarterData(pokemon);
+  if (!entry || !getPassiveTrainingChoices(pokemon).some(choice => choice.index === passiveIndex)) {
+    return false;
+  }
+
+  const previousUnlocks = entry.passiveUnlocks ?? (entry.passiveAttr & PassiveAttr.UNLOCKED ? 1 : 0);
+  entry.passiveUnlocks = previousUnlocks | (1 << passiveIndex);
+  entry.passiveAttr |= PassiveAttr.UNLOCKED | PassiveAttr.ENABLED;
+  const savedIndex = entry.passiveIndex ?? 0;
+  // Keep previously selected starter passives unless this is the first
+  // unlock or the account's stored active slot is invalid.
+  if (previousUnlocks === 0 || savedIndex < 0 || savedIndex >= 4 || !(previousUnlocks & (1 << savedIndex))) {
+    entry.passiveIndex = passiveIndex;
+  }
+  pokemon.passive = true;
+  pokemon.passiveIndex = passiveIndex;
+  return true;
+}
 
 /**
  * Training Session encounter.
@@ -351,6 +458,110 @@ export const TrainingSessionEncounter: MysteryEncounter = MysteryEncounterBuilde
 
         setEncounterRewards({ fillRemaining: true }, undefined, onBeforeRewardsPhase);
 
+        await initBattleWithEnemyConfig(config);
+      })
+      .build(),
+  )
+  .withOption(
+    MysteryEncounterOptionBuilder.newOptionWithMode(MysteryEncounterOptionMode.DISABLED_OR_DEFAULT)
+      .withHasDexProgress(true)
+      .withSceneRequirement(new PassiveTrainingRequirement())
+      .withDialogue({
+        get buttonLabel() {
+          return getPassiveTrainingText("패시브 해금", "Unlock Passive");
+        },
+        get buttonTooltip() {
+          return getPassiveTrainingText(
+            "포켓몬의 미해금 패시브 중 하나를 선택합니다. 훈련에서 승리하면 해당 패시브가 영구 해금됩니다.",
+            "Select one locked passive. Win the training battle to permanently unlock it.",
+          );
+        },
+        get disabledButtonTooltip() {
+          return getPassiveTrainingText(
+            "훈련 가능한 포켓몬 중 해금할 패시브가 남아 있는 포켓몬이 없습니다.",
+            "No eligible party member has any locked passives remaining.",
+          );
+        },
+        get secondOptionPrompt() {
+          return getPassiveTrainingText("해금할 패시브를 선택하세요.", "Choose a passive to unlock.");
+        },
+        selected: [{ text: `${namespace}:option.selected` }],
+      })
+      .withPreOptionPhase(async (): Promise<boolean> => {
+        const encounter = globalScene.currentBattle.mysteryEncounter!;
+        const onPokemonSelected = (pokemon: PlayerPokemon): OptionSelectItem[] => {
+          return getPassiveTrainingChoices(pokemon).map(({ index, ability }) => ({
+            label: ability.name,
+            handler: () => {
+              encounter.misc = {
+                playerPokemon: pokemon,
+                chosenPassiveIndex: index,
+              };
+              return true;
+            },
+            onHover: () => {
+              showEncounterText(ability.description, 0, 0, false);
+            },
+          }));
+        };
+
+        return selectPokemonForOption(onPokemonSelected, undefined, getPassiveTrainingSelectionError);
+      })
+      .withOptionPhase(async () => {
+        const encounter = globalScene.currentBattle.mysteryEncounter!;
+        const playerPokemon: PlayerPokemon = encounter.misc.playerPokemon;
+        const chosenPassiveIndex: number = encounter.misc.chosenPassiveIndex;
+        const chosenPassive = getPassiveTrainingChoices(playerPokemon).find(choice => choice.index === chosenPassiveIndex);
+        if (!chosenPassive) {
+          // Never start a training battle if the selected slot is no longer locked.
+          leaveEncounterWithoutBattle(true);
+          return;
+        }
+
+        // Match the difficulty and normal rewards of regular ability training.
+        const segments = Math.min(2 + Math.floor(globalScene.currentBattle.waveIndex / 30), 6);
+        const modifiers = new ModifiersHolder();
+        const config = getEnemyConfig(playerPokemon, segments, modifiers);
+        config.pokemonConfigs![0].tags = [BattlerTagType.MYSTERY_ENCOUNTER_POST_SUMMON];
+        globalScene.removePokemonFromPlayerParty(playerPokemon, false);
+
+        let rewardApplied = false;
+        const onBeforeRewardsPhase = () => {
+          if (rewardApplied) {
+            return;
+          }
+          rewardApplied = true;
+
+          const unlocked = unlockTrainedPassive(playerPokemon, chosenPassiveIndex);
+          if (unlocked) {
+            playerPokemon.calculateStats();
+            queueEncounterMessage(getPassiveTrainingText(
+              `${playerPokemon.getNameToRender()}의 패시브 ${chosenPassive.ability.name}을(를) 해금했다!`,
+              `${playerPokemon.getNameToRender()} unlocked the passive ${chosenPassive.ability.name}!`,
+            ));
+          }
+
+          // Restore the trained party member and its original held items.
+          globalScene.getPlayerParty().push(playerPokemon);
+          for (const mod of modifiers.value) {
+            mod.pokemonId = playerPokemon.id;
+            globalScene.addModifier(mod, true, false, false, true);
+          }
+          globalScene.updateModifiers(true);
+
+          if (unlocked) {
+            void globalScene.gameData.saveSystem().then(success => {
+              if (!success) {
+                return globalScene.reset(true);
+              }
+            }).catch(error => {
+              console.error("Failed to save trained passive unlock", error);
+              return globalScene.reset(true);
+            });
+          }
+        };
+
+        setEncounterRewards({ fillRemaining: true }, undefined, onBeforeRewardsPhase);
         await initBattleWithEnemyConfig(config);
       })
       .build(),

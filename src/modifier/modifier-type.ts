@@ -4496,14 +4496,13 @@ const modifierTypeInitObj = Object.freeze({
     }),
 
   BOTTLE_CAP: () =>
-    new ModifierTypeGenerator((_party: Pokemon[], pregenArgs?: any[]) => {
-      const validStats = getEnumValues(Stat).filter(stat => stat !== Stat.ACC && stat !== Stat.EVA);
-
+    new ModifierTypeGenerator((party, pregenArgs) => {
+      // Explicit stored/override stats must retain their original value.
       if (
         pregenArgs
         && pregenArgs.length === 1
         && typeof pregenArgs[0] === "number"
-        && validStats.includes(pregenArgs[0])
+        && PERMANENT_STATS.includes(pregenArgs[0])
       ) {
         return new MaxIvModifierType(
           "MaxIvModifierType.name." + Stat[pregenArgs[0] as Stat],
@@ -4513,12 +4512,26 @@ const modifierTypeInitObj = Object.freeze({
         );
       }
 
-      const randomStat = validStats[randSeedInt(validStats.length)];
+      // An ordinary random roll must have at least one eligible party member.
+      // Preserve generation without party context for item definitions/metadata.
+      const eligible = PERMANENT_STATS.filter(
+        stat => party.length === 0 || party.some(pokemon => pokemon.isPlayer() && pokemon.ivs[stat] < 31),
+      );
+      if (!eligible.length) {
+        return null;
+      }
+      const randomStat = eligible[randSeedInt(eligible.length)];
       return new MaxIvModifierType("MaxIvModifierType.name." + Stat[randomStat], "bottle_cap", randomStat, "bottlecap");
     }),
 
   GOLD_BOTTLE_CAP: () =>
-    new ModifierTypeGenerator((_party: Pokemon[], _pregenArgs?: any[]) => {
+    new ModifierTypeGenerator(party => {
+      if (
+        party.length > 0
+        && !party.some(pokemon => pokemon.isPlayer() && PERMANENT_STATS.some(stat => pokemon.ivs[stat] < 31))
+      ) {
+        return null;
+      }
       return new MaxAllIvModifierType(
         "MaxAllIvModifierType.name", // i18n 키
         "gold_bottle_cap", // 이미지 파일 이름

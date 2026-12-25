@@ -25,6 +25,7 @@ import { EggHatchSceneUiHandler } from "#ui/egg-hatch-scene-ui-handler";
 import { EggListUiHandler } from "#ui/egg-list-ui-handler";
 import { EggSummaryUiHandler } from "#ui/egg-summary-ui-handler";
 import { EvolutionSceneUiHandler } from "#ui/evolution-scene-ui-handler";
+import { FieldStatusPanel } from "#ui/field-status-panel";
 import { FightUiHandler } from "#ui/fight-ui-handler";
 import { GameStatsUiHandler } from "#ui/game-stats-ui-handler";
 import { GamepadBindingUiHandler } from "#ui/gamepad-binding-ui-handler";
@@ -145,6 +146,8 @@ const noTransitionModes = [
 ];
 
 export class UI extends Phaser.GameObjects.Container {
+  private fieldStatusPanel?: FieldStatusPanel;
+  private fieldStatusInfoHeld = false;
   private mode: UiMode;
   private modeChain: UiMode[];
   public handlers: UiHandler[];
@@ -258,6 +261,9 @@ export class UI extends Phaser.GameObjects.Container {
     for (const handler of this.handlers) {
       handler.setup();
     }
+    this.fieldStatusPanel = new FieldStatusPanel();
+    this.add(this.fieldStatusPanel);
+
     this.overlay = globalScene.add.rectangle(0, 0, globalScene.scaledCanvas.width, globalScene.scaledCanvas.height, 0);
     this.overlay.setName("rect-ui-overlay");
     this.overlay.setOrigin(0, 0);
@@ -309,14 +315,21 @@ export class UI extends Phaser.GameObjects.Container {
   }
 
   processInfoButton(pressed: boolean) {
+    // The expanded arena flyout keeps its original behavior. Hide the compact
+    // readout while the info key is held so the two displays do not overlap.
+    if (!pressed) {
+      this.fieldStatusInfoHeld = false;
+    }
     if (this.overlayActive || this.pendingModeChange) {
       return false;
     }
 
     if ([UiMode.CONFIRM, UiMode.COMMAND, UiMode.FIGHT, UiMode.MESSAGE, UiMode.TARGET_SELECT].includes(this.mode)) {
+      this.fieldStatusInfoHeld = pressed;
       globalScene?.processInfoButton(pressed);
       return true;
     }
+    this.fieldStatusInfoHeld = false;
     globalScene?.processInfoButton(false);
     return true;
   }
@@ -496,6 +509,22 @@ export class UI extends Phaser.GameObjects.Container {
   }
 
   update(): void {
+    const fieldStatusMode = [UiMode.COMMAND, UiMode.FIGHT, UiMode.TARGET_SELECT, UiMode.MESSAGE].includes(this.mode);
+    if (!fieldStatusMode) {
+      this.fieldStatusInfoHeld = false;
+    }
+    this.fieldStatusPanel?.refresh(
+      fieldStatusMode
+        && !this.overlayActive
+        && !this.pendingModeChange
+        && !this.fieldStatusInfoHeld
+        && globalScene.showArenaFlyout
+        && !!globalScene.currentBattle
+        && !!globalScene.field?.visible
+        && globalScene.getPlayerField().some(pokemon => pokemon?.isOnField())
+        && globalScene.getEnemyField().some(pokemon => pokemon?.isOnField()),
+    );
+
     if (this.tooltipContainer.visible) {
       const isTouch = globalScene.inputMethod === "touch";
       const pointerX = globalScene.game.input.activePointer.x;
@@ -787,6 +816,8 @@ export class UI extends Phaser.GameObjects.Container {
    * and clears menus from {@linkcode NavigationManager} to prepare for reset
    */
   public freeUIData(): void {
+    this.fieldStatusPanel?.destroy();
+    this.fieldStatusPanel = undefined;
     this.handlers.forEach(h => h.destroy());
     this.handlers = [];
     NavigationManager.getInstance().clearNavigationMenus();

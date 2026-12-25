@@ -1268,8 +1268,8 @@ export class EncounterPhase extends BattlePhase {
       }
     }
 
-    // The adaptive target is a minimum average, not a replacement for the
-    // legacy wave-generated levels. Keep each original slot's wave-level floor.
+    // Keep the adaptive target and legacy wave floor within the same
+    // level-cap-based ceiling, including trainer templates.
     // Do not rescale loaded parties or the Kecleon party which is built in its
     // own phase and deliberately enters EncounterPhase as loaded=true.
     const levelMode = globalScene.gameMode;
@@ -1277,14 +1277,16 @@ export class EncounterPhase extends BattlePhase {
     const adaptivePlayerLevels = globalScene.getPlayerParty().map(p => p.level);
     let plannedAdaptiveLevels: number[] | undefined;
     if (!this.loaded && encounterEnemyLevels.length > 0) {
-      const target = getAdaptiveEnemyLevelTarget(adaptivePlayerLevels, levelMode.difficulty, isKecleonRaid);
+      const target = getAdaptiveEnemyLevelTarget(
+        adaptivePlayerLevels, levelMode.difficulty, isKecleonRaid, battle.getAdaptiveLevelCap(),
+      );
       if (target) {
         const weights = battle.battleType === BattleType.TRAINER
           ? levelTrainer?.getAdaptiveLevelWeights(battle.waveIndex, encounterEnemyLevels.length) ?? encounterEnemyLevels
           : encounterEnemyLevels.map(() => 1);
         const scaled = isKecleonRaid
           ? distributeAdaptiveEnemyLevels(weights, target.average)
-          : distributeAdaptiveEnemyLevelsWithFloor(weights, target.average, encounterEnemyLevels);
+          : distributeAdaptiveEnemyLevelsWithFloor(weights, target.average, encounterEnemyLevels, target.maximumLevel);
         if (scaled) {
           const previous = encounterEnemyLevels;
           encounterEnemyLevels = scaled;
@@ -1297,6 +1299,8 @@ export class EncounterPhase extends BattlePhase {
             highestPlayerLevel: target.highestPlayerLevel,
             multiplier: target.multiplier,
             targetAverage: target.average,
+            maximumLevel: target.maximumLevel,
+            levelCap: battle.getAdaptiveLevelCap(),
             resultingAverage: scaled.reduce((sum, level) => sum + level, 0) / scaled.length,
             previousLevels: previous,
             levels: scaled,
