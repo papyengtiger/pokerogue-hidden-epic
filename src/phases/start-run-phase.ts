@@ -492,16 +492,10 @@ export class StartRunPhase extends Phase {
         const requestedIndex = Number((starter as Starter & { passiveIndex?: number }).passiveIndex ?? 0);
         const selectedPassiveIndex =
           Number.isInteger(requestedIndex) && requestedIndex >= 0 && requestedIndex < 4 ? requestedIndex : 0;
-        const passivePokemon = starterPokemon as Pokemon & { passiveIndex?: number };
-        passivePokemon.passiveIndex = selectedPassiveIndex;
-
-        const originalGetPassiveAbility = starterPokemon.getPassiveAbility.bind(starterPokemon);
-        starterPokemon.getPassiveAbility = () => {
-          const currentSpecies = starterPokemon.species;
-          const currentFormIndex = starterPokemon.formIndex;
-          const chosenId = currentSpecies.getPassiveAbility(currentFormIndex, selectedPassiveIndex);
-          return allAbilities[chosenId] ?? originalGetPassiveAbility();
-        };
+        starterPokemon.passiveIndex = selectedPassiveIndex;
+        // Use Pokemon.getPassiveAbility rather than shadowing it for this
+        // instance. It resolves the paid slot, current form and battle effects,
+        // and is used again when a session is loaded.
 
         console.log("[START_RUN_SELECTED_PASSIVE]", {
           pokemon: starterPokemon.name,
@@ -575,7 +569,9 @@ export class StartRunPhase extends Phase {
             })),
           });
         } else {
-          starterPokemon.tryPopulateMoveset(starterMoveset);
+          if (!starterPokemon.tryPopulateMoveset(starterMoveset)) {
+            console.warn("[START_RUN_INVALID_MOVESET]", { speciesId: starter.speciesId, starterMoveset });
+          }
         }
       }
 

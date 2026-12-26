@@ -1,5 +1,6 @@
 import type { Ability } from "#abilities/ability";
 import { PLAYER_PARTY_MAX_SIZE } from "#app/constants";
+import { dexStarterAbilityId, dexStarterPassiveId, resolveDexStarterMoves } from "#app/dex-candy-editor";
 import { globalScene } from "#app/global-scene";
 import { getStarterColors } from "#app/global-vars/starter-colors";
 import Overrides from "#app/overrides";
@@ -789,7 +790,9 @@ export class StarterSelectUiHandler extends MessageUiHandler {
       const options: any[] = [];
 
       for (let passiveIndex = 0; passiveIndex < passives.length; passiveIndex++) {
-        const passiveId = passives[passiveIndex];
+        const passiveId = dexStarterPassiveId(
+          globalScene, speciesId, formIndex, passiveIndex, passives[passiveIndex],
+        );
 
         const passiveAbility = allAbilities[passiveId];
 
@@ -2765,7 +2768,9 @@ export class StarterSelectUiHandler extends MessageUiHandler {
               ui.setMode(UiMode.STARTER_SELECT).then(() => {
                 ui.showText("패시브를 선택해주세요.", null, () => {
                   const passiveOptions: OptionSelectItem[] = unlockedPassiveIndices.map(passiveIndex => {
-                    const passiveAbility = allAbilities[passiveAbilities[passiveIndex]];
+                    const passiveAbility = allAbilities[dexStarterPassiveId(
+                      globalScene, this.lastSpecies.speciesId, passiveFormIndex, passiveIndex, passiveAbilities[passiveIndex],
+                    )];
 
                     const currentPassiveIndex = starterAttributes.passive ?? starterData.passiveIndex ?? 0;
 
@@ -3105,7 +3110,9 @@ export class StarterSelectUiHandler extends MessageUiHandler {
               const passiveUnlocks = persistentStarterData.passiveUnlocks ?? 0;
 
               for (let passiveIndex = 0; passiveIndex < passiveAbilities.length; passiveIndex++) {
-                const passiveAbilityId = passiveAbilities[passiveIndex];
+                const passiveAbilityId = dexStarterPassiveId(
+                  globalScene, this.lastSpecies.speciesId, formIndex, passiveIndex, passiveAbilities[passiveIndex],
+                );
 
                 const passiveAbility = allAbilities[passiveAbilityId];
 
@@ -3638,7 +3645,11 @@ export class StarterSelectUiHandler extends MessageUiHandler {
               const { visible: tooltipVisible } = globalScene.ui.getTooltip();
 
               if (tooltipVisible && this.activeTooltip === "ABILITY") {
-                const newAbility = allAbilities[this.lastSpecies.getAbility(newAbilityIndex)];
+                const selectedForm = starterAttributes.form ?? 0;
+                const speciesForm = this.lastSpecies.forms?.[selectedForm] ?? this.lastSpecies;
+                const newAbility = allAbilities[dexStarterAbilityId(
+                  globalScene, this.lastSpecies.speciesId, selectedForm, newAbilityIndex, speciesForm.getAbility(newAbilityIndex),
+                )];
                 globalScene.ui.editTooltip(`${newAbility.name}`, `${newAbility.description}`);
               }
 
@@ -5511,10 +5522,11 @@ export class StarterSelectUiHandler extends MessageUiHandler {
 
         if (practiceOverride?.ability !== undefined) {
           ability = allAbilities[practiceOverride.ability];
-        } else if (species.forms?.length > 1) {
-          ability = allAbilities[species.forms[formIndex ?? 0].getAbility(abilityIndex!)];
         } else {
-          ability = allAbilities[species.getAbility(abilityIndex!)];
+          const selectedForm = species.forms?.[formIndex ?? 0] ?? species;
+          const originalAbility = selectedForm.getAbility(abilityIndex!);
+          const abilityId = dexStarterAbilityId(globalScene, species.speciesId, formIndex ?? 0, abilityIndex!, originalAbility);
+          ability = allAbilities[abilityId] ?? allAbilities[species.ability1];
         }
 
         const isHidden = abilityIndex === (this.lastSpecies.ability2 ? 2 : 1);
@@ -5535,7 +5547,9 @@ export class StarterSelectUiHandler extends MessageUiHandler {
         const passiveAbility =
           practiceOverride?.passive !== undefined
             ? allAbilities[practiceOverride.passive]
-            : allAbilities[this.lastSpecies.getPassiveAbility(formIndex, passiveIndex)];
+            : allAbilities[dexStarterPassiveId(
+                globalScene, species.speciesId, formIndex ?? 0, passiveIndex, species.getPassiveAbility(formIndex, passiveIndex),
+              )];
 
         if (this.pokemonAbilityText.visible) {
           if (this.activeTooltip === "ABILITY") {
@@ -5615,7 +5629,8 @@ export class StarterSelectUiHandler extends MessageUiHandler {
         } else {
           levelMoves = pokemonSpeciesLevelMoves[species.speciesId];
         }
-        this.speciesStarterMoves.push(...levelMoves.filter(lm => lm[0] > 0 && lm[0] <= 5).map(lm => lm[1]));
+        const startingLevelMoves = levelMoves.filter(lm => lm[0] > 0 && lm[0] <= 5).map(lm => lm[1]);
+        this.speciesStarterMoves.push(...startingLevelMoves);
         const eggOwner = getEggMoveOwner(species.speciesId);
         const eggEntry =
           eggOwner === species.speciesId ? starterDataEntry : this.getSpeciesData(eggOwner).starterDataEntry;
@@ -5640,8 +5655,9 @@ export class StarterSelectUiHandler extends MessageUiHandler {
         if (this.isPracticeMode() && practiceMoveData) {
           this.starterMoveset = practiceMoveData.slice(0, 4) as StarterMoveset;
         } else {
-          this.starterMoveset = (moveData || (this.speciesStarterMoves.slice(0, 4) as StarterMoveset)).filter(m =>
-            availableStarterMoves.find(sm => sm === m),
+          this.starterMoveset = resolveDexStarterMoves(
+            species.speciesId, formIndex ?? 0, eggEntry, startingLevelMoves,
+            moveData || this.speciesStarterMoves.slice(0, 4), !isFreshStartChallenge,
           ) as StarterMoveset;
         }
         // Consolidate move data if it contains an incompatible move

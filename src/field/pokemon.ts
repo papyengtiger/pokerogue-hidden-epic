@@ -23,6 +23,7 @@ import {
 } from "#abilities/form-ability-effects";
 import type { AnySound, BattleScene } from "#app/battle-scene";
 import { EVOLVE_MOVE, PLAYER_PARTY_MAX_SIZE, RARE_CANDY_FRIENDSHIP_CAP, RELEARN_MOVE } from "#app/constants";
+import { dexStarterAbilityId, dexStarterPassiveId, resolveDexStarterMoves } from "#app/dex-candy-editor";
 import { maxmovesSpecies } from "#app/data/balance/trs";
 import { BypassFreezeDamageReductionAttr } from "#app/data/moves/move";
 import { timedEventManager } from "#app/global-event-manager";
@@ -3189,11 +3190,20 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       return allAbilities[this.customPokemonData.ability];
     }
 
-    let abilityId = this.getSpeciesForm(ignoreOverride).getAbility(this.abilityIndex);
+    const speciesForm = this.getSpeciesForm(ignoreOverride);
+    let abilityId = speciesForm.getAbility(this.abilityIndex);
     if (abilityId === AbilityId.NONE) {
       abilityId = this.species.ability1;
     }
 
+    // Only the player's original starter family uses account edits. Wild,
+    // trainer, and newly caught Pokemon retain their own species abilities.
+    // A temporary Transform form must not inherit the original starter's edit.
+    if (this.isPlayer() && this.metBiome === -1 && (ignoreOverride || !this.summonData.speciesForm)) {
+      abilityId = dexStarterAbilityId(
+        globalScene, this.species.speciesId, this.formIndex, this.abilityIndex, abilityId,
+      );
+    }
     return allAbilities[abilityId];
   }
 
@@ -3224,7 +3234,10 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       return allAbilities[this.customPokemonData.passive];
     }
 
-    const passiveId = this.species.getPassiveAbility(this.formIndex, this.passiveIndex);
+    const basePassiveId = this.species.getPassiveAbility(this.formIndex, this.passiveIndex);
+    const passiveId = this.isPlayer() && this.metBiome === -1
+      ? dexStarterPassiveId(globalScene, this.species.speciesId, this.formIndex, this.passiveIndex, basePassiveId)
+      : basePassiveId;
 
     const passiveAbility = allAbilities[passiveId];
 
@@ -10100,16 +10113,42 @@ export class PlayerPokemon extends Pokemon {
   }
 
   tryPopulateMoveset(moveset: StarterMoveset): boolean {
-    if (
-      !this.getSpeciesForm().validateStarterMoveset(
-        moveset,
-        globalScene.gameData.starterData[getEggMoveOwner(this.species.speciesId)]?.eggMoves ?? 0,
-      )
-    ) {
-      return false;
+    const mode = globalScene.gameMode;
+    const species = this.species.speciesId;
+    const entry = globalScene.gameData.starterData[getEggMoveOwner(species)];
+    const form = this.getSpeciesForm(true);
+    // Preserve generated daily/weekly/monthly/tutorial move validation.
+    if (mode.isDaily || [GameModes.DAILY, GameModes.WEEKLY, GameModes.MONTHLY, GameModes.TUTORIAL].includes(mode.modeId)) {
+      if (!form.validateStarterMoveset(moveset, entry?.eggMoves ?? 0)) {
+        return false;
+      }
+      this.moveset = moveset.map(m => new PokemonMove(m));
+      return true;
     }
 
-    this.moveset = moveset.map(m => new PokemonMove(m));
+    // Use the same positive level 1-5 + unlocked edited egg slot allowlist
+    // as starter selection. The legacy numeric mask validator only knows
+    // static moves, and silently rejects paid moves or slots on later pages.
+    const levelMoves = form.getLevelMoves().filter(([level]) => level > 0 && level <= 5).map(([, move]) => move);
+    const resolved = resolveDexStarterMoves(species, this.formIndex, entry, levelMoves, moveset, !mode.isFreshStartChallenge());
+    // An old preset can contain a removed option; retain its valid choices
+    // and fill missing positions from ordinary level moves, never arbitrary moves.
+    const desiredCount = Math.min(4, Math.max(1, moveset.length));
+    for (const move of levelMoves) {
+      if (resolved.length >= desiredCount) {
+        break;
+      }
+      if (move !== MoveId.NONE && allMoves[move] && !resolved.includes(move)) {
+        resolved.push(move);
+      }
+    }
+    if (!resolved.length) {
+      return false;
+    }
+    if (resolved.length !== moveset.length || resolved.some((id, i) => id !== moveset[i])) {
+      console.info("[DEX_STARTER_MOVESET_RECONCILED]", { species, requested: moveset, resolved });
+    }
+    this.moveset = resolved.map(move => new PokemonMove(move));
     return true;
   }
 

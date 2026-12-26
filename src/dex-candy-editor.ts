@@ -3,12 +3,19 @@ import type { BattleScene } from "#app/battle-scene";
 import {
   getEggMoveOwner,
   getEggMovePool,
+  getSpeciesEggMoveSlots,
+  getUnlockedSpeciesEggMoves,
   isEggMoveUnlocked,
   isSecretEggMoveSlot,
   SECRET_EGG_MOVE_COUNT,
 } from "#balance/egg-moves";
+import { pokemonStarters } from "#balance/pokemon-evolutions";
+import { speciesStarterCosts } from "#balance/starters";
 import { allAbilities, allMoves } from "#data/data-lists";
-import type { SpeciesId } from "#enums/species-id";
+import type { AbilityId } from "#enums/ability-id";
+import { GameModes } from "#enums/game-modes";
+import type { MoveId } from "#enums/move-id";
+import { SpeciesId } from "#enums/species-id";
 import { UiMode } from "#enums/ui-mode";
 import type { DexEdits, StarterDataEntry } from "#types/save-data";
 
@@ -39,8 +46,8 @@ export function dexAbilityId(
   slot: number,
   fallback: number | undefined,
 ): number | undefined {
-  const edits = scene.gameData.starterData[root]?.dexEdits?.abilities;
-  return edits?.[species]?.[form]?.[slot] ?? edits?.[root]?.[0]?.[slot] ?? fallback;
+  const edits = scene.gameData?.starterData?.[root]?.dexEdits?.abilities;
+  return resolveSavedAbility(edits?.[species]?.[form]?.[slot], edits?.[root]?.[0]?.[slot], fallback);
 }
 export function dexPassiveId(
   scene: BattleScene,
@@ -50,8 +57,99 @@ export function dexPassiveId(
   slot: number,
   fallback: number | undefined,
 ): number | undefined {
-  const edits = scene.gameData.starterData[root]?.dexEdits?.passives;
-  return edits?.[species]?.[form]?.[slot] ?? edits?.[root]?.[0]?.[slot] ?? fallback;
+  const edits = scene.gameData?.starterData?.[root]?.dexEdits?.passives;
+  return resolveSavedAbility(edits?.[species]?.[form]?.[slot], edits?.[root]?.[0]?.[slot], fallback);
+}
+
+/** Ignore malformed/obsolete IDs without mutating a paid edit or its candy counter. */
+function resolveSavedAbility(
+  exact: number | undefined,
+  family: number | undefined,
+  fallback: number | undefined,
+): number | undefined {
+  for (const id of [exact, family]) {
+    if (typeof id === "number" && Number.isInteger(id) && id > 0 && allAbilities[id]) {
+      return id;
+    }
+  }
+  return fallback;
+}
+
+/** Match PokedexPageUiHandler.getStarterSpeciesId, including Pikachu's form-specific ownership. */
+export function dexStarterRootId(species: SpeciesId, formIndex = 0): SpeciesId {
+  if (species === SpeciesId.PIKACHU) {
+    return [0, 1, 8].includes(formIndex) ? SpeciesId.PICHU : SpeciesId.PIKACHU;
+  }
+  return Object.hasOwn(speciesStarterCosts, species) ? species : pokemonStarters[species] ?? species;
+}
+
+/** Challenge/seeded runs keep their own starter data. */
+export function isDexStarterEditAllowed(scene: BattleScene): boolean {
+  const mode = scene.gameMode;
+  return !!mode
+    && !mode.isFreshStartChallenge()
+    && !mode.isDaily
+    && ![GameModes.DAILY, GameModes.WEEKLY, GameModes.MONTHLY, GameModes.TUTORIAL].includes(mode.modeId);
+}
+
+export function dexStarterAbilityId(
+  scene: BattleScene, species: SpeciesId, form: number, slot: number, fallback: AbilityId,
+): AbilityId {
+  if (!isDexStarterEditAllowed(scene)) {
+    return fallback;
+  }
+  return (dexAbilityId(scene, dexStarterRootId(species, form), species, form, slot, fallback) ?? fallback) as AbilityId;
+}
+
+export function dexStarterPassiveId(
+  scene: BattleScene, species: SpeciesId, form: number, slot: number, fallback: AbilityId,
+): AbilityId {
+  if (!isDexStarterEditAllowed(scene)) {
+    return fallback;
+  }
+  return (dexPassiveId(scene, dexStarterRootId(species, form), species, form, slot, fallback) ?? fallback) as AbilityId;
+}
+
+/**
+ * Reconcile old selected moves with the current, unlocked form-specific egg slots.
+ * Only moves on the same starting-level/unlocked egg allowlist can be returned.
+ * If an old default secret move is no longer available, follow its paid slot
+ * replacement (including selections cached before the editor was opened).
+ */
+export function resolveDexStarterMoves(
+  species: SpeciesId,
+  form: number,
+  entry: StarterDataEntry | undefined,
+  levelMoves: readonly MoveId[],
+  requested: readonly MoveId[],
+  allowEggMoves: boolean,
+): MoveId[] {
+  const unlocked = allowEggMoves ? getUnlockedSpeciesEggMoves(species, form, entry) : [];
+  const allowed = new Set([...levelMoves, ...unlocked].filter(id => id > 0 && !!allMoves[id]));
+  const replacements = new Map<MoveId, MoveId>();
+  if (allowEggMoves && entry?.dexEdits?.eggMoves?.length) {
+    const edited = new Map(getSpeciesEggMoveSlots(species, form, entry).map(({ slot, move }) => [slot, move]));
+    for (const { slot, move } of getSpeciesEggMoveSlots(species, form)) {
+      if (!isSecretEggMoveSlot(slot) || !isEggMoveUnlocked(entry, slot)) {
+        continue;
+      }
+      const replacement = edited.get(slot);
+      if (replacement !== undefined && allowed.has(replacement) && !allowed.has(move)) {
+        replacements.set(move, replacement);
+      }
+    }
+  }
+  const selected: MoveId[] = [];
+  for (const move of requested) {
+    const resolved = allowed.has(move) ? move : replacements.get(move);
+    if (resolved !== undefined && !selected.includes(resolved)) {
+      selected.push(resolved);
+      if (selected.length >= 4) {
+        break;
+      }
+    }
+  }
+  return selected;
 }
 
 function replaceSavedMove(value: unknown, oldId: number, newId: number): unknown {
