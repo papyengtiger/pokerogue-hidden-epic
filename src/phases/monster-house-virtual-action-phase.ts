@@ -33,7 +33,7 @@ export class MonsterHouseVirtualActionPhase extends FieldPhase {
   start(): void {
     super.start();
 
-    if (!monsterHouseManager.isActive()) {
+    if (!monsterHouseManager.isActive() || monsterHouseManager.isCleared()) {
       this.end();
       return;
     }
@@ -121,6 +121,7 @@ export class MonsterHouseVirtualActionPhase extends FieldPhase {
       .getEnemyParty()
       .filter((pokemon): pokemon is EnemyPokemon => !!pokemon)
       .filter(pokemon => !pokemon.isFainted() && !pokemon.isOnField())
+      .filter(pokemon => monsterHouseManager.isMember(pokemon) && !monsterHouseManager.isEnemyProcessed(pokemon.id))
       /*
        * 우두머리가 아직 해금되지 않았다면
        * 가상 공격자로도 나오지 못하게 한다.
@@ -168,7 +169,13 @@ export class MonsterHouseVirtualActionPhase extends FieldPhase {
    * Phase가 예약된 뒤 상황이 변했을 수 있으므로 실행 직전에 재검증한다.
    */
   private canAct(pokemon: EnemyPokemon): boolean {
-    if (pokemon.isFainted() || pokemon.isOnField() || monsterHouseManager.isBossPokemon(pokemon)) {
+    if (
+      !monsterHouseManager.isMember(pokemon)
+      || monsterHouseManager.isEnemyProcessed(pokemon.id)
+      || pokemon.isFainted()
+      || pokemon.isOnField()
+      || monsterHouseManager.isBossPokemon(pokemon)
+    ) {
       return false;
     }
 

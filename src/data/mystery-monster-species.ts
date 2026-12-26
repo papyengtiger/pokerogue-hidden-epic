@@ -161,12 +161,12 @@ export const allMysteryMonsters: MysteryMonsterSpecies[] = [
   AbilityId.NONE,
   AbilityId.NONE,
 
-  80, // HP
-  80, // 공격
-  80, // 방어
-  80, // 특수공격
-  80, // 특수방어
-  80, // 스피드
+  60, // HP
+  60, // 공격
+  60, // 방어
+  60, // 특수공격
+  60, // 특수방어
+  60, // 스피드
 
   "robokid",
   52,

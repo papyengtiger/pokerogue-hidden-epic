@@ -381,15 +381,17 @@ export function applyHealToPokemon(pokemon: PlayerPokemon, heal: number) {
  * @param pokemon
  * @param value
  */
-export async function modifyPlayerPokemonBST(pokemon: PlayerPokemon, good: boolean) {
+export async function modifyPlayerPokemonBST(pokemon: PlayerPokemon, good: boolean, deferUpdate = false) {
   const modType = modifierTypes
     .MYSTERY_ENCOUNTER_SHUCKLE_JUICE()
     .generateType(globalScene.getPlayerParty(), [good ? 10 : -15])
     ?.withIdFromFunc(modifierTypes.MYSTERY_ENCOUNTER_SHUCKLE_JUICE);
   const modifier = modType?.newModifier(pokemon);
   if (modifier) {
-    globalScene.addModifier(modifier, false, false, false, true);
-    pokemon.calculateStats();
+    globalScene.addModifier(modifier, true, false, false, true);
+    if (!deferUpdate) {
+      await globalScene.updateModifiers(true, true);
+    }
   }
 }
 

@@ -766,7 +766,9 @@ export class MonsterHouseManager {
 
     const markBonus = this.getPartyMarkEncounterBonus();
 
-    const chanceUsed = Math.min(100, this.currentSpawnChance + markBonus);
+    // The 5% cap applies to the final random roll, including mark bonuses.
+    // Explicit scripted/debug requests still obey the floor/event guards above.
+    const chanceUsed = Math.min(this.maxSpawnChance, this.currentSpawnChance + markBonus);
 
     const roll = globalScene.currentBattle.randSeedInt(100);
 
@@ -787,7 +789,7 @@ export class MonsterHouseManager {
       return false;
     }
 
-    // 등장에 성공했으므로 다음 판정은 다시 기본 5%
+    // 등장 성공 후 다음 판정은 기본 확률(기본 설정 1%)로 돌아간다.
     this.currentSpawnChance = this.baseSpawnChance;
 
     this.active = true;

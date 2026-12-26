@@ -516,6 +516,16 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
 
     if (dataSource) {
       this.id = dataSource.id;
+      // Actual save restoration can reveal older duplicate IDs. Do not remap
+      // them here because modifier ownership is serialized by ID.
+      if (!(dataSource instanceof Pokemon)) {
+        const existingParty = this.isPlayer()
+          ? [...(globalScene.getPlayerParty() ?? []), ...(globalScene.getCompanionParty() ?? [])]
+          : (globalScene.getEnemyParty() ?? []);
+        if (existingParty.some(pokemon => pokemon?.id === this.id)) {
+          console.error("[POKEMON_ID_COLLISION_SAVED]", { id: this.id, species: this.species.speciesId });
+        }
+      }
       this.captureFailures = Math.max(0, Math.min(3, Number(dataSource.captureFailures) || 0));
       this.hp = dataSource.hp;
       this.stats = dataSource.stats;
@@ -576,7 +586,23 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       this.isTerastallized = dataSource.isTerastallized;
       this.stellarTypesBoosted = dataSource.stellarTypesBoosted ?? [];
     } else {
-      this.id = randSeedInt(4294967296);
+      const generatedId = randSeedInt(4294967296);
+      // Held modifiers use an instance ID, never a party slot or species ID.
+      // Resolve collisions with already-created battlers without drawing extra
+      // seeded random numbers. Existing saves and evolution/capture copies keep
+      // their original IDs.
+      const occupiedIds = new Set([
+        ...(globalScene.getPlayerParty() ?? []),
+        ...(globalScene.getCompanionParty() ?? []),
+        ...(globalScene.getEnemyParty() ?? []),
+      ].filter(pokemon => !!pokemon).map(pokemon => pokemon.id));
+      this.id = generatedId;
+      while (occupiedIds.has(this.id)) {
+        this.id = (this.id + 1) >>> 0;
+      }
+      if (generatedId !== this.id) {
+        console.warn("[POKEMON_ID_COLLISION_PREVENTED]", { generatedId, assignedId: this.id });
+      }
       this.ivs = ivs || getIvsFromId(this.id);
       this.evs = [0, 0, 0, 0, 0, 0];
 
@@ -1604,12 +1630,12 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
 
     if (isPracticeDummy) {
       return ((globalScene as any).practiceRentalModifiers ?? []).filter(
-        (m: any) => m instanceof PokemonHeldItemModifier && m.pokemonId === this.id,
+        (m: any) => m instanceof PokemonHeldItemModifier && !m.isParasiticEffectCopy && m.pokemonId === this.id,
       ) as PokemonHeldItemModifier[];
     }
 
     return globalScene.findModifiers(
-      m => m instanceof PokemonHeldItemModifier && m.pokemonId === this.id,
+      m => m instanceof PokemonHeldItemModifier && !m.isParasiticEffectCopy && m.pokemonId === this.id,
       this.isPlayer(),
     ) as PokemonHeldItemModifier[];
   }
@@ -12090,7 +12116,7 @@ export class PracticeDummyEnemy extends Phaser.GameObjects.Container {
       return [];
     }
     return ((globalScene as any).practiceRentalModifiers ?? []).filter(
-      (m: any) => m instanceof PokemonHeldItemModifier && m.pokemonId === id,
+      (m: any) => m instanceof PokemonHeldItemModifier && !m.isParasiticEffectCopy && m.pokemonId === id,
     );
   }
 

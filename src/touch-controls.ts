@@ -1,222 +1,336 @@
 import { globalScene } from "#app/global-scene";
 import { Button } from "#enums/buttons";
+import { UiMode } from "#enums/ui-mode";
 import type Phaser from "phaser";
 
 const repeatInputDelayMillis = 250;
+const repeatableKeys = new Set(["UP", "DOWN", "LEFT", "RIGHT"]);
+const battleTouchModes = new Set([
+  UiMode.COMMAND,
+  UiMode.FIGHT,
+  UiMode.TARGET_SELECT,
+  UiMode.CONFIRM,
+  UiMode.MESSAGE,
+]);
+
+type PressedKey = { node: HTMLElement; interval?: ReturnType<typeof setInterval> };
+type PointerOwner = { node: HTMLElement; key: string };
 
 export class TouchControl {
   readonly events: Phaser.Events.EventEmitter;
-  private buttonLock: string[] = [];
-  private readonly inputInterval: NodeJS.Timeout[] = [];
-  /** Whether touch controls are disabled */
+  private readonly pressedKeys = new Map<string, PressedKey>();
+  private readonly pointerOwners = new Map<number, PointerOwner>();
   private disabled = false;
-  /** Whether the last touch event has finished before disabling */
-  private finishedLastTouch = false;
 
   constructor() {
     this.events = globalScene.game.events;
     this.init();
   }
 
-  /**
-   * Disable touch controls
-   */
+  /** Stop gameplay input while the virtual controls are being repositioned. */
   disable() {
     this.disabled = true;
-    this.finishedLastTouch = false;
+    this.deactivatePressedKey();
   }
 
-  /**
-   * Enable touch controls
-   */
   enable() {
     this.disabled = false;
-    this.finishedLastTouch = false;
   }
 
-  /**
-   * Initialize touch controls by binding keys to buttons.
-   */
   init() {
     this.preventElementZoom(document.querySelector("#dpad"));
-    document.querySelectorAll(".apad-button").forEach(element => this.preventElementZoom(element as HTMLElement));
-    // Select all elements with the 'data-key' attribute and bind keys to them
-    for (const button of document.querySelectorAll("[data-key]")) {
-      // @ts-expect-error - Bind the key to the button using the dataset key
-      this.bindKey(button, button.dataset.key);
+    document.querySelectorAll<HTMLElement>(".apad-button").forEach(element => this.preventElementZoom(element));
+    for (const button of document.querySelectorAll<HTMLElement>("[data-key]")) {
+      const key = button.dataset.key;
+      if (key) {
+        this.bindKey(button, key);
+      }
     }
+
+    // A release outside a button (or a cancelled gesture) must still clear its state.
+    window.addEventListener("pointerup", this.finishPointer, true);
+    window.addEventListener("pointercancel", this.finishPointer, true);
+    this.bindBattleCanvasGuard();
+  }
+
+  private consumeEvent(event: Event): void {
+    if (event.cancelable) {
+      event.preventDefault();
+    }
+    event.stopImmediatePropagation();
   }
 
   /**
-   * Binds a node to a specific key to simulate keyboard events on touch.
-   *
-   * @param node - The DOM element to bind the key to.
-   * @param key - The key to simulate.
-   * @param events - The event emitter for handling input events.
-   *
-   * @remarks
-   * This function binds touch events to a node to simulate 'keydown' and 'keyup' keyboard events.
-   * It adds the key to the keys map and tracks the keydown state. When a touch starts, it simulates
-   * a 'keydown' event and adds an 'active' class to the node. When the touch ends, it simulates a 'keyup'
-   * event, removes the keydown state, and removes the 'active' class from the node and the last touched element.
+   * Pointer events are the single source of virtual-button input.
+   * Touch/compatibility mouse events must never trigger another game action.
    */
   bindKey(node: HTMLElement, key: string) {
-    node.addEventListener("touchstart", (event: TouchEvent) => {
-      // Handle touch events for touch devices
-      this.touchButtonDown(node, key);
-      event.preventDefault();
+    this.preventElementZoom(node);
 
-      // prevent pointer event from also firing (undefined just sets presence of custom attribute)
-      if (event.currentTarget instanceof HTMLElement) {
-        event.currentTarget.dataset.skipPointerEvent = undefined;
-      }
-    });
     node.addEventListener("pointerdown", event => {
-      const currentTarget = event.currentTarget;
-      if (currentTarget instanceof HTMLElement && "skipPointerDown" in currentTarget.dataset) {
+      // The parent control group needs pointer events for configuration dragging.
+      if (this.disabled) {
         return;
       }
-      event.preventDefault();
+      this.consumeEvent(event);
+      if (event.button !== 0 || this.pointerOwners.has(event.pointerId)) {
+        return;
+      }
+
+      this.pointerOwners.set(event.pointerId, { node, key });
+      try {
+        node.setPointerCapture(event.pointerId);
+      } catch {
+        // The window-level release/cancel listeners also handle capture failures.
+      }
       this.touchButtonDown(node, key);
     });
 
-    node.addEventListener("touchcancel", (event: TouchEvent) => {
-      if (event.currentTarget instanceof HTMLElement && "skipPointerDown" in event.currentTarget.dataset) {
-        delete event.currentTarget.dataset.skipPointerEvent;
+    node.addEventListener("pointermove", event => {
+      if (!this.disabled) {
+        this.consumeEvent(event);
       }
     });
+    node.addEventListener("lostpointercapture", this.finishPointer);
 
-    node.addEventListener("touchend", (event: TouchEvent) => {
-      event.preventDefault();
-      this.touchButtonUp(node, key, event.target?.["id"]);
-      if (event.currentTarget instanceof HTMLElement && "skipPointerDown" in event.currentTarget.dataset) {
-        // allow pointer event to once again fire
-        delete event.currentTarget.dataset.skipPointerEvent;
-        event.currentTarget.dataset.skipPointerUp = undefined;
-      }
-    });
-
-    node.addEventListener("pointerup", event => {
-      if (event.currentTarget instanceof HTMLElement && "skipPointerUp" in event.currentTarget.dataset) {
-        delete event.currentTarget.dataset.skipPointerUp;
-        return;
-      }
-      event.preventDefault();
-      this.touchButtonUp(node, key, event.target?.["id"]);
-    });
+    // Prevent native/synthesized events from escaping a control to the game's input manager.
+    // Do not create a synthetic click for rapid taps.
+    for (const type of [
+      "touchstart", "touchmove", "touchend", "touchcancel",
+      "mousedown", "mouseup", "click", "dblclick", "contextmenu",
+    ]) {
+      node.addEventListener(
+        type,
+        event => {
+          if (!this.disabled) {
+            this.consumeEvent(event);
+          }
+        },
+        { passive: false },
+      );
+    }
   }
+
+  private finishPointer = (event: PointerEvent): void => {
+    const owner = this.pointerOwners.get(event.pointerId);
+    if (!owner) {
+      return;
+    }
+    this.consumeEvent(event);
+    this.pointerOwners.delete(event.pointerId);
+    // A second finger holding the same key must not be released by the first.
+    if (![...this.pointerOwners.values()].some(other => other.key === owner.key)) {
+      this.touchButtonUp(owner.node, owner.key);
+    }
+    try {
+      if (owner.node.hasPointerCapture(event.pointerId)) {
+        owner.node.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      // The browser may already have released pointer capture.
+    }
+  };
 
   touchButtonDown(node: HTMLElement, key: string) {
-    if (this.buttonLock.includes(key)) {
+    if (this.disabled || this.pressedKeys.has(key) || !Object.prototype.hasOwnProperty.call(Button, key)) {
       return;
     }
-    if (!this.simulateKeyboardEvent("keydown", key)) {
-      return;
-    }
-    clearInterval(this.inputInterval[key]);
-    this.inputInterval[key] = setInterval(() => {
-      if (!this.simulateKeyboardEvent("keydown", key)) {
-        clearInterval(this.inputInterval[key]);
-      }
-    }, repeatInputDelayMillis);
-    this.buttonLock.push(key);
+    const modeAtPress = globalScene.ui?.getMode();
+    const versionAtPress = globalScene.ui?.getModeChangeVersion();
+    const sameUi = () => globalScene.ui?.getMode() === modeAtPress
+      && globalScene.ui?.getModeChangeVersion() === versionAtPress;
+    const press: PressedKey = { node };
+    this.pressedKeys.set(key, press);
     node.classList.add("active");
-  }
-
-  touchButtonUp(node: HTMLElement, key: string, id: string) {
-    if (!this.buttonLock.includes(key) || (this.disabled && this.finishedLastTouch)) {
+    if (!this.simulateKeyboardEvent("keydown", key)) {
+      this.pressedKeys.delete(key);
+      node.classList.remove("active");
       return;
     }
-    this.finishedLastTouch = true;
-    this.simulateKeyboardEvent("keyup", key);
-    node.classList.remove("active");
 
-    document.getElementById(id)?.classList.remove("active");
-    const index = this.buttonLock.indexOf(key);
-    this.buttonLock.splice(index, 1);
-    clearInterval(this.inputInterval[key]);
+    // Confirmation, cancellation and other action buttons are one-shot.
+    // Only directions repeat, and never carry over into a different UI mode.
+    if (repeatableKeys.has(key) && this.pressedKeys.get(key) === press && sameUi()) {
+      press.interval = setInterval(() => {
+        if (this.disabled || !sameUi()) {
+          clearInterval(press.interval);
+          press.interval = undefined;
+          return;
+        }
+        this.simulateKeyboardEvent("keydown", key);
+      }, repeatInputDelayMillis);
+    }
   }
 
-  /**
-   * Simulates a keyboard event on the canvas if the button is not disabled.
-   *
-   * @param eventType - The type of the keyboard event ('keydown' or 'keyup').
-   * @param key - The key to simulate.
-   * @returns Whether the simulation was successful.
-   * @remarks
-   * This function checks if the key exists in the Button enum. If it does, it retrieves the corresponding button
-   * and emits the appropriate event ('input_down' or 'input_up') based on the event type.
-   */
+  touchButtonUp(node: HTMLElement, key: string, id?: string) {
+    const press = this.pressedKeys.get(key);
+    if (!press) {
+      return;
+    }
+    this.pressedKeys.delete(key);
+    clearInterval(press.interval);
+    press.node.classList.remove("active");
+    node.classList.remove("active");
+    if (id) {
+      document.getElementById(id)?.classList.remove("active");
+    }
+    this.simulateKeyboardEvent("keyup", key);
+  }
+
   simulateKeyboardEvent(eventType: string, key: string): boolean {
-    console.log("simulateKeyboardEvent", eventType, key);
-    if (!Button.hasOwnProperty(key) || this.disabled) {
+    if (!Object.prototype.hasOwnProperty.call(Button, key) || (this.disabled && eventType === "keydown")) {
       return false;
     }
-    const button = Button[key];
-
-    switch (eventType) {
-      case "keydown":
-        this.events.emit("input_down", {
-          controller_type: "keyboard",
-          button,
-          isTouch: true,
-        });
-        break;
-      case "keyup":
-        this.events.emit("input_up", {
-          controller_type: "keyboard",
-          button,
-          isTouch: true,
-        });
-        break;
+    const button = Button[key as keyof typeof Button];
+    if (eventType !== "keydown" && eventType !== "keyup") {
+      return false;
     }
+    this.events.emit(eventType === "keydown" ? "input_down" : "input_up", {
+      controller_type: "keyboard",
+      button,
+      isTouch: true,
+    });
     return true;
   }
 
-  /**
-   * {@link https://stackoverflow.com/a/39778831/4622620|Source}
-   *
-   * Prevent zoom on specified element
-   * @param element
-   */
+  /** Prevent zoom/scroll without generating an extra click. */
   preventElementZoom(element: HTMLElement | null): void {
-    if (!element) {
-      return;
+    if (element) {
+      element.style.touchAction = "none";
     }
-    element.addEventListener("touchstart", (event: TouchEvent) => {
-      if (!(event.currentTarget instanceof HTMLElement)) {
-        return;
-      }
-
-      const currentTouchTimeStamp = event.timeStamp;
-      const previousTouchTimeStamp = Number(event.currentTarget.dataset.lastTouchTimeStamp) || currentTouchTimeStamp;
-      const timeStampDifference = currentTouchTimeStamp - previousTouchTimeStamp;
-      const fingers = event.touches.length;
-      event.currentTarget.dataset.lastTouchTimeStamp = String(currentTouchTimeStamp);
-
-      if (!timeStampDifference || timeStampDifference > 500 || fingers > 1) {
-        return;
-      } // not double-tap
-
-      event.preventDefault();
-
-      if (event.target instanceof HTMLElement) {
-        event.target.click();
-      }
-    });
   }
 
   /**
-   * Deactivates all currently pressed keys.
+   * While visible virtual controls are available in battle, disable direct
+   * touchscreen selection on the game canvas. Mouse and other screens remain usable.
    */
+  private shouldBlockBattleCanvasTouch(): boolean {
+    const mode = globalScene.ui?.getMode();
+    if (this.disabled || !globalScene.currentBattle || mode == null || !battleTouchModes.has(mode)) {
+      return false;
+    }
+    const controls = document.getElementById("touchControls");
+    if (!controls || controls.classList.contains("config-mode") || !controls.getClientRects().length) {
+      return false;
+    }
+    const rootStyle = window.getComputedStyle(controls);
+    if (rootStyle.visibility === "hidden" || rootStyle.opacity === "0") {
+      return false;
+    }
+    // If touch controls were hidden in settings, don't take away the fallback
+    // touchscreen input. Check the actual A button rather than only the wrapper.
+    return [...controls.querySelectorAll<HTMLElement>('[data-key="ACTION"], [data-key="SUBMIT"]')].some(button => {
+      const style = window.getComputedStyle(button);
+      const rect = button.getBoundingClientRect();
+      if (
+        rect.width <= 0 || rect.height <= 0 || style.visibility !== "visible" || style.pointerEvents === "none"
+      ) {
+        return false;
+      }
+      for (let element: HTMLElement | null = button; element && element !== controls; element = element.parentElement) {
+        if (window.getComputedStyle(element).opacity === "0") {
+          return false;
+        }
+      }
+      return true;
+    });
+  }
+
+  private bindBattleCanvasGuard(): void {
+    const canvas = globalScene.game.canvas;
+    if (!canvas) {
+      return;
+    }
+
+    // Track gestures from their start, so switching to another UI mid-gesture
+    // cannot accidentally deliver the release to that new UI.
+    const blockedPointers = new Set<number>();
+    const blockedTouches = new Set<number>();
+    const options = { capture: true, passive: false };
+
+    canvas.addEventListener("pointerdown", event => {
+      blockedPointers.delete(event.pointerId);
+      if (event.pointerType === "touch" && this.shouldBlockBattleCanvasTouch()) {
+        blockedPointers.add(event.pointerId);
+        this.consumeEvent(event);
+      }
+    }, options);
+    for (const type of ["pointermove", "pointerup", "pointercancel"] as const) {
+      canvas.addEventListener(type, event => {
+        if (blockedPointers.has(event.pointerId)) {
+          if (type !== "pointermove") {
+            blockedPointers.delete(event.pointerId);
+          }
+          this.consumeEvent(event);
+        }
+      }, options);
+    }
+
+    canvas.addEventListener("touchstart", event => {
+      for (const touch of Array.from(event.changedTouches)) {
+        blockedTouches.delete(touch.identifier);
+      }
+      if (this.shouldBlockBattleCanvasTouch()) {
+        for (const touch of Array.from(event.changedTouches)) {
+          blockedTouches.add(touch.identifier);
+        }
+        this.consumeEvent(event);
+      }
+    }, options);
+    for (const type of ["touchmove", "touchend", "touchcancel"] as const) {
+      canvas.addEventListener(type, event => {
+        let blocked = false;
+        for (const touch of Array.from(event.changedTouches)) {
+          if (blockedTouches.has(touch.identifier)) {
+            blocked = true;
+            if (type !== "touchmove") {
+              blockedTouches.delete(touch.identifier);
+            }
+          }
+        }
+        if (blocked) {
+          this.consumeEvent(event);
+        }
+      }, options);
+    }
+
+    // Chromium exposes whether a compatibility mouse event came from touch.
+    // Real mouse input is unaffected, including on touchscreen PCs.
+    for (const type of ["mousedown", "mouseup", "click"] as const) {
+      canvas.addEventListener(type, event => {
+        const mouseEvent = event as MouseEvent & {
+          sourceCapabilities?: { firesTouchEvents?: boolean };
+          pointerType?: string;
+        };
+        if (
+          (mouseEvent.sourceCapabilities?.firesTouchEvents || mouseEvent.pointerType === "touch")
+          && this.shouldBlockBattleCanvasTouch()
+        ) {
+          this.consumeEvent(event);
+        }
+      }, options);
+    }
+  }
+
+  /** Release all virtual buttons, including held info buttons, on focus loss/configuration. */
   deactivatePressedKey(): void {
-    for (const key of Object.keys(this.inputInterval)) {
-      clearInterval(this.inputInterval[key]);
+    const owners = [...this.pointerOwners.entries()];
+    this.pointerOwners.clear();
+    for (const [key, press] of this.pressedKeys) {
+      this.touchButtonUp(press.node, key);
+    }
+    for (const [pointerId, owner] of owners) {
+      try {
+        if (owner.node.hasPointerCapture(pointerId)) {
+          owner.node.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // The pointer is no longer active.
+      }
     }
     for (const button of document.querySelectorAll("[data-key]")) {
       button.classList.remove("active");
     }
-    this.buttonLock = [];
   }
 }
 

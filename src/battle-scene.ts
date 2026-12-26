@@ -1885,17 +1885,8 @@ export class BattleScene extends SceneBase {
     let newBattleType: BattleType;
     let newTrainer: Trainer | undefined;
 
-    // ★ 여기
-    const catchQuest = questManager
-      .getQuests()
-      .find(
-        quest =>
-          quest.accepted
-          && !quest.completed
-          && quest.objectiveType === "CATCH_POKEMON"
-          && quest.targetSpeciesId !== undefined
-          && quest.targetCatchWave === newWaveIndex,
-      );
+    const catchQuest = questManager.getActiveCatchQuest(newWaveIndex);
+    const heldItemQuest = questManager.getActiveHeldItemFindQuest(newWaveIndex);
 
     let battleConfig: FixedBattleConfig | null = null;
 
@@ -2016,14 +2007,14 @@ export class BattleScene extends SceneBase {
       }
 
       // ★ 2순위: 포획 의뢰
-      else if (catchQuest) {
+      else if (catchQuest || heldItemQuest) {
         newBattleType = BattleType.WILD;
         newDouble = false;
 
         console.log("[QUEST_CATCH_WAVE_OVERRIDE]", {
-          questId: catchQuest.id,
+          questId: catchQuest?.id ?? heldItemQuest?.id,
           wave: newWaveIndex,
-          targetSpeciesId: catchQuest.targetSpeciesId,
+          targetSpeciesId: catchQuest?.targetSpeciesId,
           forcedWild: true,
           forcedSingle: true,
         });
@@ -2121,7 +2112,7 @@ export class BattleScene extends SceneBase {
     }
 
     if (double === undefined && newWaveIndex > 1) {
-      if (catchQuest || kecleonShopManager.isTheftChaseWave(newWaveIndex)) {
+      if (catchQuest || heldItemQuest || kecleonShopManager.isTheftChaseWave(newWaveIndex)) {
         // 포획 의뢰 / 캘리몬 추격전은 항상 싱글
         newDouble = false;
       } else if (newBattleType === BattleType.WILD && !this.gameMode.isWaveFinal(newWaveIndex)) {
@@ -3176,30 +3167,8 @@ export class BattleScene extends SceneBase {
     speciesFilter?: PokemonSpeciesFilter,
     filterAllEvolutions?: boolean,
   ): PokemonSpecies {
-    const catchQuest = questManager
-      .getQuests()
-      .find(
-        quest =>
-          quest.accepted
-          && !quest.completed
-          && quest.objectiveType === "CATCH_POKEMON"
-          && quest.targetSpeciesId !== undefined
-          && quest.targetCatchWave === waveIndex,
-      );
-
-    if (catchQuest?.targetSpeciesId !== undefined) {
-      const targetSpecies = getPokemonSpecies(catchQuest.targetSpeciesId);
-
-      console.log("[QUEST_CATCH_SPECIES_OVERRIDE]", {
-        questId: catchQuest.id,
-        wave: waveIndex,
-        targetSpeciesId: catchQuest.targetSpeciesId,
-        targetSpeciesName: targetSpecies.name,
-      });
-
-      return targetSpecies;
-    }
-
+    // The quest species is assigned only to enemy slot 0 in EncounterPhase.
+    // Generic random species generation must not turn every slot into a quest target.
     // 기존 코드
     if (fromArenaPool) {
       return this.arena.randomSpecies(waveIndex, level, undefined, getPartyLuckValue(this.party));
@@ -4051,7 +4020,10 @@ export class BattleScene extends SceneBase {
     instant?: boolean,
     cost?: number,
   ): boolean {
-    if (!modifier || !modifier.type) {
+    // Like addModifier/addEnemyModifier, never insert a detached parasitic
+    // battle-effect copy into the actual ownership pool.
+    if (!modifier || !modifier.type
+      || (modifier instanceof PokemonHeldItemModifier && modifier.isParasiticEffectCopy)) {
       return false;
     }
 
@@ -5452,7 +5424,8 @@ export class BattleScene extends SceneBase {
   }
 
   private hasExclusiveSideEvent(waveIndex: number): boolean {
-    return mysteryTimeManager.blocksOtherEvents(waveIndex)
+    return questManager.isReservedEncounterWave(waveIndex)
+      || mysteryTimeManager.blocksOtherEvents(waveIndex)
       || kecleonShopManager.isTheftChaseWave(waveIndex)
       || (kecleonShopManager.hasShop() && kecleonShopManager.getGeneratedWave() === waveIndex)
       || (monsterHouseManager.isActive() && monsterHouseManager.getWaveIndex() === waveIndex);

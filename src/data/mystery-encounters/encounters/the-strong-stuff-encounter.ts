@@ -130,7 +130,7 @@ export const TheStrongStuffEncounter: MysteryEncounter = MysteryEncounterBuilder
 
     encounter.enemyPartyConfigs = [config];
 
-    loadCustomMovesForEncounter([MoveId.GASTRO_ACID, MoveId.STEALTH_ROCK]);
+    encounter.loadAssets.push(loadCustomMovesForEncounter([MoveId.GASTRO_ACID, MoveId.STEALTH_ROCK]));
 
     encounter.setDialogueToken("shuckleName", getPokemonSpecies(SpeciesId.SHUCKLE).getName());
 
@@ -153,9 +153,10 @@ export const TheStrongStuffEncounter: MysteryEncounter = MysteryEncounterBuilder
     async () => {
       const encounter = globalScene.currentBattle.mysteryEncounter!;
       // Do blackout and hide intro visuals during blackout
-      globalScene.time.delayedCall(750, () => {
-        transitionMysteryEncounterIntroVisuals(true, true, 50);
+      await new Promise<void>(resolve => {
+        globalScene.time.delayedCall(750, () => resolve());
       });
+      await transitionMysteryEncounterIntroVisuals(true, true, 50);
 
       // -15 to all base stats of highest BST (halved for HP), +10 to all base stats of rest of party (halved for HP)
       // Sort party by bst
@@ -168,16 +169,17 @@ export const TheStrongStuffEncounter: MysteryEncounter = MysteryEncounterBuilder
           return pokemon2Bst - pokemon1Bst;
         });
 
-      sortedParty.forEach((pokemon, index) => {
+      for (const [index, pokemon] of sortedParty.entries()) {
         if (index < 2) {
           // -15 to the two highest BST mons
-          modifyPlayerPokemonBST(pokemon, false);
+          await modifyPlayerPokemonBST(pokemon, false, true);
           encounter.setDialogueToken("highBstPokemon" + (index + 1), pokemon.getNameToRender());
         } else {
           // +10 for the rest
-          modifyPlayerPokemonBST(pokemon, true);
+          await modifyPlayerPokemonBST(pokemon, true, true);
         }
-      });
+      }
+      await globalScene.updateModifiers(true, true);
 
       encounter.setDialogueToken("reductionValue", HIGH_BST_REDUCTION_VALUE.toString());
       encounter.setDialogueToken("increaseValue", BST_INCREASE_VALUE.toString());
@@ -207,7 +209,7 @@ export const TheStrongStuffEncounter: MysteryEncounter = MysteryEncounterBuilder
       // Pick battle
       const encounter = globalScene.currentBattle.mysteryEncounter!;
       setEncounterRewards({
-        guaranteedModifierTypeFuncs: [modifierTypes.SOUL_DEW],
+        guaranteedModifierTypeFuncs: [modifierTypes.MIND_ORB],
         fillRemaining: true,
       });
       encounter.startOfBattleEffects.push(

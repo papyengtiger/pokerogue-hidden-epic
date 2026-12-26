@@ -787,6 +787,7 @@ export class EncounterPhase extends BattlePhase {
     const gateBattle = globalScene.currentBattle;
     if (
       !isProtectedSideEventWave(wave)
+      && !questManager.isReservedEncounterWave(wave)
       && !monsterHouseManager.isMysteryGateReserved(wave)
       && !(globalScene.gameMode.modeId === GameModes.GENESIS && isGenesisStoryWave(wave))
       && !this.loaded
@@ -841,7 +842,7 @@ export class EncounterPhase extends BattlePhase {
             console.log("[MYSTERY_GATE_DECLINED]", { wave, rank: gateRank });
           }
           this.initializeEncounter();
-        });
+        }).catch(error => this.failEncounterTransition(gateBattle, "gate-resume", error));
       };
 
       void globalScene.ui.setMode(UiMode.MESSAGE).then(() => {
@@ -867,13 +868,25 @@ export class EncounterPhase extends BattlePhase {
               if (isCurrentEncounter() && !choiceHandled && globalScene.ui.getMode() === UiMode.CONFIRM) {
                 globalScene.ui.getHandler().setCursor(1);
               }
-            });
+            }).catch(error => this.failEncounterTransition(gateBattle, "gate-confirm-ui", error));
         });
-      });
+      }).catch(error => this.failEncounterTransition(gateBattle, "gate-message-ui", error));
       return;
     }
 
     this.initializeEncounter();
+  }
+
+  /** Return to the title using the existing failed-save recovery path.
+   *  Do not skip the failed phase or modify a newer encounter.
+   */
+  private failEncounterTransition(battle: typeof globalScene.currentBattle, stage: string, error: unknown): void {
+    console.error("[ENCOUNTER_TRANSITION_FAILED]", { wave: battle.waveIndex, stage, error });
+    if (globalScene.currentBattle !== battle || globalScene.phaseManager.getCurrentPhase() !== this) {
+      return;
+    }
+    globalScene.disableMenu = false;
+    globalScene.reset(true);
   }
 
   /** Run the shared encounter body exactly once, including after a gate choice. */
@@ -1472,13 +1485,21 @@ export class EncounterPhase extends BattlePhase {
         // 3순위: 일반 야생 / 몬스터소굴
         // ========================================
         else {
-          let enemySpecies = isMonsterHouseBoss
-            ? this.getMonsterHouseBossSpecies(level)
-            : globalScene.randomSpecies(battle.waveIndex, level, true);
+          const catchQuest = e === 0 && !genesisParty && !isKecleonRaid
+            && !isMysteryTime && !monsterHouseManager.isActive()
+            && battle.battleType === BattleType.WILD && !battle.isBattleMysteryEncounter()
+            ? questManager.getActiveCatchQuest(battle.waveIndex)
+            : undefined;
+          const questSpeciesId = catchQuest?.targetSpeciesId;
+          let enemySpecies = questSpeciesId !== undefined
+            ? getPokemonSpecies(questSpeciesId)
+            : isMonsterHouseBoss
+              ? this.getMonsterHouseBossSpecies(level)
+              : globalScene.randomSpecies(battle.waveIndex, level, true);
 
           let forcedBugEncounter = false;
           if (
-            !isMonsterHouseBoss
+            questSpeciesId === undefined && !isMonsterHouseBoss
             && globalScene.findModifier(m => m instanceof BoostBugSpawnModifier)
             && !globalScene.gameMode.isBoss(battle.waveIndex)
             && globalScene.arena.biomeType !== BiomeId.END
@@ -1491,12 +1512,13 @@ export class EncounterPhase extends BattlePhase {
           // No adaptive reroll for any scripted/rare event branch, saved-party
           // recovery, house/raid, or a guaranteed bug net encounter.
           if (!this.loaded && !isKecleonRaid && !isMysteryTime && !genesisParty
-            && !monsterHouseManager.isActive() && !forcedBugEncounter) {
+            && !monsterHouseManager.isActive() && !forcedBugEncounter && questSpeciesId === undefined) {
             enemySpecies = globalScene.arena.promoteAdaptiveWildSpecies(enemySpecies, battle.waveIndex, level, e);
           }
 
           const shouldBeBoss =
-            isMonsterHouseBoss || !!globalScene.getEncounterBossSegments(battle.waveIndex, level, enemySpecies);
+            isMonsterHouseBoss || (questSpeciesId === undefined
+              && !!globalScene.getEncounterBossSegments(battle.waveIndex, level, enemySpecies));
 
           battle.enemyParty[e] = globalScene.addEnemyPokemon(enemySpecies, level, TrainerSlot.NONE, shouldBeBoss);
 
@@ -1697,13 +1719,35 @@ export class EncounterPhase extends BattlePhase {
       }
     }
 
-    Promise.all(loadEnemyAssets).then(() => {
-      if (
-        this.mysteryGateDecisionResolved
-        && (globalScene.currentBattle !== battle || globalScene.phaseManager.getCurrentPhase() !== this)
-      ) {
+    const isCurrentEncounter = (): boolean =>
+      globalScene.currentBattle === battle && globalScene.phaseManager.getCurrentPhase() === this;
+    let transitionStage = "assets";
+    let assetTimeout: ReturnType<typeof setTimeout> | undefined;
+    // An asset promise can reject or remain pending if a web resource never
+    // completes. Limit only this pre-save stage; never time out a live save
+    // request and then advance the wave, which could corrupt the checkpoint.
+    const assetsReady = Promise.race([
+      Promise.all(loadEnemyAssets),
+      new Promise<never>((_resolve, reject) => {
+        assetTimeout = setTimeout(() => reject(new Error("Enemy asset loading exceeded 120 seconds")), 120_000);
+      }),
+    ]).finally(() => {
+      if (assetTimeout !== undefined) {
+        clearTimeout(assetTimeout);
+      }
+    });
+    console.debug("[ENCOUNTER_TRANSITION_BEGIN]", { wave: battle.waveIndex, pendingAssets: loadEnemyAssets.length });
+    const slowTransitionTimer = setTimeout(() => {
+      if (isCurrentEncounter()) {
+        console.warn("[ENCOUNTER_TRANSITION_SLOW]", { wave: battle.waveIndex, stage: transitionStage });
+      }
+    }, 30_000);
+
+    void assetsReady.then(() => {
+      if (!isCurrentEncounter()) {
         return;
       }
+      transitionStage = "enemy-setup";
       if (monsterHouseManager.isActive() && battle.battleType === BattleType.WILD) {
         let showcase = monsterHouseManager.getShowcaseIndices();
 
@@ -1791,7 +1835,9 @@ export class EncounterPhase extends BattlePhase {
         }
         const itemQuest = questManager.getActiveHeldItemFindQuest(battle.waveIndex);
 
-        if (!genesisParty && itemQuest && battle.battleType === BattleType.WILD && itemQuest.targetItemId) {
+        if (!genesisParty && !isKecleonRaid && !monsterHouseManager.isActive()
+            && !mysteryTimeManager.isMysteryTimeWave(battle.waveIndex)
+            && itemQuest && battle.battleType === BattleType.WILD && itemQuest.targetItemId) {
           const enemy = globalScene.getEnemyField()[0];
 
           if (enemy) {
@@ -1834,11 +1880,19 @@ export class EncounterPhase extends BattlePhase {
         globalScene.currentBattle.trainer.genAI(globalScene.getEnemyParty());
       }
 
-      globalScene.ui.setMode(UiMode.MESSAGE).then(async () => {
+      transitionStage = "message-ui";
+      return globalScene.ui.setMode(UiMode.MESSAGE).then(async () => {
+        if (!isCurrentEncounter()) {
+          return;
+        }
+        transitionStage = "held-item-setup";
         // The enemy's default items have already been generated above. Replace
         // only fresh Extreme mystery/abyss item loadouts before saving the wave.
         if (!this.loaded) {
           await this.applyExtremeMysteryHeldItems();
+          if (!isCurrentEncounter()) {
+            return;
+          }
           // Assign tactical gear after existing copy/default-item rules,
           // before the first save/summon. Only ordinary trainers are subject
           // to mode/battle exclusions; every mystery monster is eligible.
@@ -1864,34 +1918,34 @@ export class EncounterPhase extends BattlePhase {
             }
           }
         }
-        const shouldSave = !this.loaded || kecleonShopManager.isTheftBattleActive();
-
-        if (shouldSave) {
-          globalScene.gameData
-            // A local-only checkpoint cannot protect a later server-first reload.
-            // Finish syncing this encounter before letting the player proceed.
-            .saveAll(true, true)
-            .then(success => {
-              // Ignore a delayed callback belonging to an encounter already replaced.
-              if (globalScene.currentBattle !== battle || globalScene.phaseManager.getCurrentPhase() !== this) {
-                return;
-              }
-              globalScene.disableMenu = false;
-
-              if (!success) {
-                console.error("[ENCOUNTER_SAVE_FAILED]", { wave: battle.waveIndex });
-                globalScene.reset(true);
-                return;
-              }
-
-              this.doEncounter();
-              globalScene.resetSeed();
-            });
-        } else {
-          this.doEncounter();
-          globalScene.resetSeed();
+        if (!isCurrentEncounter()) {
+          return;
         }
+        const shouldSave = !this.loaded || kecleonShopManager.isTheftBattleActive();
+        if (shouldSave) {
+          transitionStage = "save";
+          console.debug("[ENCOUNTER_TRANSITION_SAVE_BEGIN]", { wave: battle.waveIndex });
+          // Preserve the existing server-synced checkpoint requirement.
+          const success = await globalScene.gameData.saveAll(true, true);
+          if (!isCurrentEncounter()) {
+            return;
+          }
+          globalScene.disableMenu = false;
+          if (!success) {
+            this.failEncounterTransition(battle, "save", new Error("Encounter save returned false"));
+            return;
+          }
+          console.debug("[ENCOUNTER_TRANSITION_SAVE_OK]", { wave: battle.waveIndex });
+        }
+
+        transitionStage = "encounter";
+        this.doEncounter();
+        globalScene.resetSeed();
       });
+    }).catch(error => {
+      this.failEncounterTransition(battle, transitionStage, error);
+    }).finally(() => {
+      clearTimeout(slowTransitionTimer);
     });
   }
 
@@ -2154,7 +2208,7 @@ export class EncounterPhase extends BattlePhase {
                 trainerName,
               });
 
-              globalScene.phaseManager.unshiftNew("QuestClearPromptPhase");
+              globalScene.phaseManager.unshiftNew("QuestClearPromptPhase", true);
 
               this.end();
             },
@@ -3544,17 +3598,16 @@ export class EncounterPhase extends BattlePhase {
       }
       globalScene.updateFieldScale();
       if (showEncounterMessage) {
-        const enemyPokemon = enemyField[0];
+        const enemyPokemon = enemyField.find(p => p && questManager.isActiveCatchQuestPokemon(
+          p.id, globalScene.currentBattle.waveIndex,
+        ));
+        const isQuestCatchTarget = !!enemyPokemon;
 
-        const isQuestCatchTarget =
-          enemyPokemon
-          && questManager.isActiveCatchQuestTarget(enemyPokemon.species.speciesId, globalScene.currentBattle.waveIndex);
-
-        const encounterMessage = isQuestCatchTarget
+        const encounterMessage = enemyPokemon
           ? `의뢰 대상인 ${enemyPokemon.getNameToRender()}을 발견했다!`
           : this.getEncounterMessage();
 
-        if (isQuestCatchTarget) {
+        if (enemyPokemon && isQuestCatchTarget) {
           console.log("[QUEST_CATCH_TARGET_FOUND]", {
             speciesId: enemyPokemon.species.speciesId,
             speciesName: enemyPokemon.getNameToRender(),

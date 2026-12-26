@@ -1,6 +1,8 @@
 import { globalScene } from "#app/global-scene";
 import { biomeLinks } from "#data/balance/biomes";
 import { speciesEggTiers } from "#data/balance/species-egg-tiers";
+import { BattleType } from "#enums/battle-type";
+import { isProtectedSideEventWave } from "#data/side-event-wave-protection";
 import { BiomeId } from "#enums/biome-id";
 import { EggTier } from "#enums/egg-type";
 import { GameModes } from "#enums/game-modes";
@@ -126,13 +128,15 @@ export interface QuestEntry {
 
 export class QuestManager {
   private readonly maxAcceptedQuests = 5;
+  private readonly catchTargetIds = new WeakMap<object, number>();
+  private readonly heldTargetIds = new WeakMap<object, number>();
 
   public getQuests(): QuestEntry[] {
     return globalScene.gameData.questList ?? [];
   }
 
   public getAcceptedQuestCount(): number {
-    return this.getQuests().filter(quest => quest.accepted).length;
+    return this.getQuests().filter(quest => quest.accepted && !quest.completed).length;
   }
 
   public getMaxAcceptedQuests(): number {
@@ -261,6 +265,12 @@ export class QuestManager {
         continue;
       }
 
+      // Reserve a different floor for each quest encounter.
+      if (isProtectedSideEventWave(wave) || this.getQuests().some(quest =>
+        !quest.completed && (quest.targetCatchWave === wave
+          || quest.targetItemWave === wave || quest.targetTrainerWave === wave))) {
+        continue;
+      }
       result.push(wave);
     }
 
@@ -581,6 +591,44 @@ export class QuestManager {
     return randSeedItem(pool);
   }
 
+  public getActiveCatchQuest(waveIndex: number): QuestEntry | undefined {
+    return this.getQuests().find(quest => quest.accepted && !quest.completed
+      && quest.objectiveType === "CATCH_POKEMON" && quest.targetSpeciesId !== undefined
+      && quest.targetCatchWave === waveIndex);
+  }
+
+  /** Reserve new side-event rolls, not established/restored events. */
+  public isReservedEncounterWave(waveIndex: number): boolean {
+    return !!(this.getActiveCatchQuest(waveIndex)
+      || this.getActiveTrainerRescueQuest(waveIndex)
+      || this.getActiveHeldItemFindQuest(waveIndex)
+      || this.getActiveRewardItemFindQuest(waveIndex));
+  }
+
+  public isActiveCatchQuestPokemon(pokemonId: number, waveIndex: number): boolean {
+    const battle = globalScene.currentBattle;
+    const quest = this.getActiveCatchQuest(waveIndex);
+    if (!quest || !battle || battle.waveIndex !== waveIndex || battle.battleType !== BattleType.WILD
+        || battle.isBattleMysteryEncounter() || battle.adaptiveKecleonTheft
+        || (battle as typeof battle & { monsterHouse?: { active?: boolean } }).monsterHouse?.active) {
+      return false;
+    }
+    let targetId = this.catchTargetIds.get(battle);
+    if (targetId === undefined) {
+      const candidate = globalScene.getEnemyParty().find(p => p && !p.isFainted() && !p.isMysteryMonster()
+        && Number(p.species.speciesId) === Number(quest.targetSpeciesId));
+      if (!candidate) return false;
+      targetId = candidate.id;
+      this.catchTargetIds.set(battle, targetId);
+    }
+    return targetId === pokemonId && globalScene.getEnemyParty().some(p => p?.id === targetId && !p.isFainted());
+  }
+
+  public isProtectedQuestPokemon(pokemonId: number, waveIndex: number): boolean {
+    return this.isActiveCatchQuestPokemon(pokemonId, waveIndex)
+      || this.isActiveHeldItemQuestPokemon(pokemonId, waveIndex);
+  }
+
   public isActiveCatchQuestTarget(speciesId: SpeciesId, waveIndex: number): boolean {
     return this.getQuests().some(
       quest =>
@@ -657,6 +705,42 @@ export class QuestManager {
     });
   }
 
+  public claimCompletedQuest(questId: string): boolean {
+    const quest = this.getQuests().find(q => q.id === questId && q.accepted && q.completed);
+    if (!quest) return false;
+    const data = globalScene.gameData;
+    const rewards = quest.rewardItems ?? [];
+    if (!Number.isFinite(quest.rewardRp) || quest.rewardRp < 0
+        || !Number.isFinite(quest.rewardGold) || quest.rewardGold < 0
+        || rewards.some(item => !item.modifierTypeId || !Number.isInteger(item.quantity) || item.quantity <= 0)) {
+      console.error("[QUEST_REWARD_INVALID]", questId);
+      return false;
+    }
+    const oldRp = data.roguePoints;
+    const oldGold = data.bankMoney;
+    const oldStorage = data.storageItems.map(item => ({ ...item }));
+    try {
+      data.addRoguePoints(quest.rewardRp);
+      data.bankMoney = (data.bankMoney ?? 0) + quest.rewardGold;
+      for (const item of rewards) {
+        if (!data.addToStorage(item.modifierTypeId, item.quantity)) throw new Error("Quest storage reward rejected");
+      }
+      data.questList = this.getQuests().filter(q => q !== quest);
+    } catch (error) {
+      data.roguePoints = oldRp;
+      data.bankMoney = oldGold;
+      data.storageItems = oldStorage;
+      globalScene.updateroguePointText?.();
+      console.error("[QUEST_REWARD_CLAIM_FAILED]", { questId, error });
+      return false;
+    }
+    // Save reward and removal in one snapshot, not two writes.
+    void data.saveSystem().then(saved => {
+      if (!saved) console.error("[QUEST_REWARD_SAVE_FAILED]", questId);
+    }).catch(error => console.error("[QUEST_REWARD_SAVE_FAILED]", { questId, error }));
+    return true;
+  }
+
   public removeCompletedQuests(): void {
     globalScene.gameData.questList = this.getQuests().filter(quest => !quest.completed);
 
@@ -673,6 +757,15 @@ export class QuestManager {
     }
 
     if (this.getAcceptedQuestCount() >= this.maxAcceptedQuests) {
+      return false;
+    }
+
+    const targetWave = quest.targetCatchWave ?? quest.targetItemWave ?? quest.targetTrainerWave;
+    if (targetWave !== undefined && this.getQuests().some(other =>
+      other !== quest && other.accepted && !other.completed
+      && (other.targetCatchWave === targetWave || other.targetItemWave === targetWave
+        || other.targetTrainerWave === targetWave))) {
+      console.warn("[QUEST_ACCEPT_WAVE_CONFLICT]", { questId, targetWave });
       return false;
     }
 
@@ -943,18 +1036,31 @@ export class QuestManager {
   }
 
   public isActiveHeldItemQuestPokemon(pokemonId: number, waveIndex: number): boolean {
+    const battle = globalScene.currentBattle;
     const quest = this.getActiveHeldItemFindQuest(waveIndex);
-
-    if (!quest) {
+    if (!quest || !battle || battle.waveIndex !== waveIndex || battle.battleType !== BattleType.WILD
+        || battle.isBattleMysteryEncounter() || battle.adaptiveKecleonTheft
+        || (battle as typeof battle & { monsterHouse?: { active?: boolean } }).monsterHouse?.active) {
       return false;
     }
-
-    const heldItems = globalScene.findModifiers(
-      m => m instanceof PokemonHeldItemModifier && m.pokemonId === pokemonId,
-      false,
-    ) as PokemonHeldItemModifier[];
-
-    return heldItems.some(modifier => modifier.type?.id === quest.targetItemId);
+    // Legacy saves can contain two scheduled quests on the same floor.
+    // Keep the catch target protected; never protect a second enemy as well.
+    if (this.getActiveCatchQuest(waveIndex) && !this.isActiveCatchQuestPokemon(pokemonId, waveIndex)) {
+      return false;
+    }
+    const hasItem = (id: number) => globalScene.findModifiers(
+      m => m instanceof PokemonHeldItemModifier && m.pokemonId === id, false,
+    ).some(modifier => modifier.type?.id === quest.targetItemId);
+    let targetId = this.heldTargetIds.get(battle);
+    if (targetId === undefined) {
+      const candidate = globalScene.getEnemyParty().find(p => p && !p.isFainted()
+        && !p.isMysteryMonster() && hasItem(p.id));
+      if (!candidate) return false;
+      targetId = candidate.id;
+      this.heldTargetIds.set(battle, targetId);
+    }
+    return targetId === pokemonId && hasItem(targetId)
+      && globalScene.getEnemyParty().some(p => p?.id === targetId && !p.isFainted());
   }
 
   public setupItemFindQuest(quest: QuestEntry, currentWave: number): void {

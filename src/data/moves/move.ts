@@ -17669,6 +17669,7 @@ export function initMoves() {
     new AttackMove(MoveId.BLAST_WING, PokemonType.FLYING, MoveCategory.SPECIAL, 95, 100, 10, -1, 0, 224)
       .attr(PhotonGeyserCategoryAttr)
       .attr(DragonTypeMultiplierAttr)
+      .attr(HitHealAttr)
       .wingMove()
       .triageMove(),
     new SelfStatusMove(MoveId.DRAGON_WIND, PokemonType.FIRE, -1, 20, -1, 0, 224)

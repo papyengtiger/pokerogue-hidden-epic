@@ -28,7 +28,7 @@ export class CouponManager {
    * 모두 CHUSEOK2026으로 처리됩니다.
    */
   private normalizeCode(code: string): string {
-    return code.trim().toUpperCase();
+    return code.normalize("NFKC").replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, "").toUpperCase();
   }
 
   /**
@@ -39,7 +39,7 @@ export class CouponManager {
 
     const usedCoupons = globalScene.gameData.usedCoupons ?? [];
 
-    return usedCoupons.includes(normalizedCode);
+    return usedCoupons.some(used => typeof used === "string" && this.normalizeCode(used) === normalizedCode);
   }
 
   /**
@@ -55,7 +55,9 @@ export class CouponManager {
       };
     }
 
-    const coupon = coupons[normalizedCode];
+    const coupon = Object.prototype.hasOwnProperty.call(coupons, normalizedCode)
+      ? coupons[normalizedCode]
+      : undefined;
 
     if (!coupon) {
       return {

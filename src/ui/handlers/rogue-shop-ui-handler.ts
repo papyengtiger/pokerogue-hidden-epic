@@ -34,7 +34,7 @@ import { buildRogueShopListings } from "#modifiers/rogue-shop-utils";
 import { PokemonMove } from "#moves/pokemon-move";
 import { companionManager, getTrainerKnowhow } from "#system/companion-manager";
 import { type QuestEntry, questManager } from "#system/quest-manager";
-import { VoucherType } from "#system/voucher";
+import { getVoucherTypeFromItemId, VoucherType } from "#system/voucher";
 import { TrainerConfig } from "#trainers/trainer-config";
 import type { PracticePresetData, Starter } from "#types/save-data";
 import { MessageUiHandler } from "#ui/message-ui-handler";
@@ -2036,7 +2036,7 @@ export class RogueShopUiHandler extends MessageUiHandler {
 
   private shopDestinationCursor = 0; // 0: 바로 적용/즉시 반영, 1: 창고 보관, 2: 취소
 
-  private addVoucherCount(voucherType: VoucherType, amount = 1, save = true): void {
+  private addVoucherCount(voucherType: VoucherType, amount = 1): boolean {
     globalScene.gameData.voucherCounts ??= {
       [VoucherType.REGULAR]: 0,
       [VoucherType.PLUS]: 0,
@@ -2044,10 +2044,14 @@ export class RogueShopUiHandler extends MessageUiHandler {
       [VoucherType.GOLDEN]: 0,
     };
 
-    globalScene.gameData.voucherCounts[voucherType] = (globalScene.gameData.voucherCounts[voucherType] ?? 0) + amount;
-    if (save) {
-      globalScene.gameData.saveSystem();
+    const current = globalScene.gameData.voucherCounts[voucherType] ?? 0;
+    const next = current + amount;
+    if (!Number.isSafeInteger(current) || current < 0
+      || !Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(next)) {
+      return false;
     }
+    globalScene.gameData.voucherCounts[voucherType] = next;
+    return true;
   }
 
   private processShopDestinationInput(button: Button): boolean {
@@ -2099,67 +2103,33 @@ export class RogueShopUiHandler extends MessageUiHandler {
       return true;
     }
 
-    if (
-      entry.id === "VOUCHER_GOLD"
-      || entry.id === "VOUCHER_GOLDEN"
-      || entry.id === "EGG_VOUCHER_GOLD"
-      || entry.id === "EGG_VOUCHER_GOLDEN"
-    ) {
-      this.addVoucherCount(VoucherType.GOLDEN, entry.quantity);
-      globalScene.gameData.removeFromStorage(entry.id, entry.quantity);
+    // Legacy entries acquired after login can still be redeemed manually.
+    const voucherType = this.getShopVoucherType(entry.id);
+    if (voucherType !== undefined) {
+      const current = globalScene.gameData.voucherCounts?.[voucherType] ?? 0;
+      if (!Number.isSafeInteger(current) || current < 0
+        || !Number.isSafeInteger(entry.quantity) || entry.quantity <= 0
+        || !Number.isSafeInteger(current + entry.quantity)
+        || !globalScene.gameData.removeFromStorage(entry.id, entry.quantity)) {
+        this.setNotice("바우처를 수령할 수 없습니다.");
+        this.getUi().playError();
+        return true;
+      }
 
+      if (!this.addVoucherCount(voucherType, entry.quantity)) {
+        globalScene.gameData.addToStorage(entry.id, entry.quantity);
+        this.setNotice("바우처를 수령할 수 없습니다.");
+        this.getUi().playError();
+        return true;
+      }
+      // Save exactly once, after removal AND credit are reflected together.
       this.storageItems = this.buildStorageEntries();
       this.refreshList();
       this.refreshDetail();
       this.refreshMoneyTexts();
-      globalScene.gameData.saveSystem();
+      void globalScene.gameData.saveSystem();
 
-      this.setNotice(`알바우처골드 x${entry.quantity} 획득 완료`);
-      this.getUi().playSelect();
-      return true;
-    }
-
-    if (entry.id === "VOUCHER" || entry.id === "VOUCHER_REGULAR" || entry.id === "EGG_VOUCHER") {
-      this.addVoucherCount(VoucherType.REGULAR, entry.quantity);
-      globalScene.gameData.removeFromStorage(entry.id, entry.quantity);
-
-      this.storageItems = this.buildStorageEntries();
-      this.refreshList();
-      this.refreshDetail();
-      this.refreshMoneyTexts();
-      globalScene.gameData.saveSystem();
-
-      this.setNotice(`알바우처 x${entry.quantity} 획득 완료`);
-      this.getUi().playSelect();
-      return true;
-    }
-
-    if (entry.id === "VOUCHER_PLUS" || entry.id === "EGG_VOUCHER_PLUS") {
-      this.addVoucherCount(VoucherType.PLUS, entry.quantity);
-      globalScene.gameData.removeFromStorage(entry.id, entry.quantity);
-
-      this.storageItems = this.buildStorageEntries();
-      this.refreshList();
-      this.refreshDetail();
-      this.refreshMoneyTexts();
-      globalScene.gameData.saveSystem();
-
-      this.setNotice(`알바우처플러스 x${entry.quantity} 획득 완료`);
-      this.getUi().playSelect();
-      return true;
-    }
-
-    if (entry.id === "VOUCHER_PREMIUM" || entry.id === "EGG_VOUCHER_PREMIUM") {
-      this.addVoucherCount(VoucherType.PREMIUM, entry.quantity);
-      globalScene.gameData.removeFromStorage(entry.id, entry.quantity);
-
-      this.storageItems = this.buildStorageEntries();
-      this.refreshList();
-      this.refreshDetail();
-      this.refreshMoneyTexts();
-      globalScene.gameData.saveSystem();
-
-      this.setNotice(`알바우처프리미엄 x${entry.quantity} 획득 완료`);
+      this.setNotice(`${entry.name} x${entry.quantity} 획득 완료`);
       this.getUi().playSelect();
       return true;
     }
@@ -4349,6 +4319,16 @@ export class RogueShopUiHandler extends MessageUiHandler {
       return true;
     }
 
+    // Vouchers are account currency, not a held or run-storage item.
+    // This applies both before and after starters have been selected.
+    if (this.getShopVoucherType(listing.id) !== undefined) {
+      return this.openPurchaseQuantityPad(
+        listing,
+        () => this.getInstantPurchaseCapacity(listing),
+        quantity => this.purchaseInstantListing(listing, quantity),
+      );
+    }
+
     const hasSelectedStarters = (this.uiArgs?.starters?.length ?? 0) > 0;
 
     /*
@@ -4589,35 +4569,12 @@ export class RogueShopUiHandler extends MessageUiHandler {
 
     // 완료한 의뢰 → 보상 수령
     if (quest.completed) {
-      // RP 지급
-      globalScene.gameData.addRoguePoints(quest.rewardRp);
-
-      // 골드 → 로그센터 은행
-      globalScene.gameData.bankMoney = (globalScene.gameData.bankMoney ?? 0) + quest.rewardGold;
-
-      // 아이템 → 로그센터 창고
-      for (const rewardItem of quest.rewardItems ?? []) {
-        globalScene.gameData.addToStorage(rewardItem.modifierTypeId, rewardItem.quantity);
-
-        console.log("[QUEST_ITEM_REWARD]", {
-          questId: quest.id,
-          itemId: rewardItem.modifierTypeId,
-          quantity: rewardItem.quantity,
-        });
+      if (!questManager.claimCompletedQuest(quest.id)) {
+        this.setNotice("의뢰 보상을 수령할 수 없습니다.");
+        this.getUi().playError();
+        return true;
       }
-
-      console.log("[QUEST_REWARD_CLAIMED]", {
-        questId: quest.id,
-        title: quest.title,
-        rewardRp: quest.rewardRp,
-        rewardGold: quest.rewardGold,
-        rewardItems: quest.rewardItems,
-      });
-
-      globalScene.gameData.saveSystem();
-
-      // 보상 수령 완료 후 완료 의뢰 제거
-      questManager.removeCompletedQuests();
+      console.log("[QUEST_REWARD_CLAIMED]", { questId: quest.id, title: quest.title });
 
       // 창고 목록도 즉시 갱신
       this.storageItems = this.buildStorageEntries();
@@ -6443,6 +6400,10 @@ export class RogueShopUiHandler extends MessageUiHandler {
   }
 
   private purchaseListingToStorage(listing: RogueShopListing, quantity = 1): boolean {
+    // Defensive fallback for older destination UI state.
+    if (this.getShopVoucherType(listing.id) !== undefined) {
+      return this.purchaseInstantListing(listing, quantity);
+    }
     // Buying to the shared warehouse during Endless must not bypass the held-item rule.
     if (listing.purchaseMode === "SELECT_POKEMON" && !globalScene.gameData.canStoreRunHeldItems()) {
       this.setNotice("무한모드에서는 지닌 도구를 창고에 저장할 수 없습니다.");
@@ -6604,26 +6565,16 @@ export class RogueShopUiHandler extends MessageUiHandler {
   }
 
   private getShopVoucherType(id: string): VoucherType | undefined {
-    if (["VOUCHER", "VOUCHER_REGULAR", "EGG_VOUCHER"].includes(id)) {
-      return VoucherType.REGULAR;
-    }
-    if (["VOUCHER_PLUS", "EGG_VOUCHER_PLUS"].includes(id)) {
-      return VoucherType.PLUS;
-    }
-    if (["VOUCHER_PREMIUM", "EGG_VOUCHER_PREMIUM"].includes(id)) {
-      return VoucherType.PREMIUM;
-    }
-    if (["VOUCHER_GOLD", "VOUCHER_GOLDEN", "EGG_VOUCHER_GOLD", "EGG_VOUCHER_GOLDEN"].includes(id)) {
-      return VoucherType.GOLDEN;
-    }
-    return undefined;
+    return getVoucherTypeFromItemId(id);
   }
 
   private getInstantPurchaseCapacity(listing: RogueShopListing): number {
     const voucher = this.getShopVoucherType(listing.id);
     if (voucher !== undefined) {
       const owned = globalScene.gameData.voucherCounts?.[voucher] ?? 0;
-      return Math.max(0, Number.MAX_SAFE_INTEGER - owned);
+      return Number.isSafeInteger(owned) && owned >= 0
+        ? Number.MAX_SAFE_INTEGER - owned
+        : 0;
     }
     const ball = this.getPokeballTypeFromShopId(listing.id);
     if (ball !== null) {
@@ -6648,7 +6599,12 @@ export class RogueShopUiHandler extends MessageUiHandler {
     }
     const itemName = this.getListingDisplayName(listing);
     if (voucher !== undefined) {
-      this.addVoucherCount(voucher, quantity, false);
+      if (!this.addVoucherCount(voucher, quantity)) {
+        this.refundListingPurchase(listing, quantity);
+        this.setNotice("바우처 획득에 실패했습니다. RP 및 재고를 반환했습니다.");
+        this.getUi().playError();
+        return true;
+      }
       this.finishShopPurchaseCleanup();
       this.setNotice(`${itemName} x${quantity} 획득 완료`);
     } else if (ballType !== null) {

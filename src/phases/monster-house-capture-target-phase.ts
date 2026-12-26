@@ -171,51 +171,9 @@ export class MonsterHouseCaptureTargetPhase extends Phase {
 
     globalScene.phaseManager.unshiftNew("SwitchSummonPhase", SwitchType.SWITCH, 0, targetPartyIndex, false, false);
 
-    const captureBattle = globalScene.currentBattle;
-    const waitForCaptureTarget = (attempt = 0): void => {
-      if (
-        globalScene.currentBattle !== captureBattle
-        || !monsterHouseManager.isActive()
-        || monsterHouseManager.isCleared()
-        || monsterHouseManager.isEnemyProcessed(this.pokemonId)
-      ) {
-        return;
-      }
-      const captureTarget = monsterHouseManager.getMembers().find(pokemon => pokemon?.id === this.pokemonId) as
-        | EnemyPokemon
-        | undefined;
-
-      if (captureTarget && captureTarget.isOnField() && captureTarget.isActive(true) && !captureTarget.isFainted()) {
-        console.log("[MONSTER_HOUSE_CAPTURE_TARGET_READY]", {
-          pokemonId: captureTarget.id,
-          pokemon: captureTarget.getName?.() ?? captureTarget.name,
-          attempt,
-        });
-
-        globalScene.phaseManager.unshiftNew("AttemptCapturePhase", 0, this.pokeballType, this.pokemonId);
-
-        return;
-      }
-
-      if (attempt >= 30) {
-        console.error("[MONSTER_HOUSE_CAPTURE_TARGET_READY_TIMEOUT]", {
-          pokemonId: this.pokemonId,
-          pokemon: captureTarget?.getName?.() ?? captureTarget?.name,
-          onField: captureTarget?.isOnField?.(),
-          active: captureTarget?.isActive?.(true),
-        });
-
-        return;
-      }
-
-      globalScene.time.delayedCall(100, () => {
-        waitForCaptureTarget(attempt + 1);
-      });
-    };
-
-    globalScene.time.delayedCall(100, () => {
-      waitForCaptureTarget();
-    });
+    // PhaseManager.unshiftNew is FIFO within one phase. Do not schedule
+    // capture from a timer while SwitchSummonPhase is still running.
+    globalScene.phaseManager.unshiftNew("AttemptCapturePhase", 0, this.pokeballType, this.pokemonId);
 
     console.log("[MONSTER_HOUSE_CAPTURE_TARGET_QUEUED]", {
       pokemonId: target.id,

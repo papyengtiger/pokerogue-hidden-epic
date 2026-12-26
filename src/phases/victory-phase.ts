@@ -76,8 +76,12 @@ export class VictoryPhase extends PokemonPhase {
       return this.end();
     }
 
+    // A settled house is authoritative: captured/dispersed roster objects
+    // can still have a stale field flag even though they cannot act.
+    const houseCleared = monsterHouseManager.isCleared();
     if (
-      !globalScene
+      houseCleared
+      || !globalScene
         .getEnemyParty()
         .find(
           p =>
@@ -117,6 +121,14 @@ export class VictoryPhase extends PokemonPhase {
         console.warn("[GENESIS_WAVE_CLEAR_NOT_CLAIMED]", globalScene.currentBattle.waveIndex);
         return this.end();
       }
+      if (houseCleared) {
+        // A second VictoryPhase can be queued by a spread KO/recovery.
+        if (globalScene.phaseManager.hasPhaseOfType("BattleEndPhase")) {
+          return this.end();
+        }
+        globalScene.phaseManager.cancelMonsterHouseCombatAfterCapture();
+      }
+
       const monsterHouseRank = monsterHouseManager.getRank();
 
       const grantMonsterHouseReward = monsterHouseManager.claimClearReward();

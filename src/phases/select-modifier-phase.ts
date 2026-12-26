@@ -39,6 +39,7 @@ import {
   PokemonStatusHealModifierType,
   ChangeAbilityModifierType,
   FusePokemonModifierType,
+  FreshStartMochiModifierType,
   getModifierTypeById,
   getPlayerModifierTypeOptions,
   getPlayerShopModifierTypeOptionsForWave,
@@ -67,6 +68,12 @@ import i18next from "i18next";
 export type ModifierSelectCallback = (rowCursor: number, cursor: number) => boolean;
 
 type RewardClaim = { readonly option: ModifierTypeOption };
+
+/** A one-use EV reset/candy reward must never be exported to the warehouse. */
+function isFreshStartMochi(type: ModifierType): boolean {
+  return type instanceof FreshStartMochiModifierType || type.id === "FRESH_START_MOCHI";
+}
+
 
 export class SelectModifierPhase extends BattlePhase {
   public readonly phaseName = "SelectModifierPhase";
@@ -365,15 +372,17 @@ export class SelectModifierPhase extends BattlePhase {
     globalScene.ui.setOverlayMode(UiMode.MENU_OPTION_SELECT, {
       options: [
         {
-          label: "포켓몬에게 지니게 한다",
+          label: isFreshStartMochi(modifierType) ? "포켓몬에게 사용한다" : "포켓몬에게 지니게 한다",
           handler: () => {
             globalScene.ui.revertMode(); // 오버레이만 먼저 닫기
             return this.applyRewardToPokemon(typeOption, modifierSelectCallback);
           },
           keepOpen: true,
         },
-        // Consumables that aren't held items keep their existing storage behavior.
-        ...(modifierType instanceof PokemonHeldItemModifierType && !globalScene.gameData.canStoreRunHeldItems()
+        // Fresh-Start Mochi is immediate-use only. Other existing storage
+        // rules, including the Endless held-item restriction, remain intact.
+        ...(isFreshStartMochi(modifierType)
+          || (modifierType instanceof PokemonHeldItemModifierType && !globalScene.gameData.canStoreRunHeldItems())
           ? []
           : [{
             label: "창고로 보낸다",
@@ -541,8 +550,8 @@ export class SelectModifierPhase extends BattlePhase {
     const party = globalScene.getPlayerParty();
     const escapeMoves = new Set([MoveId.ROAR, MoveId.WHIRLWIND, MoveId.DRAGON_TAIL, MoveId.CIRCLE_THROW]);
     const hasEscapeTool = party.some(p => !p.isFainted() && p.getHeldItems().some(item => item.type.id === "SMOKE_BALL"));
-    // group: 4 voucher, 3 순백떡, 2 balls, 1 item someone lacks, 0 everything else.
-    const candidates: { option: ModifierTypeOption; modifier?: Modifier; group: number; score: number }[] = [];
+    // group: 4 voucher, 2 balls, 1 item someone lacks, 0 everything else.
+    const candidates: { option: ModifierTypeOption; modifier: Modifier; group: number; score: number }[] = [];
     const isOwned = (id: string) => !!globalScene.findModifier(m => m.type.id === id);
     for (const option of this.typeOptions) {
       if (this.autoTriedRewards.has(option)) continue;
@@ -552,7 +561,10 @@ export class SelectModifierPhase extends BattlePhase {
       const base = 10 + tier * 8;
       const name = String(type.name ?? "").replace(/\s/g, "");
       if (type.id === "LAGGING_TAIL" || name.includes("우격다짐밴드") || name.includes("느림보꼬리")) continue;
-      const isMochi = name.includes("순백떡");
+      // The previous automation stored this item, not used it. Now that it is
+      // immediate-use only, never automatically erase the player's trained EVs.
+      // The player can still select and use it manually.
+      if (isFreshStartMochi(type)) continue;
       try {
         if (type instanceof PokemonModifierType) {
           // An ether has a deterministic, safe target when replenishing a
@@ -577,11 +589,6 @@ export class SelectModifierPhase extends BattlePhase {
           const isStatus = type instanceof PokemonStatusHealModifierType;
           const isPp = type instanceof PokemonAllMovePpRestoreModifierType;
           const isHeld = type instanceof PokemonHeldItemModifierType;
-          // A non-held 순백떡 is stored rather than used on an arbitrary Pokemon.
-          if (isMochi && !isHeld) {
-            candidates.push({ option, group: 3, score: base });
-            continue;
-          }
           if (!isHeal && !isStatus && !isPp && !isHeld) continue;
           for (let i = 0; i < party.length; i++) {
             const pokemon = party[i];
@@ -600,12 +607,12 @@ export class SelectModifierPhase extends BattlePhase {
             const modifier = type.newModifier(pokemon);
             if (!modifier) continue;
             if (isHeld && !(modifier instanceof PokemonHeldItemModifier)) continue;
-            if (modifier instanceof PokemonHeldItemModifier) {
-              const matching = globalScene.findModifier(m => m.matchType(modifier));
-              if (matching && matching.getStackCount() >= matching.getMaxStackCount()) continue;
-            }
-            const lacks = modifier instanceof PokemonHeldItemModifier && !globalScene.findModifier(m => m.matchType(modifier));
-            candidates.push({ option, modifier, group: isMochi ? 3 : lacks ? 1 : 0, score });
+            const matching = modifier instanceof PokemonHeldItemModifier
+              ? pokemon.getHeldItems().find(m => m.matchType(modifier))
+              : undefined;
+            if (matching && matching.getStackCount() >= matching.getMaxStackCount()) continue;
+            const lacks = modifier instanceof PokemonHeldItemModifier && !matching;
+            candidates.push({ option, modifier, group: lacks ? 1 : 0, score });
           }
         } else {
           // MAX_PER_TYPE_POKEBALLS: a full ball slot cannot take more.
@@ -618,7 +625,7 @@ export class SelectModifierPhase extends BattlePhase {
             const matching = globalScene.findModifier(m => m.matchType(modifier));
             if (!modifier.getMaxStackCount() || matching && matching.getStackCount() >= modifier.getMaxStackCount()) continue;
           }
-          const group = type instanceof AddVoucherModifierType ? 4 : isMochi ? 3 : ballType !== undefined ? 2
+          const group = type instanceof AddVoucherModifierType ? 4 : ballType !== undefined ? 2
             : modifier instanceof PersistentModifier && !isOwned(type.id) ? 1 : 0;
           // Among balls, the scarcest slot wins.
           const score = ballType !== undefined ? 100 - ballCount
@@ -638,7 +645,6 @@ export class SelectModifierPhase extends BattlePhase {
       return true;
     }
     this.autoTriedRewards.add(choice.option);
-    if (!choice.modifier) return this.sendRewardToStorage(choice.option, this.rewardSelectCallback);
     const claim = this.beginRewardClaim(choice.option);
     if (!claim) return false;
     this.applyModifier(choice.modifier, -1, true, claim);
@@ -702,6 +708,12 @@ export class SelectModifierPhase extends BattlePhase {
   private sendRewardToStorage(selectedOption: ModifierTypeOption, modifierSelectCallback: ModifierSelectCallback): boolean {
     const modifierType = selectedOption.type;
     if (!modifierType) {
+      return false;
+    }
+    // Check BEFORE reserving a reward: stale UI callbacks must not consume it.
+    if (isFreshStartMochi(modifierType)) {
+      globalScene.ui.playError();
+      this.resetModifierSelect(modifierSelectCallback);
       return false;
     }
     const heldItem = modifierType instanceof PokemonHeldItemModifierType;
@@ -872,7 +884,8 @@ export class SelectModifierPhase extends BattlePhase {
       (fromSlotIndex: number, itemIndex: number, itemQuantity: number, toSlotIndex: number) => {
         if (fromSlotIndex < 6 && itemIndex > -1) {
           const itemModifiers = globalScene.findModifiers(
-            m => m instanceof PokemonHeldItemModifier && m.isTransferable && m.pokemonId === party[fromSlotIndex].id,
+            m => m instanceof PokemonHeldItemModifier && !m.isParasiticEffectCopy
+              && m.isTransferable && m.pokemonId === party[fromSlotIndex].id,
           ) as PokemonHeldItemModifier[];
 
           const itemModifier = itemModifiers[itemIndex];
@@ -1056,6 +1069,26 @@ export class SelectModifierPhase extends BattlePhase {
       }
       return;
     }
+    if (modifier instanceof PokemonHeldItemModifier) {
+      const owners = [...globalScene.getPlayerParty(), ...globalScene.getCompanionParty()]
+        .filter(pokemon => pokemon.id === modifier.pokemonId);
+      // Do not award an item to an ambiguous owner in an already-corrupt save.
+      // Assigning a new ID to a loaded Pokemon here would lose existing ownership.
+      if (owners.length !== 1 || !globalScene.getPlayerParty().includes(owners[0]) || modifier.isParasiticEffectCopy) {
+        console.error("[HELD_ITEM_OWNER_INVALID]", {
+          itemId: modifier.type.id,
+          pokemonId: modifier.pokemonId,
+          owners: owners.map(pokemon => pokemon.name),
+          party: globalScene.getPlayerParty().map(pokemon => ({ id: pokemon.id, name: pokemon.name })),
+        });
+        globalScene.ui.playError();
+        const callback = this.rewardSelectCallback;
+        if (callback) {
+          this.returnToModifierSelect(callback, rewardClaim);
+        }
+        return;
+      }
+    }
     const result = globalScene.addModifier(modifier, false, playSound, undefined, undefined, cost);
 
     if (result && cost === -1) {
@@ -1238,6 +1271,8 @@ export class SelectModifierPhase extends BattlePhase {
         }
         // Cancelling a TM/TR or move-selection menu must not consume the item.
         if (slotIndex >= 0 && slotIndex < party.length && option !== PartyOption.CANCEL) {
+          // Capture the actual selection before awaiting the UI transition.
+          const selectedPokemon = party[slotIndex];
           // 특성캡슐/패치: 아이템 선택창을 다시 켜지 않고 PARTY를 닫은 뒤
           // OPTION_SELECT를 표시한다. MODIFIER_SELECT를 활성화하면 두 화면이 겹친다.
           const abilityItem = modifierType.id === "ABILITY_CAPSULE" || modifierType.id === "ABILITY_PATCH";
@@ -1248,12 +1283,16 @@ export class SelectModifierPhase extends BattlePhase {
             if (cost === -1 && !this.isPendingRewardClaim(rewardClaim)) {
               return;
             }
+            if (!globalScene.getPlayerParty().includes(selectedPokemon)) {
+              this.returnToModifierSelect(modifierSelectCallback, rewardClaim);
+              return;
+            }
             const modifier = !isMoveModifier
               ? !isRememberMoveModifier
-                ? modifierType.newModifier(party[slotIndex])
-                : modifierType.newModifier(party[slotIndex], option as number)
-              : modifierType.newModifier(party[slotIndex], option - PartyOption.MOVE_1);
-            if (!modifier) {
+                ? modifierType.newModifier(selectedPokemon)
+                : modifierType.newModifier(selectedPokemon, option as number)
+              : modifierType.newModifier(selectedPokemon, option - PartyOption.MOVE_1);
+            if (!modifier || (modifier instanceof PokemonHeldItemModifier && modifier.pokemonId !== selectedPokemon.id)) {
               this.returnToModifierSelect(modifierSelectCallback, rewardClaim);
               return;
             }

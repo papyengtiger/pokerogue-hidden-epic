@@ -46,7 +46,19 @@ export class MonsterHouseClearRewardPhase extends BattlePhase {
 
   public start(): void {
     super.start();
+    const battle = globalScene.currentBattle;
+    void this.grantAndShow().catch(error => {
+      console.error("[MONSTER_HOUSE_CLEAR_REWARD_FAILED]", error);
+      // The clear was already registered. Never automatically grant rewards
+      // again after a partial failure, or EXP/money/RP could be duplicated.
+      if (globalScene.currentBattle === battle && globalScene.phaseManager.getCurrentPhase() === this) {
+        this.end();
+      }
+    });
+  }
 
+  private async grantAndShow(): Promise<void> {
+    const battle = globalScene.currentBattle;
     const expBonusRates = [0, 0.25, 0.35, 0.5, 0.7, 1] as const;
 
     const moneyMultipliers = [0, 2, 3, 4, 6, 10] as const;
@@ -86,7 +98,10 @@ export class MonsterHouseClearRewardPhase extends BattlePhase {
 
     const itemRewards = this.generateItemRewards();
 
-    const itemRewardNames = this.grantAllItemRewards(itemRewards);
+    const itemRewardNames = await this.grantAllItemRewards(itemRewards);
+    if (globalScene.currentBattle !== battle || globalScene.phaseManager.getCurrentPhase() !== this) {
+      return;
+    }
 
     const userLocale = navigator.language || "ko-KR";
 
@@ -151,7 +166,7 @@ export class MonsterHouseClearRewardPhase extends BattlePhase {
     return getMonsterHouseModifierTypeOptions(this.getItemRewardTiers(), globalScene.getPlayerParty());
   }
 
-  private grantReward(modifierType: ModifierType): number {
+  private async grantReward(modifierType: ModifierType): Promise<number> {
     const mode = modifierType.getRogueShopPurchaseMode();
 
     /*
@@ -174,10 +189,13 @@ export class MonsterHouseClearRewardPhase extends BattlePhase {
           continue;
         }
 
-        const modifier = modifierType.newModifier(pokemon);
-
-        if (modifier && globalScene.addModifier(modifier, true, false, false, true)) {
-          grantedCount++;
+        try {
+          const modifier = modifierType.newModifier(pokemon);
+          if (modifier && await globalScene.addModifier(modifier, true, false, false, true)) {
+            grantedCount++;
+          }
+        } catch (error) {
+          console.error("[MONSTER_HOUSE_HELD_REWARD_FAILED]", { item: modifierType.name, id: pokemon.id, error });
         }
       }
 
@@ -195,7 +213,7 @@ export class MonsterHouseClearRewardPhase extends BattlePhase {
         return 0;
       }
 
-      const added = globalScene.addModifier(modifier, true, false, false, true);
+      const added = await globalScene.addModifier(modifier, true, false, false, true);
 
       return added ? 1 : 0;
     }
@@ -209,12 +227,12 @@ export class MonsterHouseClearRewardPhase extends BattlePhase {
       return 0;
     }
 
-    const added = globalScene.addModifier(modifier, true, false, false, true);
+    const added = await globalScene.addModifier(modifier, true, false, false, true);
 
     return added ? 1 : 0;
   }
 
-  private grantAllItemRewards(rewards: ModifierTypeOption[]): string[] {
+  private async grantAllItemRewards(rewards: ModifierTypeOption[]): Promise<string[]> {
     const rewardNames: string[] = [];
 
     for (const reward of rewards) {
@@ -224,7 +242,13 @@ export class MonsterHouseClearRewardPhase extends BattlePhase {
         continue;
       }
 
-      const grantedCount = this.grantReward(modifierType);
+      let grantedCount = 0;
+      try {
+        grantedCount = await this.grantReward(modifierType);
+      } catch (error) {
+        console.error("[MONSTER_HOUSE_ITEM_REWARD_FAILED]", { item: modifierType.name, error });
+        continue;
+      }
 
       if (grantedCount > 0) {
         rewardNames.push(modifierType.name);

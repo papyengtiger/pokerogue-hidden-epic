@@ -95,7 +95,7 @@ import {
   applySettingsVersionMigration,
   applySystemVersionMigration,
 } from "#system/version-migration/version-converter";
-import { VoucherType, vouchers } from "#system/voucher";
+import { getVoucherTypeFromItemId, VoucherType, vouchers } from "#system/voucher";
 import { trainerConfigs } from "#trainers/trainer-config";
 import type { DexData, DexEntry } from "#types/dex-data";
 import type {
@@ -765,7 +765,8 @@ export class GameData {
   }
 
   public addToStorage(itemId: string, amount: number): boolean {
-    if (!itemId || amount <= 0) {
+    // Fresh-Start Mochi must be used immediately, never stored for later.
+    if (!itemId || itemId === "FRESH_START_MOCHI" || amount <= 0) {
       return false;
     }
 
@@ -2135,6 +2136,29 @@ export class GameData {
     } else {
       this.storageItems = [];
     }
+
+    // Older Rogue Center purchases could be routed to the warehouse before
+    // starters were selected. Convert only those existing voucher entries.
+    // Balance and removal belong to the same system snapshot, so reloading a
+    // pre-migration save does not credit an additional copy.
+    this.storageItems = this.storageItems.filter(item => {
+      const voucherType = getVoucherTypeFromItemId(item.itemId);
+      if (voucherType === undefined) {
+        return true;
+      }
+      const current = this.voucherCounts[voucherType] ?? 0;
+      const next = current + item.quantity;
+      if (!Number.isSafeInteger(current) || current < 0
+        || !Number.isSafeInteger(item.quantity) || item.quantity <= 0
+        || !Number.isSafeInteger(next)) {
+        // Never delete an entry if it cannot be credited safely.
+        console.warn("[VOUCHER_STORAGE_MIGRATION_SKIPPED]", item);
+        return true;
+      }
+      this.voucherCounts[voucherType] = next;
+      console.info("[VOUCHER_STORAGE_MIGRATED]", { itemId: item.itemId, quantity: item.quantity });
+      return false;
+    });
 
     // ✅ 기존 업적 점수 1회 정산
     this.grantExistingAchievementPointsOnce();
@@ -3771,6 +3795,7 @@ export class GameData {
         return false;
       }
       try {
+        console.debug("[SESSION_SAVE_WRITE_BEGIN]", { slotId, wave, sync });
         const success = await executeIf(!skipVerification, updateUserInfo);
         if ((success !== null && !success) || !stillCurrent() || this.systemLoadBlocked) {
           return false;
@@ -3789,6 +3814,7 @@ export class GameData {
             sessionSlotId: slotId,
             clientSessionId,
           };
+          console.debug("[SESSION_SAVE_REQUEST_BEGIN]", { slotId, wave });
           const error = await pokerogueApi.savedata.updateAll(request);
           if (error) {
             console.error("[SESSION_SAVE_SYNC_FAILED]", { slotId, wave, error });
@@ -3820,6 +3846,7 @@ export class GameData {
       }
     };
 
+    console.debug("[SESSION_SAVE_QUEUED]", { slotId, wave });
     const pending = this.systemSaveQueue.then(write, write);
     this.systemSaveQueue = pending;
     return pending;

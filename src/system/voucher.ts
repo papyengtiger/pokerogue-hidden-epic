@@ -12,6 +12,29 @@ export enum VoucherType {
   GOLDEN,
 }
 
+/** Canonical and legacy IDs used by the Rogue Center warehouse. */
+export function getVoucherTypeFromItemId(id: string): VoucherType | undefined {
+  switch (id) {
+    case "VOUCHER":
+    case "VOUCHER_REGULAR":
+    case "EGG_VOUCHER":
+      return VoucherType.REGULAR;
+    case "VOUCHER_PLUS":
+    case "EGG_VOUCHER_PLUS":
+      return VoucherType.PLUS;
+    case "VOUCHER_PREMIUM":
+    case "EGG_VOUCHER_PREMIUM":
+      return VoucherType.PREMIUM;
+    case "VOUCHER_GOLD":
+    case "VOUCHER_GOLDEN":
+    case "EGG_VOUCHER_GOLD":
+    case "EGG_VOUCHER_GOLDEN":
+      return VoucherType.GOLDEN;
+    default:
+      return undefined;
+  }
+}
+
 export class Voucher {
   public id: string;
   public voucherType: VoucherType;

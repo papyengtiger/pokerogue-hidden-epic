@@ -94,6 +94,16 @@ export class AttemptCapturePhase extends PokemonPhase {
     ) {
       return this.end();
     }
+    if (
+      monsterHouseManager.isActive()
+      && this.targetPokemonId !== undefined
+      && (pokemon.id !== this.targetPokemonId || !pokemon.isOnField() || !pokemon.isActive(true))
+    ) {
+      // Reject before spending a ball; never silently capture a replacement.
+      console.warn("[MONSTER_HOUSE_CAPTURE_TARGET_NOT_READY]", { id: this.targetPokemonId });
+      globalScene.phaseManager.queueMonsterHouseSpreadEnd();
+      return this.end();
+    }
     // Check before quest guarantees, ball consumption and every capture-rate override.
     if (isUncatchableStoryFinalBoss(pokemon)) {
       globalScene.ui.showText(i18next.t("battle:noPokeballForceFinalBoss"), null, () => this.end(), 1500, true);
@@ -389,7 +399,7 @@ export class AttemptCapturePhase extends PokemonPhase {
     if (
       monsterHouseManager.isActive()
       && this.targetPokemonId !== undefined
-      && (!pokemon.isOnField() || !pokemon.isActive(true))
+      && (pokemon.id !== this.targetPokemonId || !pokemon.isOnField() || !pokemon.isActive(true))
     ) {
       console.warn("[MONSTER_HOUSE_CAPTURE_WAIT_FOR_TARGET]", {
         pokemonId: pokemon.id,
@@ -398,19 +408,11 @@ export class AttemptCapturePhase extends PokemonPhase {
         active: pokemon.isActive?.(true),
       });
 
-      const captureBattle = globalScene.currentBattle;
-      globalScene.time.delayedCall(250, () => {
-        if (
-          globalScene.currentBattle === captureBattle
-          && monsterHouseManager.isActive()
-          && !monsterHouseManager.isCleared()
-          && this.targetPokemonId !== undefined
-          && !monsterHouseManager.isEnemyProcessed(this.targetPokemonId)
-        ) {
-          globalScene.phaseManager.unshiftNew("AttemptCapturePhase", 0, this.pokeballType, this.targetPokemonId);
-        }
-      });
-
+      // The target is no longer valid after the throw. Do not create a second
+      // AttemptCapturePhase (which would consume a second ball).
+      globalScene.pokeballCounts[this.pokeballType]++;
+      this.removePb();
+      globalScene.phaseManager.queueMonsterHouseSpreadEnd();
       this.end();
       return;
     }
@@ -432,9 +434,9 @@ export class AttemptCapturePhase extends PokemonPhase {
 
     this.validateCaptureAchievements(pokemon);
     globalScene.pokemonInfoContainer.show(pokemon, true);
-    const caughtDataPromise = this.registerCaughtData(pokemon);
-    // Attach a rejection handler immediately, even while the player is choosing a party slot.
-    void caughtDataPromise.catch(error => console.error("[CAPTURE_DATA_FAILED]", error));
+    const inMonsterHouse = monsterHouseManager.isActive();
+    const ordinaryCaughtData = inMonsterHouse ? undefined : this.registerCaughtData(pokemon);
+    void ordinaryCaughtData?.catch(error => console.error("[CAPTURE_DATA_FAILED]", error));
     const addStatus = new BooleanHolder(true);
     applyChallenges(ChallengeType.POKEMON_ADD_TO_PARTY, pokemon, addStatus);
     const captureBattle = globalScene.currentBattle;
@@ -447,15 +449,53 @@ export class AttemptCapturePhase extends PokemonPhase {
         pokemonName: getPokemonNameWithAffix(pokemon),
       }),
       null,
-      () => {
+      async () => {
         if (captureMessageHandled || !isCurrentCapture()) {
           return;
         }
         captureMessageHandled = true;
+        // Catch/dex registration can issue its own notifications. Let it settle
+        // before showing the party-full prompt or advancing the capture.
+        if (inMonsterHouse) {
+          try {
+            await this.registerCaughtData(pokemon);
+          } catch (error) {
+            console.error("[CAPTURE_DATA_FAILED]", error);
+          }
+        }
+        if (!isCurrentCapture()) {
+          return;
+        }
         console.log("[CAPTURE_MESSAGE_CALLBACK]", {
           pokemon: pokemon.getName(),
           monsterHouse: monsterHouseManager.isActive(),
         });
+
+        const withMessageMode = (next: () => void, retry = 0): void => {
+          if (!isCurrentCapture()) {
+            return;
+          }
+          if (globalScene.ui.getMode() === UiMode.MESSAGE) {
+            next();
+            return;
+          }
+          const check = () => {
+            if (!isCurrentCapture()) {
+              return;
+            }
+            if (globalScene.ui.getMode() === UiMode.MESSAGE) {
+              next();
+            } else if (retry === 0) {
+              withMessageMode(next, 1);
+            } else {
+              console.error("[CAPTURE_UI_MESSAGE_MODE_FAILED]");
+            }
+          };
+          void globalScene.ui.setMode(UiMode.MESSAGE).then(check).catch(error => {
+            console.error("[CAPTURE_UI_RETURN_FAILED]", error);
+            check();
+          });
+        };
 
         let phaseFinished = false;
         const finishPhase = () => {
@@ -465,17 +505,14 @@ export class AttemptCapturePhase extends PokemonPhase {
           phaseFinished = true;
           // Victory/rewards must not start until the capture UI has returned
           // to the battle message handler.
-          void globalScene.ui
-            .setMode(UiMode.MESSAGE)
-            .then(() => {
-              if (!isCurrentCapture() || globalScene.ui.getMode() !== UiMode.MESSAGE) {
-                return;
-              }
+          withMessageMode(() => {
+            try {
               globalScene.pokemonInfoContainer.hide();
               this.removePb();
+            } finally {
               this.end();
-            })
-            .catch(error => console.error("[CAPTURE_UI_CLOSE_FAILED]", error));
+            }
+          });
         };
         let finishing = false;
         const end = () => {
@@ -484,10 +521,12 @@ export class AttemptCapturePhase extends PokemonPhase {
           }
           finishing = true;
           void (async () => {
-            try {
-              await caughtDataPromise;
-            } catch (error) {
-              console.error("[CAPTURE_DATA_FAILED]", error);
+            if (ordinaryCaughtData) {
+              try {
+                await ordinaryCaughtData;
+              } catch (error) {
+                console.error("[CAPTURE_DATA_FAILED]", error);
+              }
             }
             if (!isCurrentCapture()) {
               return;
@@ -521,26 +560,22 @@ export class AttemptCapturePhase extends PokemonPhase {
               if (manager.isCleared()) {
                 globalScene.phaseManager.cancelMonsterHouseCombatAfterCapture();
                 globalScene.applyPartyExp(manualExp + result.pendingKoExp, true);
-                const queueVictory = () => {
-                  if (
-                    !globalScene.phaseManager.hasPhaseOfType("BattleEndPhase")
-                    && !globalScene.phaseManager.hasPhaseOfType("VictoryPhase", phase => !phase.isExpOnly)
-                  ) {
-                    globalScene.phaseManager.unshiftNew("VictoryPhase", this.battlerIndex, false, true);
-                  }
-                  finishPhase();
-                };
                 if (result.count > 0) {
-                  globalScene.ui.showText(
+                  // Use an ordinary message phase after the capture UI closes.
+                  // Do not make victory depend on another capture UI callback.
+                  globalScene.phaseManager.queueMessage(
                     `우두머리 포획 성공!\n남은 ${result.count}마리가 흩어졌다!`,
                     null,
-                    queueVictory,
-                    0,
                     true,
                   );
-                } else {
-                  queueVictory();
                 }
+                if (
+                  !globalScene.phaseManager.hasPhaseOfType("BattleEndPhase")
+                  && !globalScene.phaseManager.hasPhaseOfType("VictoryPhase", phase => !phase.isExpOnly)
+                ) {
+                  globalScene.phaseManager.unshiftNew("VictoryPhase", this.battlerIndex, false, true);
+                }
+                finishPhase();
                 return;
               }
               globalScene.applyPartyExp(manualExp + result.pendingKoExp, true);
@@ -578,6 +613,12 @@ export class AttemptCapturePhase extends PokemonPhase {
             finishPhase();
           })().catch(error => {
             console.error("[MONSTER_HOUSE_CAPTURE_FINISH_FAILED]", error);
+            if (isCurrentCapture() && monsterHouseManager.isCleared()
+                && !globalScene.phaseManager.hasPhaseOfType("BattleEndPhase")
+                && !globalScene.phaseManager.hasPhaseOfType("VictoryPhase", phase => !phase.isExpOnly)) {
+              globalScene.phaseManager.cancelMonsterHouseCombatAfterCapture();
+              globalScene.phaseManager.unshiftNew("VictoryPhase", this.battlerIndex, false, true);
+            }
             finishPhase();
           });
         };
@@ -744,19 +785,7 @@ export class AttemptCapturePhase extends PokemonPhase {
           return;
         }
         if (globalScene.getPlayerParty().length === PLAYER_PARTY_MAX_SIZE) {
-          const returnToMessage = (next: () => void) => {
-            if (!isCurrentCapture()) {
-              return;
-            }
-            void globalScene.ui
-              .setMode(UiMode.MESSAGE)
-              .then(() => {
-                if (isCurrentCapture() && globalScene.ui.getMode() === UiMode.MESSAGE) {
-                  next();
-                }
-              })
-              .catch(error => console.error("[CAPTURE_UI_RETURN_FAILED]", error));
-          };
+          const returnToMessage = (next: () => void) => withMessageMode(next);
           const promptRelease = () => {
             if (!isCurrentCapture()) {
               return;
@@ -889,8 +918,12 @@ export class AttemptCapturePhase extends PokemonPhase {
       if (manager.registerEnemyDefeated(target.id)) {
         globalScene.gameData.gameStats.pokemonDefeated++;
         pendingKoExp += target.getExpValue();
-        if (target.isOnField()) {
-          target.leaveField(true, true, false);
+        try {
+          if (target.isOnField()) {
+            target.leaveField(true, true, false);
+          }
+        } catch (error) {
+          console.warn("[MONSTER_HOUSE_PENDING_KO_VISUAL_FAILED]", { id: target.id, error });
         }
       }
     }
@@ -902,12 +935,20 @@ export class AttemptCapturePhase extends PokemonPhase {
       // HP=0 is the internal retired-slot sentinel only. Do not queue FaintPhase,
       // register catch data, grant EXP/RP, update quests, or transfer held items.
       target.hp = 0;
-      target.doSetStatus(StatusEffect.FAINT);
-      globalScene.clearEnemyHeldItemModifiers(target);
-      if (target.isOnField()) {
-        target.leaveField(true, true, false);
+      try {
+        target.doSetStatus(StatusEffect.FAINT);
+        globalScene.clearEnemyHeldItemModifiers(target);
+      } catch (error) {
+        console.warn("[MONSTER_HOUSE_DISPERSE_CLEANUP_FAILED]", { id: target.id, error });
       }
-      target.setVisible(false);
+      try {
+        if (target.isOnField()) {
+          target.leaveField(true, true, false);
+        }
+        target.setVisible(false);
+      } catch (error) {
+        console.warn("[MONSTER_HOUSE_DISPERSE_VISUAL_FAILED]", { id: target.id, error });
+      }
     }
     manager.endSpreadAttack();
     console.log("[MONSTER_HOUSE_DISPERSED]", { count, pendingKoExp, remaining: manager.getRemainingEnemies() });

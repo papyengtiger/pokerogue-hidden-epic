@@ -50,6 +50,18 @@ export class MonsterHouseSpreadEndPhase extends Phase {
       monsterHouseManager.releaseBoss();
     }
 
+    // Do not let a retired member's field flag block final settlement.
+    if (monsterHouseManager.isCleared()) {
+      if (
+        !globalScene.phaseManager.hasPhaseOfType("BattleEndPhase")
+        && !globalScene.phaseManager.hasPhaseOfType("VictoryPhase", phase => !phase.isExpOnly)
+      ) {
+        globalScene.phaseManager.unshiftNew("VictoryPhase", BattlerIndex.ENEMY, false, true);
+      }
+      this.end();
+      return;
+    }
+
     const party = globalScene.getEnemyParty();
     // Recover a live original member if a previous slot swap accidentally removed it.
     for (const pokemon of monsterHouseManager.getAliveMembers()) {
@@ -59,7 +71,9 @@ export class MonsterHouseSpreadEndPhase extends Phase {
       }
     }
 
-    const active = party.some(pokemon => pokemon?.isOnField() && !pokemon.isFainted());
+    const active = party.some(
+      pokemon => pokemon?.isOnField() && !pokemon.isFainted() && !monsterHouseManager.isEnemyProcessed(pokemon.id),
+    );
     if (active) {
       this.end();
       return;
@@ -90,14 +104,6 @@ export class MonsterHouseSpreadEndPhase extends Phase {
         !globalScene.phaseManager.hasPhaseOfType("SwitchSummonPhase", phase => !(phase as { player?: boolean }).player)
       ) {
         globalScene.phaseManager.unshiftNew("SwitchSummonPhase", SwitchType.SWITCH, 0, nextIndex, false, false);
-      }
-    } else if (monsterHouseManager.isCleared()) {
-      // All members already paid their EXP: settle the battle without double EXP.
-      if (
-        !globalScene.phaseManager.hasPhaseOfType("BattleEndPhase")
-        && !globalScene.phaseManager.hasPhaseOfType("VictoryPhase", phase => !phase.isExpOnly)
-      ) {
-        globalScene.phaseManager.unshiftNew("VictoryPhase", BattlerIndex.ENEMY, false, true);
       }
     } else {
       console.error("[MONSTER_HOUSE_FIELD_RECOVERY_FAILED]", {

@@ -309,9 +309,7 @@ export class PartyUiHandler extends MessageUiHandler {
   private static FilterAllMoves = (_pokemonMove: PokemonMove) => null;
 
   public static FilterItemMaxStacks = (pokemon: PlayerPokemon, modifier: PokemonHeldItemModifier) => {
-    const matchingModifier = globalScene.findModifier(
-      m => m.is("PokemonHeldItemModifier") && m.pokemonId === pokemon.id && m.matchType(modifier),
-    ) as PokemonHeldItemModifier;
+    const matchingModifier = pokemon.getHeldItems().find(m => m.matchType(modifier));
     if (matchingModifier && matchingModifier.stackCount === matchingModifier.getMaxStackCount()) {
       return i18next.t("partyUiHandler:tooManyItems", { pokemonName: getPokemonNameWithAffix(pokemon, false) });
     }
@@ -429,6 +427,11 @@ export class PartyUiHandler extends MessageUiHandler {
     this.moveInfoOverlay.clear();
 
     this.partyUiMode = args[0] as PartyUiMode;
+    // Only the read-only CHECK screen can switch to the companion roster.
+    // All selection callbacks use the actual player-party slot index.
+    if (this.partyUiMode !== PartyUiMode.CHECK || !globalScene.getCompanionParty().length) {
+      this.companionPartyMode = false;
+    }
     this.fieldIndex = args.length > 1 ? (args[1] as number) : -1;
 
     // 아이템 관리 화면 진입 시 이동/버리기 전환 버튼을 표시한다.
@@ -487,6 +490,8 @@ export class PartyUiHandler extends MessageUiHandler {
       `party_bg${this.isItemManageMode() ? (globalScene.currentBattle.double ? "_double_manage" : "") : globalScene.currentBattle.double ? "_double" : ""}`,
     );
 
+    // Re-opening an active party screen must not append stale duplicate slots.
+    this.clearPartySlots();
     this.populatePartySlots();
     this.showPartyText();
 
@@ -718,7 +723,7 @@ export class PartyUiHandler extends MessageUiHandler {
           for (const item of allItems) {
             matchingModifiers.push(
               globalScene.findModifier(
-                m => m.is("PokemonHeldItemModifier") && m.pokemonId === newPokemon.id && m.matchType(item),
+                m => m.is("PokemonHeldItemModifier") && !m.isParasiticEffectCopy && m.pokemonId === newPokemon.id && m.matchType(item),
               ) as PokemonHeldItemModifier | undefined,
             );
           }
@@ -728,6 +733,7 @@ export class PartyUiHandler extends MessageUiHandler {
             globalScene.findModifier(
               m =>
                 m.is("PokemonHeldItemModifier")
+                && !m.isParasiticEffectCopy
                 && m.pokemonId === newPokemon.id
                 && m.matchType(allItems[this.transferOptionCursor]),
             ) as PokemonHeldItemModifier | undefined,
@@ -944,9 +950,7 @@ export class PartyUiHandler extends MessageUiHandler {
   }
 
   private getTransferrableItemsFromPokemon(pokemon: PlayerPokemon) {
-    return globalScene.findModifiers(
-      m => m.is("PokemonHeldItemModifier") && m.isTransferable && m.pokemonId === pokemon.id,
-    ) as PokemonHeldItemModifier[];
+    return pokemon.getHeldItems().filter(m => m.isTransferable);
   }
 
   private getFilterResult(option: number, pokemon: PlayerPokemon): string | null {
@@ -1381,9 +1385,7 @@ export class PartyUiHandler extends MessageUiHandler {
           ui.playError();
           return false;
         }
-        const itemModifiers = globalScene.findModifiers(
-          m => m.is("PokemonHeldItemModifier") && m.isTransferable && m.pokemonId === pokemon.id,
-        ) as PokemonHeldItemModifier[];
+        const itemModifiers = this.getTransferrableItemsFromPokemon(pokemon);
 
         this.transferQuantities = itemModifiers.map(item => item.getStackCount());
         this.transferQuantitiesMax = itemModifiers.map(item => item.getStackCount());
@@ -1840,7 +1842,7 @@ export class PartyUiHandler extends MessageUiHandler {
       || globalScene.getPlayerField().some(p => p?.id === ownerId);
 
     const all = globalScene.findModifiers(
-      m => m instanceof PokemonHeldItemModifier && m.pokemonId === ownerId,
+      m => m instanceof PokemonHeldItemModifier && !m.isParasiticEffectCopy && m.pokemonId === ownerId,
       isPlayerOwner, // ✅ 중요! (true면 플레이어 풀, false면 적 풀)
     ) as PokemonHeldItemModifier[];
 

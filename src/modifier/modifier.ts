@@ -10713,8 +10713,10 @@ export function canUseFreshStartMochi(pokemon?: PlayerPokemon): boolean {
 
 /** Reset all six EVs, keep IVs, and reward the root species with 1000 candies. */
 export class FreshStartMochiModifier extends ConsumablePokemonModifier {
+  private consumed = false;
+
   override shouldApply(pokemon?: PlayerPokemon): boolean {
-    return super.shouldApply(pokemon) && canUseFreshStartMochi(pokemon);
+    return !this.consumed && super.shouldApply(pokemon) && canUseFreshStartMochi(pokemon);
   }
 
   override apply(pokemon: PlayerPokemon): boolean {
@@ -10730,6 +10732,7 @@ export class FreshStartMochiModifier extends ConsumablePokemonModifier {
     }
     pokemon.calculateStats();
     globalScene.gameData.addStarterCandy(species, FRESH_START_MOCHI_CANDY);
+    this.consumed = true;
     return true;
   }
 }

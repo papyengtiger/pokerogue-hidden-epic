@@ -615,6 +615,8 @@ export class FaintPhase extends PokemonPhase {
 
           if ((globalScene.currentBattle as any)?.isPracticeBattle && !pokemon.isPlayer()) {
             globalScene.refreshPracticeDummy?.();
+          } else if (!pokemon.isPlayer() && monsterHouseManager.isMember(pokemon)) {
+            pokemon.leaveField(true, true, false);
           } else {
             pokemon.leaveField();
           }

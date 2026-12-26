@@ -6030,9 +6030,24 @@ export function getPlayerModifierTypeOptions(
       customModifierSettings.guaranteedModifierTypeFuncs
       && customModifierSettings.guaranteedModifierTypeFuncs.length > 0
     ) {
-      customModifierSettings.guaranteedModifierTypeFuncs!.forEach((mod, _i) => {
-        const modifierId = Object.keys(modifierTypeInitObj).find(k => modifierTypeInitObj[k] === mod) as string;
+      customModifierSettings.guaranteedModifierTypeFuncs!.forEach((mod, index) => {
+        // Legacy encounter rewards can reference removed or unregistered items.
+        if (typeof mod !== "function") {
+          console.warn("[GUARANTEED_MODIFIER_INVALID_FUNC]", { index, modifier: mod });
+          return;
+        }
+
+        const modifierId = Object.keys(modifierTypeInitObj).find(k => modifierTypeInitObj[k] === mod);
+        if (!modifierId) {
+          console.warn("[GUARANTEED_MODIFIER_UNREGISTERED]", { index, modifier: mod.name });
+          return;
+        }
+
         let guaranteedMod: ModifierType = modifierTypeInitObj[modifierId]?.();
+        if (!guaranteedMod) {
+          console.warn("[GUARANTEED_MODIFIER_EMPTY]", { index, modifierId });
+          return;
+        }
 
         // Populates item id and tier
         guaranteedMod = guaranteedMod
